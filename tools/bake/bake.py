@@ -391,6 +391,22 @@ for g, btype, nm, ht, lv, rs in L.get('osm_building', []):
     OB.append((g, g.representative_point(), btype or '', nm or '', h, fl, rs or ''))
 OTREE = STRtree([x[1] for x in OB]) if OB else None
 
+# Buildings mapped in pieces (OpenStreetMap building:part): each piece has its own base and top, which is how a tower's
+# setbacks and crown are recorded. Heights are metres above the ground; a value in feet is converted.
+def metres(s):
+    v = parse_num(s)
+    return None if v is None else v * 0.3048 if re.search(r"ft|feet|'", str(s)) else v
+def part_span(t, h):
+    top, lv, ml = metres(t.get('height')), parse_num(t.get('building:levels')), parse_num(t.get('building:min_level')) or 0
+    base = metres(t.get('min_height'))
+    if base is None: base = ml * 3.2
+    if top is None: top = lv * 3.2 + 1.2 if lv else h
+    return base, top
+PARTS = [(p, t) for g, t in L.get('part', []) for p in polys(g) if p.area > 4]
+PTREE = STRtree([p.representative_point() for p, _ in PARTS]) if PARTS else None
+# The tallest a building may stand, in metres: bake.json "tallest". Taller values are taken for mistakes in the data.
+HMAX = float(BAKE.get('tallest', 120))
+
 rows = con.execute(f"select height, num_floors, min_height, roof_shape, subtype, class, has_parts, name, wkb from '{GEO}/overture/building.parquet'").fetchall()
 bg = shapely.from_wkb([bytes(r[8]) for r in rows]) if rows else np.array([], dtype=object)
 if len(bg):
@@ -512,6 +528,8 @@ def building_tile(tx, ty):
     for k in ks:
         hgt, fl, minh, rs, sub, cls, parts, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
         if BAREA[k] < 12: continue
+        # the clip from Overture has a margin of about a kilometre; a building past the city's bounds would stand on nothing
+        if not (X0 <= x <= X1 and N0 <= n <= N1): continue
         bld_geoms.append(g)
         osm_h, osm_fl, osm_nm, osm_ty = None, None, '', ''
         if OTREE is not None:
@@ -538,9 +556,26 @@ def building_tile(tx, ty):
             elif BAREA[k] < 45: h = 3.4
             elif BAREA[k] < 240: h = 6.8 + rnd01(x, n) * 2.2
             else: h = 8.0
-        h = float(np.clip(h, 2.6, 120)); r = rnd01(x, n)
+        h = float(np.clip(h, 2.6, HMAX)); r = rnd01(x, n)
         lm = landmark(nm)
-        for p in polys(g):
+        # Pieces that lie inside this building. Where they cover most of it they are the building, and the plain block is
+        # left out; where they cover a little (a spire, a penthouse) the block stays and only what rises above it is added.
+        pp = [(PARTS[j][0], *part_span(PARTS[j][1], h)) for j in PTREE.query(g, predicate='contains')] if PTREE is not None else []
+        whole = False
+        if pp:
+            whole = shapely.union_all([q[0] for q in pp]).intersection(g).area / max(g.area, 1) >= 0.7
+            c = shapely.get_coordinates(g); z0 = float(height(c[:, 0], c[:, 1]).min())
+            sty_name, tint = lm if lm else (style(hood, h, g.area, bcls, sub or '', r), 0); sty = STY[sty_name]
+            peak = h
+            for q, b, t in pp:
+                t = float(min(t, HMAX))
+                if t - b < 0.5 or (not whole and t <= h + 1): continue
+                qs = q.simplify(0.35)
+                if qs.geom_type != 'Polygon' or not qs.is_valid: qs = q
+                v, i = extrude(qs, z0 + b, z0 + t, 4.0 if b < 0.5 else 0.0); B.add(v, z0, sty, r, i, z0 + t, ox, on, tint); peak = max(peak, t)
+                if q.area > 80 and b < 3: emit_mid(q, z0, z0 + t, sty, r, tint)
+            if whole: rec(*g.bounds, z0, z0 + peak, nm)
+        for p in ([] if whole else polys(g)):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area
             sty_name, tint = lm if lm else (style(hood, h, area, bcls, sub or '', r), 0)
             sty = STY[sty_name]; o = obb(p)
@@ -640,7 +675,10 @@ if __name__ == '__main__':
     fr = sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
     man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': []}; far = collections.defaultdict(list); tot = collections.Counter()
-    ncpu = min(16, max(4, (os.cpu_count() or 8) - 1))
+    ncpu = int(os.environ.get('BAKE_WORKERS') or min(16, max(4, (os.cpu_count() or 8) - 1)))
+    # macOS starts workers by spawn, so each one loads the whole city again (7 GB apiece for Los Angeles).
+    # BAKE_START=fork shares the parent's copy instead, as Linux does by default.
+    if os.environ.get('BAKE_START'): import multiprocessing; multiprocessing.set_start_method(os.environ['BAKE_START'], force=True)
     with Pool(ncpu) as p:
         for c, (k, r) in enumerate(p.imap_unordered(run, jobs, chunksize=2)):
             if c % 500 == 0: log(c, '/', len(jobs), dict(tot))

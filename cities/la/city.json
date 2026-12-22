@@ -2,6 +2,7 @@
   "v": 1,
   "id": "la",
   "name": "Los Angeles",
+  "by": { "name": "Alex Banh" },
   "title": "Living Los Angeles",
   "region": "Greater Los Angeles",
   "description": "A miniature Los Angeles that runs on the real city's data.",
@@ -27,8 +28,8 @@
     ]
   },
   "view": {
-    "open": { "x": 0, "z": 600, "dist": 5200, "az": 20, "tilt": 30 },
-    "openPhone": { "x": 0, "z": 600, "dist": 6800, "az": 20, "tilt": 32 }
+    "open": { "x": -1561, "z": 874, "dist": 6800, "az": 45, "tilt": 12 },
+    "openPhone": { "x": -1561, "z": 874, "dist": 8600, "az": 45, "tilt": 14 }
   },
   "places": [
     [

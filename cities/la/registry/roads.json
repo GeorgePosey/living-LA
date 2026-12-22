@@ -1,0 +1,100 @@
+[
+ {
+  "id": "tomtom-flow",
+  "name": "Traffic flow vector tiles",
+  "provider": "TomTom",
+  "category": "traffic",
+  "docs": "https://developer.tomtom.com/traffic-api/documentation/traffic-flow/vector-flow-tiles",
+  "endpoint": "https://api.tomtom.com/traffic/map/4/tile/flow/relative/11/{x}/{y}.pbf",
+  "dataType": "Vector tiles: speed relative to free flow, closures",
+  "coverage": "Los Angeles, 30 tiles at zoom 11",
+  "auth": "free key",
+  "pricing": "free tier",
+  "rateLimit": "200,000 free tile requests a month; adapter reads 30 tiles every 9 minutes, about 149,000",
+  "updateFrequency": "minutes",
+  "observedLatency": null,
+  "license": "TomTom terms; attribution required; check caching limits before keeping history",
+  "class": "live",
+  "status": "needs-key",
+  "tested": {
+   "at": "2026-12-21",
+   "result": "npm run probe with a key on a Monday at 7:25 pm: ok, 30 tiles decoded, 900 road segments kept (the feed's cap), speeds as a share of free flow"
+  },
+  "limitations": "Replaces point flow-segment calls: pricing now gives 20,000 segment calls a month, about one poll of 40 points every 90 minutes, whereas tiles cover the whole network every 6 minutes. TomTom recommends Orbis for new integrations.",
+  "adapter": "tomtom-flow",
+  "activation": "TOMTOM_API_KEY (free, no card)"
+ },
+ {
+  "id": "tomtom-incidents",
+  "name": "Traffic incidents",
+  "provider": "TomTom",
+  "category": "traffic",
+  "docs": "https://developer.tomtom.com/traffic-api/documentation/traffic-incidents/incident-details",
+  "endpoint": "https://api.tomtom.com/traffic/services/5/incidentDetails",
+  "dataType": "JSON",
+  "coverage": "Los Angeles bbox in one call",
+  "auth": "free key",
+  "pricing": "free tier",
+  "rateLimit": "2,500 free requests a month (docs.tomtom.com/pricing); adapter uses about 2,200",
+  "updateFrequency": "1-2 min",
+  "observedLatency": null,
+  "license": "TomTom terms; attribution required",
+  "class": "live",
+  "status": "needs-key",
+  "tested": {
+   "at": "2026-12-21",
+   "result": "npm run probe with a key on a Monday at 7:25 pm: ok, 185 incidents inside the bounds (99 closures, 58 congestion, 20 road works, 8 crashes)"
+  },
+  "limitations": "Older guides quote 2,500 per day; current pricing is monthly, hence the 20-minute period.",
+  "adapter": "tomtom-incidents",
+  "activation": "TOMTOM_API_KEY"
+ },
+ {
+  "id": "caltrans-lane-closures",
+  "name": "Caltrans lane closures, District 7",
+  "provider": "California Department of Transportation (Caltrans)",
+  "category": "traffic",
+  "docs": "https://cwwp2.dot.ca.gov/documentation/",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published",
+  "observedLatency": null,
+  "license": "Caltrans open data; conditions of use not read in this test, read them before going public",
+  "class": "live",
+  "status": "integrated",
+  "endpoint": "https://cwwp2.dot.ca.gov/data/d7/lcs/lcsStatusD07.json",
+  "dataType": "JSON: every closure request with times, lanes, kind of work and both ends",
+  "coverage": "State highways in Los Angeles and Ventura counties; closures inside the city's bounds and in force now are shown",
+  "updateFrequency": "minutes; polled every 15 min (the file is 8 MB)",
+  "tested": {
+   "at": "2026-12-21",
+   "result": "npm run probe on a Monday at 7:20 pm: ok in 4 s, 87 closures in force inside the bounds (72 full, 15 lane), among them the long-term closure of the Vincent Thomas Bridge"
+  },
+  "limitations": "Without the crew's 10-97 report a closure is shown as scheduled, not observed: the file says what was approved, and crews often start late or not at all. Only the two ends are given, so the closure is a straight line between them.",
+  "adapter": "caltrans-lane-closures"
+ },
+ {
+  "id": "caltrans-message-signs",
+  "name": "Caltrans changeable message signs, District 7",
+  "provider": "California Department of Transportation (Caltrans)",
+  "category": "traffic",
+  "docs": "https://cwwp2.dot.ca.gov/documentation/",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published",
+  "observedLatency": null,
+  "license": "Caltrans open data; conditions of use not read in this test, read them before going public",
+  "class": "live",
+  "status": "integrated",
+  "endpoint": "https://cwwp2.dot.ca.gov/data/d7/cms/cmsStatusD07.json",
+  "dataType": "JSON: each sign's place and the text on it",
+  "coverage": "Freeway signs in Los Angeles and Ventura counties; those inside the city's bounds are shown",
+  "updateFrequency": "minutes; polled every 5 min",
+  "tested": {
+   "at": "2026-12-21",
+   "result": "npm run probe on a Monday at 7:20 pm: ok, 86 signs showing a message inside the bounds, record under a minute old"
+  },
+  "limitations": "Blank signs and signs out of service are left out. Many signs carry safety slogans, not traffic news.",
+  "adapter": "caltrans-message-signs"
+ }
+]

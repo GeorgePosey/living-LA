@@ -1,4 +1,11 @@
 {
   "osm": "https://download.geofabrik.de/north-america/us/california/socal/socal-latest.osm.pbf",
-  "gtfs": []
+  "gtfs": [
+    "https://ladotbus.com/gtfs",
+    "https://rt.pasadenatransit.net/rtt/public/utility/gtfs.aspx",
+    "https://rideburbankbus.com/gtfs",
+    "https://foothilltransit.rideralerts.com/myStop/GTFS-Zip.ashx",
+    "https://mbl.rideralerts.com/infopoint/gtfs-zip.ashx"
+  ],
+  "tallest": 340
 }

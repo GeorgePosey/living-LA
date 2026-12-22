@@ -2,6 +2,7 @@
   "v": 1,
   "id": "la",
   "name": "Los Angeles",
+  "address": { "via": "census", "suffix": "Los Angeles, CA" },
   "by": { "name": "Alex Banh" },
   "title": "Living Los Angeles",
   "region": "Greater Los Angeles",

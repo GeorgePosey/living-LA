@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "id": "la",
+  "name": "Los Angeles",
+  "title": "Living Los Angeles",
+  "region": "Greater Los Angeles",
+  "description": "A miniature Los Angeles that runs on the real city's data.",
+  "tz": "America/Los_Angeles",
+  "center": { "lat": 34.05, "lon": -118.25 },
+  "bounds": { "south": 33.7, "west": -118.67, "north": 34.34, "east": -118.1 },
+  "sea": [33.55, -118.85, 34.05, -118.0],
+  "seasons": "evergreen",
+  "air": { "lat": 33.94, "lon": -118.41, "nm": 40 },
+  "airport": {
+    "icao": "KLAX",
+    "iata": "LAX",
+    "name": "Los Angeles International",
+    "lat": 33.9425,
+    "lon": -118.408,
+    "groundM": 38,
+    "geoidM": -36,
+    "runways": [
+      ["6L", 33.949119, -118.431187, "24R", 33.952112, -118.401954],
+      ["6R", 33.94682, -118.434693, "24L", 33.95047, -118.399063],
+      ["7L", 33.935556, -118.422089, "25R", 33.939881, -118.379794],
+      ["7R", 33.933659, -118.419074, "25L", 33.937371, -118.3827]
+    ]
+  },
+  "view": {
+    "open": { "x": 0, "z": 600, "dist": 5200, "az": 20, "tilt": 30 },
+    "openPhone": { "x": 0, "z": 600, "dist": 6800, "az": 20, "tilt": 32 }
+  },
+  "places": [
+    [
+      "Centre",
+      { "x": 0, "z": 0, "dist": 4500, "az": 20, "tilt": 36 }
+    ],
+    [
+      "Whole city",
+      { "x": 0, "z": 0, "dist": 66000, "az": 0, "tilt": 50 }
+    ]
+  ],
+  "text": {
+    "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
+  }
+}

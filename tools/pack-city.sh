@@ -2,6 +2,7 @@
 # Package the baked city for a release or for copying to a server:  tools/pack-city.sh
 set -e
 cd "$(dirname "$0")/.."; . tools/city.sh
+command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }   # macOS before 15 has only shasum
 V=$(sed -n 's/.*"v":"\([0-9a-f]*\)".*/\1/p' "$TILES/meta.json"); [ -n "$V" ] || { echo "no baked city; run npm run bake"; exit 1; }
 [ "$(tiles_city)" = "$CITY" ] || { echo "the tiles in $TILES are for $(tiles_city), not $CITY"; exit 1; }
 mkdir -p release; F=living-$CITY-city-$V.tar

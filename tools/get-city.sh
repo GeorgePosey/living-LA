@@ -4,6 +4,7 @@
 #   tools/get-city.sh path/to/city.tar       use a file you already have
 set -e
 cd "$(dirname "$0")/.."; . tools/city.sh
+command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }   # macOS before 15 has only shasum
 [ -f "$CITY_DIR/tiles.env" ] || { echo "$CITY has no published tiles ($CITY_DIR/tiles.env is missing); build them with: npm run bake"; exit 1; }
 . "$CITY_DIR/tiles.env"
 # the published address is only needed to download; a file you hand over needs none

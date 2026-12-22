@@ -126,18 +126,39 @@ rn_tree = STRtree([r[0] for r in RUN])
 log('roads', len(ROADS), 'rails', len(RAILS), 'runways', len(RUN))
 
 # bridge deck profiles: smooth gentle arch above terrain/water (no LiDAR HAG needed)
-def profile(g, br, cl=3):
+def profile(g, br, cl=3, ends=None):
     ll = g.length; m = max(2, int(math.ceil(ll / 8)) + 1); s = np.linspace(0, ll, m)
     p = shapely.get_coordinates(shapely.line_interpolate_point(g, s)); z = height(p[:, 0], p[:, 1])
     if not br: return s, p, z
     u = s / max(ll, 1e-6)
     arch = np.sin(u * math.pi) * min(3.8 if cl <= 2 else 2.2, max(0.8, ll * 0.04))
-    return s, p, np.maximum(z + 0.6, z + arch)
+    z = np.maximum(z + 0.6, z + arch)
+    # A deck spans from one end to the other; it does not follow the ground down into the cutting or channel it crosses.
+    if ends is not None: z = np.maximum(z, ends[0] + (ends[1] - ends[0]) * u)
+    return s, p, z
+def deck_ends(geoms):
+    """The height of each bridge's two ends. An end that meets no other bridge rests on the ground there. Where bridges
+    meet end to end (a viaduct mapped as several ways) the joint is held between its neighbours, by length, so a long
+    structure does not dip to the ground at every joint."""
+    key = lambda q: (round(float(q[0]), 1), round(float(q[1]), 1)); node = {}; ways = []
+    for g in geoms:
+        c = shapely.get_coordinates(g); a, b = key(c[0]), key(c[-1])
+        for q in (a, b):
+            if q not in node: node[q] = [float(height(q[0], q[1])), 0]
+            node[q][1] += 1
+        ways.append((a, b, max(float(g.length), 1.0)))
+    ground = {q: v[0] for q, v in node.items()}; zz = dict(ground); inner = {q for q, v in node.items() if v[1] > 1}
+    nb = collections.defaultdict(list)
+    for a, b, ln in ways:
+        if a != b: nb[a].append((b, 1 / ln)); nb[b].append((a, 1 / ln))
+    for _ in range(80):
+        for q in inner: zz[q] = max(ground[q], sum(zz[o] * w for o, w in nb[q]) / max(sum(w for _, w in nb[q]), 1e-9)) if nb[q] else ground[q]
+    return [(zz[a], zz[b]) for a, b, _ in ways]
 PROF = {}
-for i, r in enumerate(ROADS):
-    if r[4]: PROF[('r', i)] = list(profile(r[0], True, r[1]))
-for i, r in enumerate(RAILS):
-    if r[2]: PROF[('t', i)] = list(profile(r[0], True, 2))
+_bi = [i for i, r in enumerate(ROADS) if r[4]]
+for i, e in zip(_bi, deck_ends([ROADS[i][0] for i in _bi])): PROF[('r', i)] = list(profile(ROADS[i][0], True, ROADS[i][1], e))
+_bi = [i for i, r in enumerate(RAILS) if r[2]]
+for i, e in zip(_bi, deck_ends([RAILS[i][0] for i in _bi])): PROF[('t', i)] = list(profile(RAILS[i][0], True, 2, e))
 log('bridges', sum(1 for k in PROF if k[0] == 'r'), sum(1 for k in PROF if k[0] == 't'))
 
 # ------------------------------------------------------------------ mesh helpers
@@ -260,6 +281,19 @@ def skirt_edges(mesh, g, bx, hf, depth, mat):
             V[0::4] = np.column_stack([a, za, 0 * za]); V[1::4] = np.column_stack([b, zb, 0 * zb]); V[2::4] = np.column_stack([a, za - depth, 0 * za]); V[3::4] = np.column_stack([b, zb - depth, 0 * zb])
             o = np.arange(n) * 4; mesh.add(V, np.tile([mat, 128, 0, 0], (4 * n, 1)), np.column_stack([o, o + 2, o + 1, o + 1, o + 2, o + 3]))
 
+def surface(x, n):
+    """The ground as it is drawn: each grid square is two flat triangles, split corner to corner. height() bends smoothly
+    across the square instead, and on rough ground the two differ by a metre or more, enough for the triangles to come up
+    through a road laid at height()."""
+    fx = np.clip((np.asarray(x, 'f8') - GX0) / CELL, 0, GW - 1.001); fn = np.clip((np.asarray(n, 'f8') - GN0) / CELL, 0, GH - 1.001)
+    i, j = fx.astype(int), fn.astype(int); a, b = fx - i, fn - j
+    h00, h10, h01, h11 = HG[j, i], HG[j, i + 1], HG[j + 1, i], HG[j + 1, i + 1]
+    return np.where(a + b <= 1, h00 + a * (h10 - h00) + b * (h01 - h00), h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11))
+def across(c, w):
+    """The drawn ground under a road, taken at five points across its width, highest of the five: a road on a slope then
+    lies on the high side and the hill does not come through its other edge."""
+    d = np.gradient(c, axis=0); ln = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-6); n = np.column_stack([-d[:, 1], d[:, 0]]) / ln[:, None] * (w / 2)
+    return np.max([surface(c[:, 0] + n[:, 0] * t, c[:, 1] + n[:, 1] * t) for t in (-1, -.5, 0, .5, 1)], axis=0)
 def ground_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     if not bx.intersects(LIMIT): return None
@@ -289,15 +323,15 @@ def ground_tile(tx, ty):
     def pieces(k):
         g = ROADS[k][0]
         for p in clip_lines(g, bx.buffer(0.01)):
-            c = densify(shapely.get_coordinates(p)[:, :2], 24); s0 = float(shapely.line_locate_point(g, shapely.points(c[0]))); yield c, s0
+            c = densify(shapely.get_coordinates(p)[:, :2], 8 if ROADS[k][3] > 9 else 16); s0 = float(shapely.line_locate_point(g, shapely.points(c[0]))); yield c, s0
     P = {k: list(pieces(k)) for k in surf}
     for k in surf:
         _, cl, mat, w, _, _, one, nl, _, link, _ = ROADS[k]
         if cl in (2, 3, 4, 5) and not link:
-            for c, s0 in P[k]: ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], height(c[:, 0], c[:, 1]))
+            for c, s0 in P[k]: ribbon(ov_, c, w + (3.6 if cl < 5 else 2.6), MAT['sidewalk'], across(c, w + (3.6 if cl < 5 else 2.6)))
     for k in surf:
         _, cl, mat, w, _, _, one, nl, _, link, _ = ROADS[k]; info = min(nl, 15) | (16 if one else 0) | (32 if link else 0)
-        for c, s0 in P[k]: ribbon(ov_, c, w, mat, height(c[:, 0], c[:, 1]), info, along0=s0)
+        for c, s0 in P[k]: ribbon(ov_, c, w, mat, across(c, w), info, along0=s0)
     for k in rn_tree.query(bx.buffer(40), predicate='intersects'):
         g, kd, w = RUN[k]
         if kd == 'taxiway':
@@ -573,7 +607,7 @@ def building_tile(tx, ty):
                 qs = q.simplify(0.35)
                 if qs.geom_type != 'Polygon' or not qs.is_valid: qs = q
                 v, i = extrude(qs, z0 + b, z0 + t, 4.0 if b < 0.5 else 0.0); B.add(v, z0, sty, r, i, z0 + t, ox, on, tint); peak = max(peak, t)
-                if q.area > 80 and b < 3: emit_mid(q, z0, z0 + t, sty, r, tint)
+                if q.area > 30: emit_mid(q, z0, z0 + t, sty, r, tint)
             if whole: rec(*g.bounds, z0, z0 + peak, nm)
         for p in ([] if whole else polys(g)):
             c = shapely.get_coordinates(p); z0 = float(height(c[:, 0], c[:, 1]).min()); area = p.area

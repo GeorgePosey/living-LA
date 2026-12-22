@@ -124,10 +124,25 @@ function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
 }
 let predictBudget = 3; setInterval(() => { predictBudget = Math.min(3, predictBudget + 1); }, 20000);
 
+let addressBudget = 6; setInterval(() => { addressBudget = Math.min(6, addressBudget + 1); }, 5000);
+/** Asks the US Census Bureau geocoder for one address. Tries it as typed, then with the city's suffix; keeps what lies inside the city. */
+async function census(a: string): Promise<{ n: string; lat: number; lon: number }[] | { outside: true }> {
+  const B = CITY.bounds, sfx = CITY.address?.suffix, bare = !/,|\b\d{5}$/.test(a), tries = bare && sfx ? [`${a}, ${sfx}`, a] : [a];  // no town or ZIP typed: assume this city first
+  for (const t of tries) {
+    const r = await fetch('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' + encodeURIComponent(t), { headers: { 'user-agent': userAgent() }, signal: AbortSignal.timeout(9000) });
+    if (!r.ok) throw new Error('geocoder ' + r.status);
+    const m = ((await r.json()) as any)?.result?.addressMatches ?? [], out: { n: string; lat: number; lon: number }[] = [];
+    for (const x of m) { const lon = Number(x?.coordinates?.x), lat = Number(x?.coordinates?.y); if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= B.south && lat <= B.north && lon >= B.west && lon <= B.east) out.push({ n: String(x.matchedAddress ?? t).slice(0, 120), lat, lon }); }
+    if (out.length) return out.slice(0, 4);
+    // a real address somewhere else: say so, and do not go on to find its namesake here
+    if (m.length) return { outside: true };
+  }
+  return [];
+}
 const num = (v: string | null, d: number) => { const n = Number(v); return v && Number.isFinite(n) ? n : d; };
 async function api(req: IncomingMessage, res: ServerResponse, u: URL) {
   const q = u.searchParams;
-  const key = clientKey(req, TRUST), P = u.pathname, cls = P === '/api/stream' ? 'stream' : P.startsWith('/api/history/') || P === '/api/snapshot' ? 'history' : P === '/api/predictions' || P === '/api/img' ? 'lookup' : 'api';
+  const key = clientKey(req, TRUST), P = u.pathname, cls = P === '/api/stream' ? 'stream' : P.startsWith('/api/history/') || P === '/api/snapshot' ? 'history' : P === '/api/predictions' || P === '/api/img' || P === '/api/address' ? 'lookup' : 'api';
   if (P !== '/api/health' && !allow(key, cls)) return tooMany(res);
   switch (u.pathname) {
     case '/api/stream': if (streams.open(req, res, key) === 'full') tooMany(res, 30); return;
@@ -170,6 +185,14 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL) {
       return send(req, res, await cached('p:' + id, 25000, () => { predictBudget--; return p.run(r.ctx, id); }));
     }
     case '/api/img': return image(req, res, q);
+    case '/api/address': {
+      // a street address typed into the search box; the answer is held in memory for a day and never written down
+      const a = (q.get('q') ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!CITY.address || !/^\d[\w .,#'/-]{4,119}$/.test(a)) return send(req, res, []);
+      const hit = memo.get('a:' + a);
+      if (!(hit && Date.now() - hit.at < 864e5) && addressBudget <= 0) return send(req, res, { error: 'busy' }, 429);
+      return send(req, res, await cached('a:' + a, 864e5, () => { addressBudget--; return census(a); }));
+    }
   }
   send(req, res, { error: 'not found' }, 404);
 }

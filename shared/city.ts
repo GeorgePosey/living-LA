@@ -79,6 +79,8 @@ export interface City {
   };
   /** where the code is, for the About panel */
   repo?: string;
+  /** Street-address lookup in the search box. "census" asks the US Census Bureau geocoder, through this server; "suffix" is tried after an address typed without a town. Left out, the search box finds names only. */
+  address?: { via: 'census'; suffix?: string };
   /** who made this city's site: shown as "by <name>" under the title and in About, linked when there is a `url` */
   by?: { name: string; url?: string };
   /** the address this city is published at. The signup form is shown only there (and on localhost), so a copy elsewhere does not carry it. */
@@ -136,6 +138,7 @@ export function check(c: any, id: string): City {
   if (!c.view?.open || !['x', 'z', 'dist', 'az', 'tilt'].every((k) => typeof c.view.open[k] === 'number')) bad('"view.open" needs x, z, dist, az and tilt');
   const web = (v: unknown) => { try { return typeof v === 'string' && new URL(v).protocol === 'https:'; } catch { return false; } };
   if (c.units !== undefined && c.units !== 'us' && c.units !== 'metric') bad('"units" is "us" or "metric"');
+  if (c.address !== undefined && (c.address?.via !== 'census' || (c.address.suffix !== undefined && typeof c.address.suffix !== 'string'))) bad('"address" needs via: "census", and its "suffix" must be text');
   if (c.by !== undefined && (typeof c.by?.name !== 'string' || !c.by.name || (c.by.url !== undefined && !web(c.by.url)))) bad('"by" needs a name, and its "url" must be an https address');
   if (c.home !== undefined && !web(c.home)) bad('"home" must be an https address');
   if (c.repo !== undefined && !web(c.repo)) bad('"repo" must be an https address');

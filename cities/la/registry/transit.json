@@ -13,7 +13,7 @@
   "rateLimit": "not published; polled every 15 s",
   "updateFrequency": "seconds",
   "observedLatency": null,
-  "license": "Terms not read in this test; read them before going public",
+  "license": "LADOT GTFS terms (ladottransit.com/?p=1842), seen in a search summary on 2026-12-21, full page not read: non-exclusive, limited, revocable licence to use, reproduce and redistribute; no fee at present; LADOT keeps ownership and may change or revoke the terms",
   "class": "live",
   "status": "integrated",
   "tested": {
@@ -85,7 +85,7 @@
   "rateLimit": "not published; polled every 15 s",
   "updateFrequency": "seconds",
   "observedLatency": null,
-  "license": "Terms not read in this test; read them before going public",
+  "license": "Foothill Transit Developer License Agreement, not read. Its developer page asks users of the realtime feed to email info@foothilltransit.org with their organisation and public IP addresses first; this has not been done. Do it before going public",
   "class": "live",
   "status": "integrated",
   "tested": {

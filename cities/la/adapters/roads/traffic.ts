@@ -6,9 +6,11 @@ type P = [number, number];
 const HOUR = 3600e3;
 
 /**
- * Road speeds and incidents from TomTom, copied from cities/boston/adapters/roads/traffic.ts with one change: the box is
+ * Road speeds and incidents from TomTom, copied from cities/boston/adapters/roads/traffic.ts with two changes: the box is
  * 30 tiles at zoom 11, so speeds are read every 9 minutes, not 6, to stay under the free 200,000 tile requests a month
- * (about 149,000). Dormant until TOMTOM_API_KEY is in .env. NOT YET RUN WITH A KEY, here or in Boston.
+ * (about 149,000); and every line is cut to the part inside the city's bounds. Dormant until TOMTOM_API_KEY is in .env.
+ * Ran with a key on 2026-12-21. TomTom's terms (clause 11.4) do not allow relaying or storing results on a public
+ * server, so the key stays out of a deployed .env: see registry/roads.json.
  */
 
 const thin = (p: P[], max = 60): P[] => { const k = Math.ceil(p.length / max); return p.filter((_, i) => i % k === 0 || i === p.length - 1).map(([a, b]): P => [+a.toFixed(5), +b.toFixed(5)]); };

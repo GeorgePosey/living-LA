@@ -22,7 +22,7 @@ const closures = defineAdapter({
       const c = x.closure ?? {}, w = c.closureTimestamp ?? {}, b = x.location?.begin ?? {}, e = x.location?.end ?? {};
       // 1022 is a cancelled request and 1098 a closure the crew has picked up
       if (c.code1022?.isCode1022 === 'true' || c.code1098?.isCode1098 === 'true') continue;
-      const start = +w.closureStartEpoch * 1000, end = w.isClosureEndIndefinite === 'true' ? undefined : +w.closureEndEpoch * 1000;
+      const start = +w.closureStartEpoch * 1000, end = w.isClosureEndIndefinite === 'true' ? undefined : +w.closureEndEpoch * 1000 || undefined;
       if (!start || start > now || (end && end < now)) continue;
       const lat = +b.beginLatitude, lon = +b.beginLongitude; if (!lat || !lon || !inBounds(lat, lon)) continue;
       const full = c.typeOfClosure === 'Full', main = c.facility === 'Mainline', road = `${b.beginRoute || 'Road'}${DIR[x.location?.travelFlowDirection] ?? ''}`;
@@ -42,7 +42,9 @@ const closures = defineAdapter({
         props: { route: b.beginRoute, facility: c.facility, work: c.typeOfWork, lanes: c.lanesClosed || undefined, of: c.totalExistingLanes || undefined, path },
       });
     }
-    ctx.setEvents(out.sort((a, b) => b.severity - a.severity).slice(0, 350));
+    // one ramp is often on several requests at once (each lane, each crew); the visitor needs it once
+    const seen = new Set<string>(), one = out.sort((a, b) => b.severity - a.severity || (a.basis === 'observed' ? 0 : 1) - (b.basis === 'observed' ? 0 : 1)).filter((e) => { const k = `${e.title}|${e.lat?.toFixed(4)}|${e.lon?.toFixed(4)}`; return !seen.has(k) && !!seen.add(k); });
+    ctx.setEvents(one.slice(0, 350));
   },
 });
 

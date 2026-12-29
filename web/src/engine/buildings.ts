@@ -14,6 +14,8 @@ vec3 pick(vec3 a,vec3 b,vec3 c,vec3 d,float r){return r<.25?a:r<.5?b:r<.75?c:d;}
 void main(){
   REFLCLIP
   if(uMode>1.5&&farMasked(vL,uMaskLo)) discard;
+  ${'' /* on a large map the skyline thins out with distance, building by building and the tall ones last, so that it ends nowhere in particular */}
+  float gone=smoothstep(.5*uSkyline,uSkyline,distance(vW,cameraPosition)); if(uMode>1.5&&gone>0.&&vA.y/255.+vA.z*.004*(1.-gone)<gone) discard;
   vec3 N=normalize(cross(dFdx(vP),dFdy(vP))); vec3 V=normalize(cameraPosition-vW); if(dot(N,V)<0.) N=-N;
   int st=int(vA.x+.5); float r=floor(vA.y+.5)/255., H=floor(vA.z+.5); int tint=int(vA.w+.5); float r2=fract(r*7.31+.13), r3=fract(r*17.7+.41); float px=max(length(dFdx(vP)),length(dFdy(vP)));
   vec3 wall,roof; float fh=3.3, ww=2.6, wf=.46, wfh=.5; float glass=0.;

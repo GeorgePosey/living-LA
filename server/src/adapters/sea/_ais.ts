@@ -37,6 +37,9 @@ export function shipClass(s: Static): { class: string; kindName: string } {
   return { class: /^(R\/?V|RV) /.test(n) ? 'research' : 'other', kindName: t >= 90 ? 'Vessel' : 'Vessel (type not reported)' };
 }
 
+/** A set nobody has told the boat's size may send the largest numbers there is room for, 511 by 63 metres. No ship is that long, and a sloop drawn so covers a marina. */
+export const sized = (s: Static): Static => ((s.length ?? 0) >= 500 ? { ...s, length: undefined, beam: undefined } : s);
+
 /** Position + static → entity. Small private boats are shown, but neither named nor numbered. */
 export class Fleet {
   private salt: string;
@@ -61,7 +64,7 @@ export class Fleet {
     if (!/^[2-7]\d{8}$/.test(f.mmsi)) return; // ships only: no shore stations, aids, SAR aircraft or beacons
     const [s, w, n, e] = SEA;
     if (!(f.lat >= s && f.lat <= n && f.lon >= w && f.lon <= e)) return;
-    const st = this.statics.get(f.mmsi) ?? {}, c = shipClass(st);
+    const st = sized(this.statics.get(f.mmsi) ?? {}), c = shipClass(st);
     const priv = (c.class === 'pleasure' || c.class === 'sailing' || !st.type) && !((st.length ?? 0) >= 24);
     const still = f.nav === 1 || f.nav === 5 || (f.sog ?? 0) < 0.3, knots = f.sog != null && f.sog < 102 ? f.sog : undefined;
     const hdg = f.hdg != null && f.hdg < 360 ? f.hdg : f.cog != null && f.cog < 360 && (knots ?? 0) > 0.5 ? f.cog : undefined;

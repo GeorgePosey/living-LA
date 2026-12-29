@@ -3,7 +3,7 @@ import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying vec2 vL;
-uniform float uMode,uMaskLo,uInland; uniform sampler2D uShore,uReflTex; uniform vec4 uShoreBox; uniform vec2 uRes;
+uniform float uMode,uMaskLo,uInland,uBare; uniform sampler2D uShore,uReflTex; uniform vec4 uShoreBox; uniform vec2 uRes;
 
 // Surface slope from three drifting octaves of the shared noise.
 vec2 slope(vec2 p,float t){
@@ -19,6 +19,9 @@ void main(){
   float calm=uInland>.5?.55:1., chop=mix(.5,1.7,uWave)*calm, fade=1./(1.+px*.09);
   vec2 sl=slope(vW.xz,uTime*.012)*chop*(.25+.75*fade)*1.7; vec3 N=normalize(vec3(-sl.x,1.,-sl.y));
   float sd=uInland>.5?.12:texture(uShore,(vW.xz-uShoreBox.xy)/uShoreBox.zw).r;
+
+  // seen from afar, land whose ground has not arrived yet is plain land and not sea
+  if(uBare>.5&&uInland<.5&&sd<=0.&&px>20.){ vec3 T=terrainN(vW.xz,2.1); gl_FragColor=vec4(fog(lit(mix(vec3(.584,.552,.423),vec3(.328,.392,.188),smoothstep(.02,.12,1.-T.y)),T,vW,1.),vW,cameraPosition),1.); return; }
 
   // body: green-grey in the shallows, deepening to a cold Atlantic blue
   vec3 wc=mix(vec3(.100,.200,.205),vec3(.040,.118,.150),smoothstep(0.,.13,sd)); wc=mix(wc,vec3(.020,.066,.104),smoothstep(.2,1.,sd));
@@ -57,7 +60,7 @@ void main(){
   gl_FragColor=vec4(fog(c,vW,cameraPosition),1.);
 }`;
 const VERT = COMMON_VERT + 'attribute vec4 pos4; varying vec3 vW; varying vec2 vL; void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vL=pos4.xz*2047.9375; gl_Position=projectionMatrix*viewMatrix*w; }';
-export const shore = { uShore: { value: null as THREE.Texture | null }, uShoreBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+export const shore = { uBare: { value: 0 }, uShore: { value: null as THREE.Texture | null }, uShoreBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
 export function waterMaterial(kind: 'sea' | 'inland' | 'far') {
   const m = new THREE.ShaderMaterial({ uniforms: { ...U, ...shore, uInland: { value: kind === 'sea' ? 0 : 1 }, uMode: { value: kind === 'far' ? 2 : 0 }, uMaskLo: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG });
   if (kind === 'sea') { m.polygonOffset = true; m.polygonOffsetFactor = 2.5; m.polygonOffsetUnits = 16; } else m.side = THREE.DoubleSide;

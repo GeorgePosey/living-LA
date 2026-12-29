@@ -11,6 +11,7 @@ from geo import *
 
 GEO, OUT = sys.argv[1:3]
 _h = gzip.open(OUT + '/height.bin.gz').read()
+if 'hs' in json.load(open(OUT + '/meta.json')): sys.exit('the heights here are already split for a large map: run the whole bake, not this step alone')
 if _h[:4] == b'LBH2':
     _n = GH * GW
     _z = np.frombuffer(_h, 'u1', _n, 4).astype('i4') | (np.frombuffer(_h, 'u1', _n, 4 + _n).astype('i4') << 8)
@@ -18,6 +19,8 @@ if _h[:4] == b'LBH2':
     HG = np.cumsum(np.cumsum(_d).astype('i2').astype('i4').reshape(GH, GW), axis=1).astype('i2') / 16
 else:
     HG = np.frombuffer(_h, '<i2').reshape(GH, GW) / 16
+
+if json.load(open(OUT + '/meta.json')).get('high'): HG = np.where(HG < 0, HG + 4096, HG)      # stored unsigned: see bake.py
 
 def height(x, n):
     fx = np.clip((np.asarray(x) - GX0) / CELL, 0, GW - 1.001)
@@ -59,7 +62,8 @@ def load_gtfs(zip_path):
         if not sid or t['route_id'] not in routes: continue
         r = routes[t['route_id']]
         if not kind(r.get('route_type')): continue
-        key = (r.get('route_short_name') or r.get('route_long_name') or t['route_id'], t.get('direction_id') or '0', t['route_id'])
+        key = (r.get('route_short_name') or re.sub(r'(?i)^route\s+', '', r.get('route_long_name') or '') or t['route_id'],  # as the live feed's reader names it
+               t.get('direction_id') or '0', t['route_id'])
         by_rd[key][sid] += 1
     want = collections.defaultdict(list)
     for (rname, d, rid), cnt in by_rd.items():

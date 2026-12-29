@@ -7,6 +7,7 @@ import { Runner } from '../server/src/core/runtime.ts';
 import { Db } from '../server/src/core/db.ts';
 import { Http } from '../server/src/core/http.ts';
 import type { CityEvent, Entity } from '../shared/model.ts';
+import { sized } from '../server/src/adapters/sea/_ais.ts';
 
 const ent = (id: string, o: Partial<Entity> = {}): Entity => ({ id, kind: 'bus', source: 's', label: id, lat: 42.35, lon: -71.06, t: 1, basis: 'observed', props: {}, ...o });
 const evt = (id: string, o: Partial<CityEvent> = {}): CityEvent => ({ id, kind: '311', source: 's', title: id, t: 1, severity: 0, basis: 'observed', props: {}, ...o });
@@ -19,6 +20,13 @@ describe('helpers', () => {
   it('reads folded iCal', () => { const [e] = ical('BEGIN:VEVENT\r\nSUMMARY:Long\r\n  name\\, yes\r\nDTSTART:20261201T000000Z\r\nEND:VEVENT'); expect(e.summary).toBe('Long name, yes'); expect(e.start).toBe(Date.UTC(2026, 11, 1)); });
   it('strips markup', () => { expect(plain('<b>Hi</b><script>x()</script> &amp; bye')).toBe('Hi & bye'); expect(xmlAll('<a x="1">q</a><a/>', 'a').length).toBe(2); });
   it('redacts personal details but not ordinary words', () => { expect(redact('call 617-555-1234 or a@b.co')).toBe('call [phone] or [email]'); expect(redact('REGATTA on the plate glass')).toBe('REGATTA on the plate glass'); expect(redact('license plate: 4ABC12')).toContain('[plate]'); });
+});
+
+describe('ships', () => {
+  it('takes the largest numbers a radio can send for a size nobody set, and keeps the largest ships there are', () => {
+    expect(sized({ name: 'SLOOP', type: 37, length: 511, beam: 63 })).toEqual({ name: 'SLOOP', type: 37, length: undefined, beam: undefined });
+    expect(sized({ length: 400, beam: 61 })).toEqual({ length: 400, beam: 61 });
+  });
 });
 
 describe('spatial index', () => {

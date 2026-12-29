@@ -47,9 +47,13 @@ tiles). Boston has its own (`cities/boston/bake.sh`), described here, which adds
 3. `bake` emits tiles, 18 processes, 5 minutes:
    - `g` ground 1 km: land cut to the true coast and terrain grid, land use, sidewalks, roads, rail; bridges follow LiDAR deck heights
    - `b` buildings, full meshes with names; `m` simplified; `l` 4 km far; `f` 4 km far ground; `t` trees (LiDAR canopy maxima) and street lamps
+   - `x` 4 km outlines of buildings a damage survey found destroyed, and what it found at each building in `r` (`surveys`, for a city that lists one)
+   - `w` ground 16 km, on a map of more than 6 million height cells: large uses of land, waters and main roads only
+   - heights are sixteenths of a metre in 16 bits; a tile with ground near 2,047 m is written from a level of its own, named in its head (`y0`)
 4. `shore` (distance to land) and `shapes` (rail and bus lines with tunnels and viaducts).
 5. `codec` rewrites every section as per-component deltas, zigzag and byte planes before gzip. That cuts the city by more than half,
-   losslessly, and decodes in a worker in about 0.2 ms a tile.
+   losslessly, and decodes in a worker in about 0.2 ms a tile. On a map of more than 6 million height cells (some 75 km square) it also
+   splits the heights: `height.bin` keeps one in four, which is what the page opens with, and `h` has them all in squares of 16 km.
 
 Local frame: metres east and south of the city's centre (42.3554 N, 71.0605 W for Boston), y up. `shared/geo.ts` and `tools/bake/geo.py`
 both take it from `cities/<id>/city.json`.
@@ -93,9 +97,16 @@ Boston's are made by `cities/boston/bake/fetch_records.py` and `records.py`, the
 ## Renderer (`web/src/engine`)
 
 - **tiles**: distance-based LOD. Far 4 km tiles stay until near tiles have loaded; a per-tile 16-bit mask discards covered cells
-  (integer bit tests, since floating-point powers of two are not exact on every GPU). All far terrain and skyline is fetched in the background after the first
-  view, so no flight outruns the ground. Mid and far building tiles carry the real, vertex-clustered form of every tower, so the
+  (integer bit tests, since floating-point powers of two are not exact on every GPU). Far terrain and skyline is fetched in the background after the first
+  view, nearest first, so no flight outruns the ground: all of a city, and as much of a county as the device's budget holds. On a large
+  map, ground more than 70 km away is drawn from the 16 km tiles, which stand in for the 4 km ones the way those do for the near ones,
+  and the skyline thins out with distance and ends at 110 km. Mid and far building tiles carry the real, vertex-clustered form of every tower, so the
   skyline never collapses to boxes. LRU eviction under a byte budget.
+  Distance and culling go by the ground in each tile, not by the sea, so high country works like the coast.
+- **heights**: the shader reads slopes, two bytes a point, from one texture for the whole map and, on a large map, from sixteen fine
+  squares around the camera in another. `City.height` reads the same squares, so vehicles stand on the ground that is drawn.
+- **trace**: outlines on the ground, drawn by the share of each pixel they cover, so they fade with distance and do not flicker.
+  `tools/dev/shimmer.mjs` measures that.
 - **ground**: one shader for all surfaces. Overlays use painter's order with no depth writes. Lane markings, a hierarchy of street
   light (arterials bright, side streets dim, park paths dark) and representative cars are procedural.
 - **buildings**: facades, windows and occupancy by hour are procedural; the form is measured. Beyond window range a facade still

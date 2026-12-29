@@ -10,8 +10,11 @@ areas.geojson beside it (see docs/NEW_CITY.md).
     f/{x}_{y}.bin                 ground, 4 km far LOD
     b/{x}_{y}.bin  m/  l/         buildings: full, mid, far (4 km)
     t/{x}_{y}.bin                 trees + street lights
+    w/{x}_{y}.bin                 ground, 16 km, for the far side of a large map
+    x/{x}_{y}.bin                 outlines where buildings stood, 4 km    } from a damage survey
+    r/{x}_{y}.json                what was found at each building, 1 km  } (bake.json "surveys")
 """
-import sys, os, json, struct, pickle, gzip, math, time, collections, traceback, re
+import sys, os, json, struct, pickle, gzip, math, time, collections, traceback, re, gc
 import numpy as np, shapely, mapbox_earcut as earcut
 from shapely.geometry import box, Polygon
 from shapely import STRtree
@@ -21,13 +24,15 @@ from rasterio.transform import Affine
 from multiprocessing import Pool
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
+import surveys
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
 BAKE = json.load(open(os.path.join(CITY_DIR, 'bake.json'), encoding='utf8')) if os.path.exists(os.path.join(CITY_DIR, 'bake.json')) else {}
 ONLY = sys.argv[3] if len(sys.argv) > 3 else ''
 Q = 16.0
-for d in 'gfbmlt': os.makedirs(f'{OUT}/{d}', exist_ok=True)
+WIDE = GW * GH > 6e6      # a map of some 75 km square or more is seen from so far off that it gets one more level of ground
+for d in 'gfbmlt' + 'xr' * bool(BAKE.get('surveys')) + 'w' * WIDE: os.makedirs(f'{OUT}/{d}', exist_ok=True)
 MAT = {k: i for i, k in enumerate(['land', 'park', 'wood', 'grass', 'pitch', 'cemetery', 'golf', 'beach', 'wetland', 'rock', 'residential', 'commercial', 'industrial', 'campus', 'railyard', 'construction', 'parking', 'plaza', 'aerodrome', 'apron', 'pier', 'seawall', 'track', 'playground', 'scrub', 'reserve', 'pool', 'sidewalk', 'footpath', 'service', 'street', 'avenue', 'highway', 'runway', 'taxiway', 'rail', 'breakwater', 'water', 'deckside', 'busway', 'concourse'])}
 t0 = time.time()
 def log(*a): print(f'[{time.time() - t0:6.1f}]', *a, flush=True)
@@ -53,6 +58,11 @@ wet = rasterize([(g, 1) for g in wet_geoms], out_shape=dtm.shape, transform=T10,
 pier_r = rasterize([(g, 1) for g in piers], out_shape=dtm.shape, transform=T10, dtype='u1').astype(bool) if piers else np.zeros_like(wet)
 wet &= ~pier_r
 dtm[pier_r & (dtm < 2.2)] = 2.6
+# The elevation tiles have broken pixels along some coasts, thousands of metres down. No land is lower than the shore of the
+# Dead Sea, so what reads lower is filled from the nearest good ground, as water is.
+void = ~wet & (dtm < -450)
+if void.any(): wet |= ndimage.binary_dilation(void, iterations=2) & ~pier_r; log('elevation: filled', int(void.sum()), 'broken cells of 10 m')
+del void
 if wet.any() and (~wet).any():
     idx = ndimage.distance_transform_edt(wet, return_distances=False, return_indices=True)
     land10 = dtm[idx[0], idx[1]]
@@ -64,12 +74,21 @@ gx = GX0 + np.arange(GW) * CELL; gn = GN0 + np.arange(GH) * CELL
 HG = ndimage.map_coordinates(land10, np.meshgrid((N_END - gn) / 10 - .5, (gx - GX0) / 10 - .5, indexing='ij'), order=1, mode='nearest').astype('f4')
 HG = np.round(HG * Q) / Q
 LOWG = ndimage.minimum_filter(ndimage.gaussian_filter(HG, 1), 13); LOWG = ndimage.gaussian_filter(LOWG, 4)
+del dtm, wet, wet_geoms, pier_r, land10; idx = None    # 20 bytes for every 10 m of the map, and not needed again
 log('height grid', HG.shape, float(HG.min()), float(HG.max()))
 def bil(G, x, n):
     fx = np.clip((np.asarray(x) - GX0) / CELL, 0, GW - 1.001); fn = np.clip((np.asarray(n) - GN0) / CELL, 0, GH - 1.001)
     i, j = fx.astype(int), fn.astype(int); a, b = fx - i, fn - j
     return (G[j, i] * (1 - a) + G[j, i + 1] * a) * (1 - b) + (G[j + 1, i] * (1 - a) + G[j + 1, i + 1] * a) * b
 def height(x, n): return bil(HG, x, n)
+# A height in a tile is a sixteenth of a metre in 16 bits, which ends at 2,047 m. A tile with ground near that is written
+# from a level of its own instead of from the sea; its file says which ("y0"), and all other tiles are as they were.
+YB = 0.0
+def level(tx, ty, size):
+    global YB
+    i, j, n = int((tx * size - GX0) // CELL), int((ty * size - GN0) // CELL), int(size // CELL)
+    h = HG[max(0, j):max(0, j + n + 1), max(0, i):max(0, i + n + 1)]
+    YB = float(round((float(h.min()) + float(h.max())) / 2)) if h.size and h.max() > 1600 else 0.0
 
 # water levels: lakes, ponds and anything the city lists as fresh stay level; water open to the sea follows the tide
 def water_level(g):
@@ -166,22 +185,22 @@ class Mesh:
     def __init__(s): s.v = []; s.a = []; s.i = []; s.n = 0
     def add(s, xyz, attr, idx):
         s.v.append(xyz); s.a.append(attr); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(xyz)
-    def arrays(s, ox, on):
+    def arrays(s, ox, on, k=1):
         if not s.n: return None
         v = np.concatenate(s.v); a = np.concatenate(s.a); i = np.concatenate(s.i).astype('u4')
-        p = np.empty((len(v), 4), 'i2'); p[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); p[:, 1] = np.clip(np.round(v[:, 2] * Q), -32767, 32767)
-        p[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q), -32767, 32767); p[:, 3] = np.clip(v[:, 3], -32767, 32767)
+        p = np.empty((len(v), 4), 'i2'); p[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q / k), -32767, 32767); p[:, 1] = np.clip(np.round((v[:, 2] - YB) * Q / k), -32767, 32767)
+        p[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q / k), -32767, 32767); p[:, 3] = np.clip(v[:, 3], -32767, 32767)
         return p, a.astype('u1'), i
 def write(path, head, secs):
     body = b''; tab = {}
     for k, a in secs.items():
         if a is None: continue
         b = np.ascontiguousarray(a).tobytes(); tab[k] = [len(body), a.size, a.dtype.str[1:], int(a.shape[-1]) if a.ndim > 1 else 1]; body += b + b'\0' * (-len(b) % 4)
-    h = json.dumps({**head, 's': tab}, separators=(',', ':'), ensure_ascii=True).encode(); h += b' ' * (-len(h) % 4)
+    h = json.dumps({**head, **({'y0': YB} if YB else {}), 's': tab}, separators=(',', ':'), ensure_ascii=True).encode(); h += b' ' * (-len(h) % 4)
     d = struct.pack('<4sI', b'LBT1', len(h)) + h + body
     with open(path + '.gz', 'wb') as f: f.write(gzip.compress(d, 6))
-def secs(prefix, mesh, ox, on):
-    r = mesh.arrays(ox, on)
+def secs(prefix, mesh, ox, on, k=1):
+    r = mesh.arrays(ox, on, k)
     if r is None: return {}
     p, a, i = r
     if len(p) < 65536: i = i.astype('u2')
@@ -294,6 +313,22 @@ def across(c, w):
     lies on the high side and the hill does not come through its other edge."""
     d = np.gradient(c, axis=0); ln = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-6); n = np.column_stack([-d[:, 1], d[:, 0]]) / ln[:, None] * (w / 2)
     return np.max([surface(c[:, 0] + n[:, 0] * t, c[:, 1] + n[:, 1] * t) for t in (-1, -.5, 0, .5, 1)], axis=0)
+def trace(mesh, c, step=4.0):
+    """A closed line on the ground, for the outline of a building that is gone. Only its middle is laid down here, each point
+    twice, with the way out to either side as two bytes (128 is none, 63.5 to a unit) and which side it is as a third. The
+    shader gives it its width, so the line can be told how many pixels it covers and never flickers when it is thin."""
+    c = c[:-1] if len(c) > 1 and np.allclose(c[0], c[-1]) else c
+    if len(c) < 3: return
+    d = np.roll(c, -1, axis=0) - c; ln = np.hypot(d[:, 0], d[:, 1]); u = d / np.maximum(ln, 1e-6)[:, None]; nr = np.column_stack([-u[:, 1], u[:, 0]])
+    a = np.roll(nr, 1, axis=0); m = a + nr; ml = np.maximum(np.hypot(m[:, 0], m[:, 1]), 1e-6); m = m / ml[:, None]; m = m * np.minimum(1 / np.maximum((m * nr).sum(1), .5), 1.9)[:, None]
+    P, M = [], []
+    for k in range(len(c)):
+        n = max(1, int(math.ceil(ln[k] / step)))
+        for j in range(n): P.append(c[k] + d[k] * (j / n)); M.append(m[k] if j == 0 else nr[k])
+    P.append(c[0]); M.append(m[0]); P, M = np.array(P), np.array(M); N = len(P); z = surface(P[:, 0], P[:, 1]) + .06
+    v = np.zeros((2 * N, 4)); v[:, :2] = np.repeat(P, 2, axis=0); v[:, 2] = np.repeat(z, 2)
+    at = np.zeros((2 * N, 4)); o = np.clip(np.round(M * 63.5 + 128), 0, 255); at[:, 0] = np.repeat(o[:, 0], 2); at[:, 1] = np.repeat(o[:, 1], 2); at[1::2, 2] = 255
+    i = np.arange(N - 1) * 2; mesh.add(v, at, np.column_stack([i, i + 1, i + 2, i + 1, i + 3, i + 2]))
 def ground_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     if not bx.intersects(LIMIT): return None
@@ -395,6 +430,38 @@ def far_tile(tx, ty):
     write(f'{OUT}/f/{tx}_{ty}.bin', {}, S_)
     return (tx, ty, base.n, ov_.n)
 
+def wide_tile(tx, ty):
+    """16 km of ground for a camera more than 100 km away, where a pixel is that of 50 m or more: the land every 500 m, uses of
+    land and waters large enough to be seen, and the main roads. Kept in quarters of a metre, so that it fits the same numbers."""
+    SZ, K = 16000, 4; x0, n0 = tx * SZ, ty * SZ; bx = box(x0, n0, x0 + SZ, n0 + SZ).intersection(LIMIT)
+    if bx.area < 1: return None
+    sound = lambda g: g if g.is_valid else g.buffer(0)
+    land, oc, inl, wt, pr = land_water(bx, 25); land = sound(land)
+    if land.is_empty and inl.is_empty: return None
+    cells = grid_cells(x0, n0, SZ, 32); ct = STRtree(cells); base, ov_, wa = Mesh(), Mesh(), Mesh()
+    drape(base, land, cells, ct, MAT['land'], height)
+    for q, k in wt:
+        if q.area < 40000: continue
+        lvl = W_ITEMS[k][1]; drape(wa, sound(q.simplify(25)), cells, ct, MAT['water'], (lambda x, n, l=lvl: np.full(np.shape(x), l)) if lvl is not None else (lambda x, n: np.maximum(bil(LOWG, x, n) - 0.4, 0.75)))
+    byc = collections.defaultdict(list)
+    for k in ar_tree.query(bx, predicate='intersects'):
+        if AREAS[k][0].area > 60000: byc[AREAS[k][1]].append(k)
+    for c in area_order:
+        for k in byc.get(c, []): drape(ov_, shapely.intersection(shapely.intersection(sound(AREAS[k][0].simplify(30)), bx), land), cells, ct, MAT[c], height, rnd=k % 256)
+    for k in sorted(rd_tree.query(bx, predicate='intersects'), key=lambda k: -ROADS[k][1]):
+        g, cl, mat, w, *_, nl, _, link, _ = ROADS[k]
+        if cl > 3 or link: continue
+        for p in clip_lines(g.simplify(25), bx): c = densify(shapely.get_coordinates(p)[:, :2], 500); ribbon(ov_, c, w + 2.5, mat, height(c[:, 0], c[:, 1]), min(nl, 15), cap=False)
+    for k in rn_tree.query(bx, predicate='intersects'):
+        g, kd, w = RUN[k]
+        if w < 40: continue
+        for p in clip_lines(g, bx): c = densify(shapely.get_coordinates(p)[:, :2], 500); ribbon(ov_, c, w, MAT[kd], height(c[:, 0], c[:, 1]), 0, cap=False)
+    S_ = {}
+    for pre, m in (('b', base), ('o', ov_), ('w', wa)): S_.update(secs(pre, m, x0 + SZ / 2, n0 + SZ / 2, K))
+    if not S_: return None
+    write(f'{OUT}/w/{tx}_{ty}.bin', {}, S_)
+    return (tx, ty, base.n, ov_.n)
+
 # ------------------------------------------------------------------ buildings, areas, trees & lights
 LIMIT = box(X0, N0, X1, N1)
 STY = {k: i for i, k in enumerate(['wood', 'brick', 'brownstone', 'stone', 'concrete', 'glass', 'industrial', 'civic', 'structure', 'modern'])}
@@ -418,12 +485,12 @@ def parse_num(s):
 
 # OSM buildings lookup for heights, levels, names, and building type
 OB = []
-for g, btype, nm, ht, lv, rs in L.get('osm_building', []):
+for g, btype, nm, ht, lv, rs in L.pop('osm_building', []):
     h = parse_num(ht)
     fl = parse_num(lv)
     if h is None and fl: h = fl * 3.2 + 1.2
-    OB.append((g, g.representative_point(), btype or '', nm or '', h, fl, rs or ''))
-OTREE = STRtree([x[1] for x in OB]) if OB else None
+    OB.append((g.representative_point(), btype or '', nm or '', h, fl, rs or ''))
+OTREE = STRtree([x[0] for x in OB]) if OB else None
 
 # Buildings mapped in pieces (OpenStreetMap building:part): each piece has its own base and top, which is how a tower's
 # setbacks and crown are recorded. Heights are metres above the ground; a value in feet is converted.
@@ -441,8 +508,10 @@ PTREE = STRtree([p.representative_point() for p, _ in PARTS]) if PARTS else None
 # The tallest a building may stand, in metres: bake.json "tallest". Taller values are taken for mistakes in the data.
 HMAX = float(BAKE.get('tallest', 120))
 
-rows = con.execute(f"select height, num_floors, min_height, roof_shape, subtype, class, has_parts, name, wkb from '{GEO}/overture/building.parquet'").fetchall()
-bg = shapely.from_wkb([bytes(r[8]) for r in rows]) if rows else np.array([], dtype=object)
+# read a piece at a time: the raw outlines of a few million buildings are dropped as soon as they are shapes
+_q = con.execute(f"select height, num_floors, min_height, roof_shape, subtype, class, has_parts, name, wkb from '{GEO}/overture/building.parquet'"); rows, bg = [], []
+while _part := _q.fetchmany(200000): bg.append(shapely.from_wkb([bytes(r[8]) for r in _part])); rows += [r[:8] for r in _part]
+bg = np.concatenate(bg) if bg else np.array([], dtype=object); _part = None
 if len(bg):
     bg = shapely.transform(bg, lambda c: np.column_stack(fwd(c[:, 0], c[:, 1])))
 cent = shapely.get_coordinates(shapely.centroid(bg)) if len(bg) else np.zeros((0, 2))
@@ -450,6 +519,11 @@ bt = np.floor(cent / TILE).astype(int) if len(bg) else np.zeros((0, 2), int)
 BYT = collections.defaultdict(list)
 for k, (a, b) in enumerate(bt): BYT[(int(a), int(b))].append(k)
 BAREA = shapely.area(bg) if len(bg) else np.zeros(0)
+# buildings a damage survey found destroyed are left out; an outline is drawn where each stood (surveys.py)
+GONE, FOUND, LOST, SURVEYED = surveys.match(GEO, BAKE.get('surveys', []), bg)
+LOST_BY = collections.defaultdict(list)
+for q, what in LOST: c = q.centroid; LOST_BY[(int(c.x // TILE), int(c.y // TILE))].append((q, what))
+for k, v in SURVEYED.items(): log('survey', k, v)
 log('overture buildings', len(rows), 'osm buildings', len(OB), 'areas', len(HOODS))
 
 def hood_at(x, n):
@@ -479,7 +553,7 @@ def rnd01(x, n): return (math.sin(x * 12.9898 + n * 78.233) * 43758.5453) % 1.0
 class BMesh:
     def __init__(s): s.p = []; s.a = []; s.i = []; s.n = 0
     def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0):
-        q = np.empty((len(v), 4), 'i2'); q[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); q[:, 1] = np.clip(np.round(v[:, 2] * Q), -32767, 32767)
+        q = np.empty((len(v), 4), 'i2'); q[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); q[:, 1] = np.clip(np.round((v[:, 2] - YB) * Q), -32767, 32767)
         q[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q), -32767, 32767); q[:, 3] = np.clip(np.round((v[:, 2] - base) * 8), -32767, 32767)
         a = np.tile(np.array([sty, int(rnd * 255), min(255, int(round(top - base))), tint], 'u1'), (len(v), 1))
         s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
@@ -542,7 +616,7 @@ CANOPY_DENSITY = {'wood': 18.0, 'park': 28.0, 'reserve': 34.0, 'golf': 48.0, 'sc
 def building_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; ox, on = x0 + 500, n0 + 500; bx = box(x0, n0, x0 + TILE, n0 + TILE)
     B, M = BMesh(), BMesh(); names = {}; info = []; tall = []
-    bld_geoms = []
+    bld_geoms = []; recs, rec_of, found = {}, [], None
     def emit_mid(foot, z0, top, sty, r, tint=0):
         o = obb(foot)
         if o is None: return
@@ -557,11 +631,13 @@ def building_tile(tx, ty):
         k = 0
         if name: k = names.setdefault(name, len(names) + 1)
         info.append([round((x_0 - ox) * 4), round((n_0 - on) * 4), round((x_1 - ox) * 4), round((n_1 - on) * 4), round(z0 * 4), round(top * 4), k])
+        rec_of.append(-1 if found is None else recs.setdefault(tuple(found), len(recs)))
 
     ks = BYT.get((tx, ty), [])
     for k in ks:
-        hgt, fl, minh, rs, sub, cls, parts, name, _ = rows[k]; g = bg[k]; x, n = cent[k]
-        if BAREA[k] < 12: continue
+        hgt, fl, minh, rs, sub, cls, parts, name = rows[k]; g = bg[k]; x, n = cent[k]
+        if BAREA[k] < 12 or k in GONE: continue
+        found = FOUND.get(k)
         # the clip from Overture has a margin of about a kilometre; a building past the city's bounds would stand on nothing
         if not (X0 <= x <= X1 and N0 <= n <= N1): continue
         bld_geoms.append(g)
@@ -569,7 +645,7 @@ def building_tile(tx, ty):
         if OTREE is not None:
             hits = OTREE.query(g, predicate='intersects')
             for j in hits:
-                _, _, bt_, nm_, h_, fl_, _ = OB[j]
+                _, bt_, nm_, h_, fl_, _ = OB[j]
                 if nm_ and not osm_nm: osm_nm = nm_
                 if bt_ and bt_ != 'yes' and not osm_ty: osm_ty = bt_
                 if h_ and (osm_h is None or h_ > osm_h): osm_h = h_
@@ -629,8 +705,13 @@ def building_tile(tx, ty):
                 v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
             emit_mid(p, z0, z0 + (h if sty else h * .9), sty, r, tint)
 
+    # where a building stood: nothing is built, but it can still be picked, and no tree grows inside its outline
+    for q, found in LOST_BY.get((tx, ty), []):
+        c = shapely.get_coordinates(q); z = height(c[:, 0], c[:, 1]); rec(*q.bounds, float(z.min()), float(z.max()) + .3, ''); bld_geoms.append(q)
+    if recs:
+        with open(f'{OUT}/r/{tx}_{ty}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(dict(p=[dict(i=list(r)) for r in recs], b=rec_of), separators=(',', ':')).encode(), 9, mtime=0))
     out = None
-    if B.n:
+    if info:
         nl = [''] * (len(names) + 1)
         for k, v in names.items(): nl[v] = k
         write(f'{OUT}/b/{tx}_{ty}.bin', {'names': nl}, {**B.secs(), 'info': np.clip(np.array(info), -32767, 32767).astype('i2')})
@@ -682,7 +763,7 @@ def building_tile(tx, ty):
     if len(pts):
         z = height(pts[:, 0] + x0, pts[:, 1] + n0)
         tr[:, 0] = np.clip(np.round((pts[:, 0] - 500) * Q), -32767, 32767)
-        tr[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
+        tr[:, 1] = np.clip(np.round((z - YB) * Q), -32767, 32767)
         tr[:, 2] = np.clip(np.round(-(pts[:, 1] - 500) * Q), -32767, 32767)
         tr[:, 3] = np.clip(np.round(pts[:, 2] * 10), 20, 350)
         tr = tr[np.random.default_rng((tx + 100) * 1000 + ty + 100).permutation(len(tr))]
@@ -690,16 +771,23 @@ def building_tile(tx, ty):
     if li is not None and len(li):
         z = height(li[:, 0], li[:, 1]); la = np.zeros((len(li), 4), 'i2')
         la[:, 0] = np.clip(np.round((li[:, 0] - ox) * Q), -32767, 32767)
-        la[:, 1] = np.clip(np.round(z * Q), -32767, 32767)
+        la[:, 1] = np.clip(np.round((z - YB) * Q), -32767, 32767)
         la[:, 2] = np.clip(np.round(-(li[:, 1] - on) * Q), -32767, 32767)
     if len(tr) or len(la): write(f'{OUT}/t/{tx}_{ty}.bin', {}, {'t': tr if len(tr) else None, 'l': la if len(la) else None})
     keep = [t for t in tall if t[5] - t[1] > 10 or t[6] > 320]
-    return (tx, ty, B.n, M.n, len(tr), len(la), keep)
+    return (tx, ty, B.n or min(1, len(info)), M.n, len(tr), len(la), keep)
 
 def run(job):
-    k, tx, ty = job
-    try: return k, {'g': ground_tile, 'f': far_tile, 'b': building_tile}[k](tx, ty)
+    k, tx, ty = job; global YB
+    if k == 'w': YB = 0.0
+    else: level(tx, ty, 4000 if k == 'f' else TILE)
+    try: return k, {'g': ground_tile, 'f': far_tile, 'w': wide_tile, 'b': building_tile}[k](tx, ty)
     except Exception: print('ERR', job, traceback.format_exc()[-900:], flush=True); return k, None
+
+# the workers share this copy of the city: let go of what has been read into the lists above, and keep the collector from
+# writing to every page of what is left
+for _k in [k for k in L if k not in ('place', 'poi')]: del L[_k]
+con.close(); gc.collect(); gc.freeze()
 
 if __name__ == '__main__':
     jobs = []
@@ -708,7 +796,9 @@ if __name__ == '__main__':
     jobs += [('b', *t) for t in rng] + [('g', *t) for t in rng]
     fr = sorted({(math.floor(x / 4), math.floor(y / 4)) for x, y in rng}); jobs += [('f', *t) for t in fr]
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
-    man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': []}; far = collections.defaultdict(list); tot = collections.Counter()
+    if WIDE: jobs = [('w', *t) for t in sorted({(math.floor(x / 16), math.floor(y / 16)) for x, y in rng})] + jobs
+    if ONLY == 'wide': jobs = [j for j in jobs if j[0] == 'w']     # this level alone, for a map already baked by the same code
+    man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': [], **({'w': []} if WIDE else {})}; far = collections.defaultdict(list); tot = collections.Counter()
     ncpu = int(os.environ.get('BAKE_WORKERS') or min(16, max(4, (os.cpu_count() or 8) - 1)))
     # macOS starts workers by spawn, so each one loads the whole city again (7 GB apiece for Los Angeles).
     # BAKE_START=fork shares the parent's copy instead, as Linux does by default.
@@ -719,21 +809,31 @@ if __name__ == '__main__':
             if r is None: continue
             if k == 'g': man['g'].append(r[:2]); tot['gbase'] += r[2]; tot['gover'] += r[3]
             elif k == 'f': man['f'].append(r[:2]); tot['fover'] += r[3]
+            elif k == 'w': man['w'].append(r[:2]); tot['wbase'] += r[2]; tot['wover'] += r[3]
             else:
                 tx, ty, bn, mn, tn, ln, keep = r; tot['bv'] += bn; tot['mv'] += mn; tot['trees'] += tn; tot['lamps'] += ln
                 if bn: man['b'].append((tx, ty))
                 if mn: man['m'].append((tx, ty))
                 if tn or ln: man['t'].append((tx, ty))
-                far[(math.floor(tx / 4), math.floor(ty / 4))] += keep
-    for (tx, ty), items in far.items():
-        B = BMesh(); ox, on = tx * 4000 + 2000, ty * 4000 + 2000
+                far[(math.floor(tx / 4), math.floor(ty / 4))].append((tx, ty, keep))
+    if ONLY == 'wide':
+        m = json.load(open(f'{OUT}/meta.json')); m['tiles']['w'] = sorted(man['w']); json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot)); sys.exit()
+    for (tx, ty), parts in sorted(far.items()):        # in order: workers finish as they please, and the same city should give the same file
+        items = [i for *_, keep in sorted(parts, key=lambda p: p[:2]) for i in keep]
+        B = BMesh(); ox, on = tx * 4000 + 2000, ty * 4000 + 2000; level(tx, ty, 4000)
         for v, z0, sty, r, i, top, a, tint in items: B.add(v, z0, sty, r, i, top, ox, on, tint)
         if B.n: write(f'{OUT}/l/{tx}_{ty}.bin', {}, B.secs()); man['l'].append((tx, ty)); tot['lv'] += B.n
+    if LOST:
+        man['x'] = []; by = collections.defaultdict(Mesh)
+        for q, _ in LOST:
+            c = q.centroid; k = (math.floor(c.x / 4000), math.floor(c.y / 4000))
+            for r in [q.exterior, *q.interiors]: trace(by[k], shapely.get_coordinates(r.simplify(.3))[:, :2])
+        for (tx, ty), m in by.items(): level(tx, ty, 4000); write(f'{OUT}/x/{tx}_{ty}.bin', {}, secs('x', m, tx * 4000 + 2000, ty * 4000 + 2000)); man['x'].append((tx, ty)); tot['outlines'] += m.n
     # A place always has buildings. Zero vertices means the Overture clip or the frame transform is
     # wrong, and an empty city ships silently otherwise.
     if not tot['bv']:
         raise SystemExit('bake produced no building vertices: check the Overture clip against geo.py')
-    HG16 = np.round(HG * Q).astype('<i2')
+    HG16 = np.round(HG * Q).astype('<u2').view('<i2')      # ground above 2,047 m wraps round; meta "high" says to read it unsigned
     open(f'{OUT}/height.bin.gz', 'wb').write(gzip.compress(HG16.tobytes(), 6))
     places = [dict(n=n, k=k, x=round(x), y=round(y)) for x, y, k, n, pop in L['place'] if k in ('city', 'town', 'suburb', 'neighbourhood', 'village', 'hamlet', 'quarter', 'island', 'islet', 'locality', 'square')]
     poi = [dict(n=n, k=f'{k}={v}', x=round(x), y=round(y), a=round(a), w=1 if wd else 0) for x, y, k, v, n, wd, a, oid in L['poi'] if X0 < x < X1 and N0 < y < N1]
@@ -743,6 +843,9 @@ if __name__ == '__main__':
         if name and c <= 5:
             p = g.interpolate(.5, normalized=True); k = (name, round(p.x / 2500), round(p.y / 2500))
             if k not in st or g.length > st[k][2]: st[k] = (round(p.x), round(p.y), g.length)
-    json.dump(dict(lat0=LAT0, lon0=LON0, mLat=M_LAT, mLon=M_LON, tile=TILE, cell=CELL, gx0=GX0, gn0=GN0, gw=GW, gh=GH, mats=list(MAT), styles=list(STY), tiles=man, hoods=hd, built=time.strftime('%Y-%m-%d'), city=CITY_ID), open(f'{OUT}/meta.json', 'w'), separators=(',', ':'))
+    json.dump(dict(lat0=LAT0, lon0=LON0, mLat=M_LAT, mLon=M_LON, tile=TILE, cell=CELL, gx0=GX0, gn0=GN0, gw=GW, gh=GH, mats=list(MAT), styles=list(STY), tiles=man, hoods=hd, built=time.strftime('%Y-%m-%d'), city=CITY_ID, **(dict(high=1) if HG.max() > 2047 else {})), open(f'{OUT}/meta.json', 'w'), separators=(',', ':'))
     json.dump(dict(places=places, poi=poi, streets=[[k[0], v[0], v[1]] for k, v in st.items()]), open(f'{OUT}/places.json', 'w'), separators=(',', ':'))
+    if BAKE.get('surveys'):
+        json.dump(dict(v=str(int(time.time())), built=time.strftime('%Y-%m-%d'), by='survey', sources=dict(i='; '.join(dict.fromkeys(s['source'] for s in BAKE['surveys'])), o='; '.join(dict.fromkeys(f"OpenStreetMap as of {s['before']}" for s in BAKE['surveys'] if s.get('before'))))), open(f'{OUT}/r/meta.json', 'w'), separators=(',', ':'))
+        json.dump(SURVEYED, open(f'{GEO}/survey/report.json', 'w'), indent=1)
     log('done', dict(tot), {k: len(v) for k, v in man.items()})

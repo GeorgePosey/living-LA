@@ -38,7 +38,10 @@ def get(t):
 with cf.ThreadPoolExecutor(12) as ex:
     list(ex.map(get, tiles))
 
-g = ndimage.map_coordinates(M, np.meshgrid(py - ty0 * 256 - .5, px - tx0 * 256 - .5, indexing='ij'), order=1, mode='nearest')
+g = np.empty((h, w), 'f4')
+for a in range(0, h, 500):  # a band at a time: the whole grid of positions would take many times the memory of the answer
+    g[a:a + 500] = ndimage.map_coordinates(M, np.meshgrid(py[a:a + 500] - ty0 * 256 - .5, px - tx0 * 256 - .5, indexing='ij'), order=1, mode='nearest')
+del M
 if os.path.exists(R + '/dtm10.npy'):
     d = np.load(R + '/dtm10.npy')
     bad = ~np.isfinite(d)

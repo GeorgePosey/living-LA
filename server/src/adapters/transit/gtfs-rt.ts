@@ -40,7 +40,7 @@ export default (CITY.transit ?? []).map((f) => {
         if (!v.id || !inBounds(v.lat, v.lon, 0.05)) continue;
         const t = v.t ?? d.t ?? now; if (now - t > 10 * 60e3) continue;
         const r = v.route ? routes?.r[v.route] : undefined, kind = kindOf(r?.type), rail = kind !== 'bus';
-        const short = r?.short ?? v.route ?? '', name = r?.name || short;
+        const short = r?.short ?? (r?.name.replace(/^route\s+/i, '') || v.route) ?? '', name = r?.name || short;
         out.push({
           id: `${id}:${v.id}`, kind, source: id, basis: 'observed', label: rail ? name || f.name : short ? `${short}` : f.name,
           lat: v.lat, lon: v.lon, heading: v.bearing, speed: v.speed, t, expires: now + 90e3,

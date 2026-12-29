@@ -1,8 +1,8 @@
-// Review harness: node tools/dev/look.mjs <name> '<json>'   (json: {poses:[[x,z,dist,az,tilt],..], light, preview, js, w, h, dpr, ui, q, url, perf})
-import { launch } from './browser.mjs'; import { mkdirSync, writeFileSync } from 'node:fs';
+// Review harness: node tools/dev/look.mjs <name> '<json>'   (json: {poses:[[x,z,dist,az,tilt],..], light, preview, js, w, h, dpr, ui, q, url, perf, pack}; pack is a folder of tiles)
+import { launch, usePack } from './browser.mjs'; import { mkdirSync, writeFileSync } from 'node:fs';
 const name = process.argv[2], o = JSON.parse(process.argv[3] ?? '{}'), w = o.w ?? 1600, h = o.h ?? 900, url = o.url ?? 'http://localhost:5173/';
 mkdirSync('shots', { recursive: true });
-const b = await launch(w, h, o.perf ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []), ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: o.dpr ?? 1 }), p = await ctx.newPage(), errs = new Set();
+const b = await launch(w, h, o.perf ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []), ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: o.dpr ?? 1 }), p = await ctx.newPage(), errs = new Set(); if (o.pack) await usePack(ctx, o.pack);
 p.on('console', (m) => ['error', 'warning'].includes(m.type()) && errs.add(m.text().slice(0, 300))); p.on('pageerror', (e) => errs.add('PAGE ' + e.message.slice(0, 300)));
 await p.addInitScript((q) => { localStorage.setItem('lb.met', 'true'); if (q) localStorage.setItem('lb.quality', JSON.stringify(q)); }, o.q ?? null);
 await p.goto(url, { waitUntil: 'commit' }); await p.waitForFunction(() => window.lb?.app && !document.querySelector('.boot'), null, { timeout: 90000 }); await p.waitForTimeout(4000);

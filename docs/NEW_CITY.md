@@ -59,6 +59,18 @@ buildings, terrain, water, streets, trees and street lamps from OpenStreetMap, O
 OpenStreetMap and Overture have no height for come out too short. Seattle's 35 by 38 km took about ten minutes, most of it
 reading the state's OpenStreetMap file.
 
+A much larger area works too, up to a whole county, but it takes the time and memory its size asks for. Los Angeles County's 122 by
+125 km, with 3.9 million buildings, takes about 10 GB of free memory and 13 minutes on a laptop once its sources are downloaded, and
+comes to 820 MB. `BAKE_WORKERS` sets how many processes cut tiles at once. On a Mac, add `BAKE_START=fork` so that they share one copy
+of the city instead of each loading its own. `tools/dev/guard.sh` stops the bake before the computer runs out:
+
+```sh
+BAKE_START=fork BAKE_WORKERS=4 sh tools/dev/guard.sh "$PWD/guard.log" npm run bake
+```
+
+A map of more than some 75 km square gets two things by itself: its ground heights in squares, so that the page opens before all of
+them are in, and one more level of ground for the far side of the view.
+
 If you already have another city's tiles there (Boston's, from `tools/get-city.sh`), the bake stops and tells you. Move them, or
 set `TILES_DIR` to another folder.
 
@@ -137,9 +149,33 @@ its airport in place of the model.
 warning that coincides with fallen-tree reports. A city without the file runs fine and notices nothing yet.
 [Boston's](../cities/boston/rules.ts) is the example, and its tests are in `cities/boston/tests/`.
 
+## 6b. After a fire, a flood or an earthquake (optional)
+
+Building outlines lag behind the world: a neighborhood lost in January can stand on the map for years. If inspectors published what
+they found as an ArcGIS point layer, list it in `bake.json` as a survey:
+
+```json
+"surveys": [{
+  "id": "eaton", "name": "Eaton Fire", "when": "January 2025",
+  "url": "https://.../FeatureServer/0", "found": "DAMAGE", "kind": "STRUCTURETYPE",
+  "gone": ["Destroyed (>50%)"], "skip": ["Inaccessible"],
+  "before": "2025-01-01", "osm": "https://download.geofabrik.de/.../socal-250101.osm.pbf",
+  "say": { "No Damage": "None found" }, "source": "CAL FIRE damage inspections, early 2025"
+}]
+```
+
+The bake takes the buildings found destroyed off the map, leaves a thin outline on the ground where each stood, and shows what was
+found on the card of every building inspected. The outlines come from OpenStreetMap as it was on the day in `before`, because newer
+maps may already have dropped the buildings. `tools/bake/surveys.py` explains each field.
+
 ## 7. Words, pictures and tests
 
 - **`city.json` → `places`, `labels`, `text`**: saved views, names on the water, the search hint, credits, and who runs it.
+- **`city.json` → `finds`**: things worth finding by name that the map data does not name, such as where a fire or a flood was.
+  Search shows the name and flies to the view you give.
+- **`city.json` → `text.welcome`, `text.moving`, `text.about`**: the welcome card's paragraphs, About's sentence on what moves
+  here, and sections of About on your place alone. Set the first two where the city has no trains or ferries. Left out, the
+  words are the engine's.
 - **`boot.svg`**: the skyline drawn on the loading screen. Without it there is a plain horizon.
 - **`static/media/`**: `poster.jpg`, `social.jpg` (1200×630, the link preview) and `preview.mp4`, shown where the 3D scene cannot run.
   `node tools/dev/social.mjs <still.png>` makes `social.jpg` from a screenshot, with your title and description on it.

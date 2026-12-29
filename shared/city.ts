@@ -55,6 +55,9 @@ export interface City {
   view: { open: Pose; openPhone?: Pose };
   /** saved views offered under Places */
   places?: [string, Partial<Pose>][];
+  /** things worth finding by name that the map data does not name, such as where a flood or a fire was: search shows the name and
+   * the kind, and flies to the view. "also" lists other words people would type. */
+  finds?: { name: string; kind: string; also?: string[]; view: Partial<Pose> }[];
   labels?: {
     /** names drawn on water and other open ground: [name, x, z, most kilometres of camera distance it shows at] */
     water?: [string, number, number, number][];
@@ -76,6 +79,12 @@ export interface City {
     bikeshare?: string; layers?: Record<string, string>;
     /** short paragraphs for About, on what else this city has to find */
     more?: string[];
+    /** the welcome card's paragraphs, above the line on how to move about. "{Click}" is written as Click, or Tap on a touch screen. */
+    welcome?: string[];
+    /** About's sentence on what moves here, for a place whose feeds are not trains, buses, ferries and planes */
+    moving?: string;
+    /** sections of About on this place alone: a heading and its paragraphs, with "{Click}" as above */
+    about?: { title: string; text: string[] }[];
   };
   /** where the code is, for the About panel */
   repo?: string;
@@ -144,6 +153,10 @@ export function check(c: any, id: string): City {
   if (c.repo !== undefined && !web(c.repo)) bad('"repo" must be an https address');
   const n = c.newsletter;
   if (n !== undefined && (!web(n?.action) || typeof n.label !== 'string' || !n.label || (n.tag !== undefined && !/^[a-z0-9-]+$/.test(n.tag)) || (n.credit !== undefined && !(Array.isArray(n.credit) && typeof n.credit[0] === 'string' && web(n.credit[1]))))) bad('"newsletter" needs an https "action" and a "label"; "tag" is lowercase letters, digits and hyphens; "credit" is [text, https address]');
+  if (c.finds !== undefined && !(Array.isArray(c.finds) && c.finds.every((f: any) => typeof f?.name === 'string' && f.name && typeof f.kind === 'string' && [f.view?.x, f.view?.z, f.view?.dist].every(Number.isFinite)))) bad('"finds" is a list of things to search for, each with a "name", a "kind" and a "view" of at least x, z and dist');
+  const words = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x);
+  if (c.text?.welcome !== undefined && !words(c.text.welcome)) bad('"text.welcome" is a list of paragraphs');
+  if (c.text?.about !== undefined && !(Array.isArray(c.text.about) && c.text.about.every((x: any) => typeof x?.title === 'string' && x.title && words(x.text)))) bad('"text.about" is a list of sections, each with a "title" and a list of paragraphs in "text"');
   if (c.credit !== undefined && typeof c.credit !== 'boolean') bad('"credit" is true or false');
   if (c.seasons !== undefined && !['north', 'south', 'evergreen'].includes(c.seasons)) bad('"seasons" is "north", "south" or "evergreen"');
   return c as City;

@@ -71,6 +71,19 @@ describe('files', () => {
     expect(ok({ home: 'boston.example.org' })).toBe(false);
     expect(ok({ credit: 'no' })).toBe(false);
   });
+  it("takes a city's own welcome and About sections, and refuses ones it cannot show", () => {
+    const base = JSON.parse(readFileSync(join(ROOT, 'cities/seattle/city.json'), 'utf8')), ok = (text: object) => { try { check({ ...base, text }, 'seattle'); return true; } catch { return false; } };
+    expect(ok({ welcome: ['Every bus here is real. {Click} one.'], moving: 'The buses are real.', about: [{ title: 'The flood', text: ['One.', 'Two.'] }] })).toBe(true);
+    expect(ok({ welcome: 'one line' })).toBe(false);
+    expect(ok({ welcome: [] })).toBe(false);
+    expect(ok({ about: [{ title: 'No words' }] })).toBe(false);
+  });
+  it('takes things to find by name only with somewhere to fly to', () => {
+    const base = JSON.parse(readFileSync(join(ROOT, 'cities/seattle/city.json'), 'utf8')), ok = (finds: unknown) => { try { check({ ...base, finds }, 'seattle'); return true; } catch { return false; } };
+    expect(ok([{ name: 'The flood', kind: '1910', also: ['High water'], view: { x: 0, z: 0, dist: 900 } }])).toBe(true);
+    expect(ok([{ name: 'The flood', kind: '1910', view: {} }])).toBe(false);
+    expect(ok([{ name: 'The flood', view: { x: 0, z: 0, dist: 900 } }])).toBe(false);
+  });
   it('takes the three kinds of seasons and no other', () => {
     const base = JSON.parse(readFileSync(join(ROOT, 'cities/seattle/city.json'), 'utf8')), ok = (seasons: unknown) => { try { check({ ...base, seasons }, 'seattle'); return true; } catch { return false; } };
     for (const s of [undefined, 'north', 'south', 'evergreen']) expect(ok(s)).toBe(true);
@@ -111,7 +124,13 @@ const city = tilesDir();
 // only when tiles are installed, and only if they are this city's
 describe.skipIf(!existsSync(city + '/meta.json') || tilesCity() !== CITY.id)('baked city', () => {
   const meta = existsSync(city + '/meta.json') ? JSON.parse(readFileSync(city + '/meta.json', 'utf8')) : null;
-  it('lists only tiles that exist', () => { for (const k of ['g', 'b', 'm', 't', 'f', 'l']) { const have = new Set(readdirSync(`${city}/${k}`)); expect(meta.tiles[k].filter(([x, y]: number[]) => !have.has(`${x}_${y}.bin.gz`))).toEqual([]); } });
+  it('lists only tiles that exist', () => { for (const k of ['g', 'b', 'm', 't', 'f', 'l', ...['x', 'h'].filter((k) => meta.tiles[k])]) { const have = new Set(readdirSync(`${city}/${k}`)); expect(meta.tiles[k].filter(([x, y]: number[]) => !have.has(`${x}_${y}.bin.gz`))).toEqual([]); } });
+  it('has the same ground in its fine squares as in the coarse one, on a map large enough to have both', () => {
+    if (!meta.hs) return; const read = (f: string) => { const z = gunzipSync(readFileSync(`${city}/${f}.bin.gz`)); return z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer; };
+    const w = (meta.gw - 1) / meta.hs + 1, low = decodeHeight(read('height'), w, (meta.gh - 1) / meta.hs + 1), [i, j] = meta.tiles.h[Math.floor(meta.tiles.h.length / 2) + 3], h = decodeTile(read(`h/${i}_${j}`)).s.h as Int16Array; let worst = 0;
+    for (let r = 0; r < 515; r++) { let v = 0; for (let c = 0; c < 515; c++) { v = (v + h[r * 515 + c]) & 65535; const x = i * 512 + c - 1, y = j * 512 + r - 1; if (x < 0 || y < 0 || x >= meta.gw || y >= meta.gh || x % meta.hs || y % meta.hs) continue; worst = Math.max(worst, Math.abs((low[(y / meta.hs) * w + x / meta.hs] & 65535) - v) / 16); } }
+    expect(worst).toBeLessThanOrEqual(0.5);
+  });
   it('decodes tiles into geometry inside their own bounds', () => { const z = gunzipSync(readFileSync(city + '/b/0_0.bin.gz')), { s } = decodeTile(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer); let far = 0; for (let i = 0; i < s.p.length; i += 4) far = Math.max(far, Math.abs(s.p[i] / 16)); expect(far).toBeGreaterThan(450); expect(far).toBeLessThan(1200); expect(Math.max(...Array.from(s.i.subarray(0, 3000) as Uint16Array))).toBeLessThan(s.p.length / 4); });
 });
 

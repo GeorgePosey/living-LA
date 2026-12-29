@@ -5,7 +5,89 @@
     "https://rt.pasadenatransit.net/rtt/public/utility/gtfs.aspx",
     "https://rideburbankbus.com/gtfs",
     "https://foothilltransit.rideralerts.com/myStop/GTFS-Zip.ashx",
-    "https://mbl.rideralerts.com/infopoint/gtfs-zip.ashx"
+    "https://mbl.rideralerts.com/infopoint/gtfs-zip.ashx",
+    "https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/14866/google_transit.zip",
+    "https://web.culvercity.org/gtfs/gtfsexport.zip",
+    "https://nts.rideralerts.com/InfoPoint/gtfs-zip.ashx",
+    "https://track-it.avta.com/InfoPoint/gtfs-zip.ashx",
+    "https://apps.santaclaritatransit.com/rtt/public/utility/gtfs.aspx",
+    "https://citycommbus.com/gtfs",
+    "https://redondobeachbct.com/gtfs",
+    "https://passio3.com/montereyp/passioTransit/gtfs/google_transit.zip"
   ],
-  "tallest": 340
+  "tallest": 340,
+  "surveys": [
+    {
+      "id": "eaton",
+      "name": "Eaton Fire",
+      "when": "January 2025",
+      "url": "https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/arcgis/rest/services/DINS_2025_Eaton_Public_View/FeatureServer/0",
+      "found": "DAMAGE",
+      "kind": "STRUCTURETYPE",
+      "gone": [
+        "Destroyed (>50%)"
+      ],
+      "skip": [
+        "Inaccessible"
+      ],
+      "before": "2025-01-01",
+      "osm": "https://download.geofabrik.de/north-america/us/california/socal/socal-250101.osm.pbf",
+      "source": "CAL FIRE damage inspections, early 2025",
+      "say": {
+        "No Damage": "None found",
+        "Affected (1-9%)": "Slight, 1 to 9%",
+        "Minor (10-25%)": "Minor, 10 to 25%",
+        "Major (26-50%)": "Major, 26 to 50%",
+        "Destroyed (>50%)": "Destroyed, more than 50%",
+        "Single Family Residence Single Story": "Single-family home, one story",
+        "Single Family Residence Multi Story": "Single-family home, two or more stories",
+        "Multi Family Residence Single Story": "Multi-family home, one story",
+        "Multi Family Residence Multi Story": "Multi-family home, two or more stories",
+        "Utility Misc Structure": "Garage, shed or other outbuilding",
+        "Commercial Building Single Story": "Commercial building, one story",
+        "Commercial Building Multi Story": "Commercial building, two or more stories",
+        "Mixed Commercial/Residential": "Shops and homes",
+        "Mobile Home Single Wide": "Mobile home",
+        "Mobile Home Double Wide": "Mobile home",
+        "Mobile Home Triple Wide": "Mobile home",
+        "Motor Home": "Motor home"
+      }
+    },
+    {
+      "id": "palisades",
+      "name": "Palisades Fire",
+      "when": "January 2025",
+      "url": "https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/arcgis/rest/services/DINS_2025_Palisades_Public_View/FeatureServer/0",
+      "found": "DAMAGE",
+      "kind": "STRUCTURETYPE",
+      "gone": [
+        "Destroyed (>50%)"
+      ],
+      "skip": [
+        "Inaccessible"
+      ],
+      "before": "2025-01-01",
+      "osm": "https://download.geofabrik.de/north-america/us/california/socal/socal-250101.osm.pbf",
+      "source": "CAL FIRE damage inspections, early 2025",
+      "say": {
+        "No Damage": "None found",
+        "Affected (1-9%)": "Slight, 1 to 9%",
+        "Minor (10-25%)": "Minor, 10 to 25%",
+        "Major (26-50%)": "Major, 26 to 50%",
+        "Destroyed (>50%)": "Destroyed, more than 50%",
+        "Single Family Residence Single Story": "Single-family home, one story",
+        "Single Family Residence Multi Story": "Single-family home, two or more stories",
+        "Multi Family Residence Single Story": "Multi-family home, one story",
+        "Multi Family Residence Multi Story": "Multi-family home, two or more stories",
+        "Utility Misc Structure": "Garage, shed or other outbuilding",
+        "Commercial Building Single Story": "Commercial building, one story",
+        "Commercial Building Multi Story": "Commercial building, two or more stories",
+        "Mixed Commercial/Residential": "Shops and homes",
+        "Mobile Home Single Wide": "Mobile home",
+        "Mobile Home Double Wide": "Mobile home",
+        "Mobile Home Triple Wide": "Mobile home",
+        "Motor Home": "Motor home"
+      }
+    }
+  ]
 }

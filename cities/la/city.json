@@ -9,10 +9,10 @@
   "description": "A miniature Los Angeles that runs on the real city's data.",
   "tz": "America/Los_Angeles",
   "center": { "lat": 34.05, "lon": -118.25 },
-  "bounds": { "south": 33.7, "west": -118.67, "north": 34.34, "east": -118.1 },
-  "sea": [33.55, -118.85, 34.05, -118.0],
+  "bounds": { "south": 33.7, "west": -118.955, "north": 34.826, "east": -117.644 },
+  "sea": [33.5, -119.05, 34.1, -117.95],
   "seasons": "evergreen",
-  "air": { "lat": 33.94, "lon": -118.41, "nm": 40 },
+  "air": { "lat": 34.2, "lon": -118.33, "nm": 52 },
   "airport": {
     "icao": "KLAX",
     "iata": "LAX",
@@ -32,17 +32,42 @@
     "open": { "x": -1561, "z": 874, "dist": 6800, "az": 45, "tilt": 12 },
     "openPhone": { "x": -1561, "z": 874, "dist": 8600, "az": 45, "tilt": 14 }
   },
+  "finds": [
+    { "name": "Eaton Fire, Altadena", "kind": "January 2025", "also": ["Altadena fire", "Fires, Eaton", "2025 fires, Eaton"], "view": { "x": 10990, "z": -15420, "dist": 5200, "az": 20, "tilt": 46 } },
+    { "name": "Palisades Fire, Pacific Palisades", "kind": "January 2025", "also": ["Pacific Palisades fire", "Fires, Palisades", "2025 fires, Palisades"], "view": { "x": -25490, "z": 330, "dist": 5200, "az": 20, "tilt": 46 } }
+  ],
   "places": [
-    [
-      "Centre",
-      { "x": 0, "z": 0, "dist": 4500, "az": 20, "tilt": 36 }
-    ],
-    [
-      "Whole city",
-      { "x": -12450, "z": 3330, "dist": 125000, "az": 0, "tilt": 70 }
-    ]
+    ["Downtown", { "x": 0, "z": 0, "dist": 4500, "az": 20, "tilt": 36 }],
+    ["Whole county", { "x": -4570, "z": -21000, "dist": 335000, "az": 0, "tilt": 62 }],
+    ["Hollywood", { "x": -7390, "z": -5730, "dist": 4200, "az": 350, "tilt": 30 }],
+    ["Santa Monica", { "x": -22340, "z": 4160, "dist": 4200, "az": 330, "tilt": 32 }],
+    ["Los Angeles International", { "x": -14590, "z": 11920, "dist": 6500, "az": 20, "tilt": 38 }],
+    ["San Pedro and the port", { "x": -1660, "z": 34160, "dist": 6500, "az": 20, "tilt": 34 }],
+    ["Long Beach", { "x": 5360, "z": 31170, "dist": 4600, "az": 350, "tilt": 32 }],
+    ["Malibu", { "x": -39700, "z": 1220, "dist": 4600, "az": 340, "tilt": 30 }],
+    ["Pasadena", { "x": 9790, "z": -10760, "dist": 4600, "az": 10, "tilt": 32 }],
+    ["Whittier", { "x": 20040, "z": 7880, "dist": 5200, "az": 30, "tilt": 34 }],
+    ["Pomona", { "x": 45980, "z": -670, "dist": 4800, "az": 350, "tilt": 34 }],
+    ["Mount Wilson", { "x": 17080, "z": -19490, "dist": 9000, "az": 30, "tilt": 24 }],
+    ["Santa Clarita", { "x": -27240, "z": -38820, "dist": 7500, "az": 10, "tilt": 34 }],
+    ["Palmdale", { "x": 12330, "z": -58720, "dist": 7000, "az": 190, "tilt": 30 }],
+    ["Lancaster", { "x": 9970, "z": -71880, "dist": 6500, "az": 10, "tilt": 34 }]
   ],
   "text": {
+    "welcome": [
+      "Every bus, ship and plane here is real and moving now. {Click} one to ride along.",
+      "In Altadena and Pacific Palisades, outlines mark homes lost in the January 2025 fires, based on LA County and CAL FIRE data. Homes rebuilt since then are not yet shown."
+    ],
+    "moving": "The buses, ships and planes are real and moving where they were last reported, a few seconds behind.",
+    "about": [
+      {
+        "title": "The 2025 fires",
+        "text": [
+          "Dark outlines in Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there. {Click} a building still standing nearby to see what inspectors recorded.",
+          "The records are CAL FIRE damage inspections from early 2025. Homes rebuilt since then are not yet shown, and about 3 in 100 lost buildings have no outline, because no footprint was on record."
+        ]
+      }
+    ],
     "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
   }
 }

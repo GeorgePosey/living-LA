@@ -1,4 +1,4 @@
-import { defineAdapter, localTime, plain } from '../../../../server/src/core/adapter.ts';
+import { defineAdapter, distM, localTime, plain } from '../../../../server/src/core/adapter.ts';
 import { inBounds, type CityEvent, type Entity } from '../../../../shared/model.ts';
 
 /**
@@ -29,7 +29,8 @@ const closures = defineAdapter({
       const conn = /Connector/.test(c.facility) && !!e.endLocationName && e.endLocationName !== b.beginLocationName;
       const part = main || c.facility === 'Conventional Hwy' ? '' : ' ' + lower(c.facility);
       const what = full ? 'closed' : c.lanesClosed ? `lane${/,/.test(c.lanesClosed) ? 's' : ''} ${c.lanesClosed} of ${c.totalExistingLanes} closed` : 'lanes closed';
-      const path = +e.endLatitude && +e.endLongitude ? [[lat, lon], [+e.endLatitude, +e.endLongitude]] : undefined;
+      // only the two ends are given: over a longer stretch, a straight line between them would leave the road and cross the houses
+      const path = +e.endLatitude && +e.endLongitude && distM(lat, lon, +e.endLatitude, +e.endLongitude) < 3000 ? [[lat, lon], [+e.endLatitude, +e.endLongitude]] : undefined;
       out.push({
         id: 'caltrans-lane-closures:' + x.index, kind: full ? 'road-closure' : 'construction', source: 'caltrans-lane-closures',
         // 1097 is the crew reporting the closure in place; without it this is the approved schedule

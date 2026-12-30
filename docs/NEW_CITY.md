@@ -37,6 +37,8 @@ Then check what it guessed:
   [Geofabrik](https://download.geofabrik.de/)'s list that holds your centre, and says so if your bounds reach past it, as they can
   near a border. If you widen the bounds, check the extract still contains them.
 - **`airport.geoidM`.** The geoid height at the airport, in metres. Left at 0, aircraft are drawn a few tens of metres too high or low.
+- **`airports`.** Other airports with airline flights, written the same way as `airport`. A plane's card then says which one it is
+  landing at, leaving or parked at. `short` is the name used there ("LAX").
 - **`sea`.** `[south, west, north, east]` of the water you want ships on. Left out, the bounds are used.
 - **`seasons`.** How leaves and grass follow the year. Left out, trees leaf in spring, turn in October and stand bare in winter, on
   a calendar tuned on Boston. `"south"` is the same calendar six months on, for a temperate city south of the equator.
@@ -223,7 +225,7 @@ six in the last steps of its bake; copy and adapt its scripts.
 | Overlays | `o/meta.json`, `o/<id>.json.gz` | Adds a layer for each: lines and dots drawn over the city | `cities/boston/bake/overlays.py` |
 | Maps of the past | `past/maps.json` | Lists them in the time panel and relays their tiles from their makers | `cities/boston/bake/pastmaps.py` |
 | The city to come | `future/meta.json`, `future/mesh.bin.gz` | Shows approved and rising buildings from a switch in the time panel | `cities/boston/bake/future.py` |
-| Before, after and now | `change/meta.json`, `change/<tx>_<ty>.bin.gz` | Shows what has been rebuilt since a disaster, and adds the Analysis panel: the place before it, after it, and now | `cities/la/bake/change.py` |
+| Before, after and now | `change/meta.json`, `change/<tx>_<ty>.bin.gz` | Shows what has been rebuilt since a disaster, and adds the Analysis button at the lower right, whose list has this as its first module (named by `text.change` in `city.json`): the place before it, after it, and now | `cities/la/bake/change.py` |
 | Tours | `tours/tours.json` | Lists them in the places panel; flies stop to stop with text, picture and narration | `cities/boston/bake/tours.py` (needs a free key) |
 | Years | `years/meta.json`, `years/<kind>/<tx>_<ty>.bin.gz` | A slider in the time panel shows the city as it stood in a year | `cities/boston/bake/years.ts` (needs the records) |
 

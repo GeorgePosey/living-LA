@@ -5,6 +5,16 @@
  */
 export interface Pose { x: number; z: number; dist: number; az: number; tilt: number }
 export type RunwayPair = [a: string, alat: number, alon: number, b: string, blat: number, blon: number];
+export interface Airport {
+  icao: string; iata: string; name: string; /** what people call it, for a plane's card: "LAX". Left out, the name. */ short?: string; lat: number; lon: number;
+  /** height drawn for aircraft on the ground here, metres */
+  groundM?: number;
+  /** GPS height minus sea-level height here (geoid undulation), metres */
+  geoidM?: number;
+  /** threshold coordinates of each runway's two ends (OurAirports publishes them) */
+  runways?: RunwayPair[];
+}
+
 export interface City {
   /** format of this file; the engine refuses one it does not know */
   v: 1;
@@ -28,15 +38,9 @@ export interface City {
   /** where aircraft are asked for: a point and a radius in nautical miles. Left out, the centre and 40. */
   air?: { lat: number; lon: number; nm: number };
   /** the main airport, for runway use and for telling an arrival from an overflight */
-  airport?: {
-    icao: string; iata: string; name: string; lat: number; lon: number;
-    /** height drawn for aircraft on the ground here, metres */
-    groundM?: number;
-    /** GPS height minus sea-level height here (geoid undulation), metres */
-    geoidM?: number;
-    /** threshold coordinates of each runway's two ends (OurAirports publishes them) */
-    runways?: RunwayPair[];
-  };
+  airport?: Airport;
+  /** other airports with airline flights: what lands and takes off there is told the same way. Runway use is logged for the main one alone. */
+  airports?: Airport[];
   /**
    * Transit agencies that publish GTFS-realtime vehicle positions. Each becomes a feed named transit-<id>, with no code:
    * the engine reads `vehicles` every 15 seconds and `gtfs` (the agency's static GTFS zip) once a day for route names.
@@ -85,6 +89,8 @@ export interface City {
     moving?: string;
     /** sections of About on this place alone: a heading and its paragraphs, with "{Click}" as above */
     about?: { title: string; text: string[] }[];
+    /** What Analysis calls the before-and-after layer (docs/NEW_CITY.md), a line on what it shows, and the word and the date for each of its three stops. "Now" takes its date from the records. */
+    change?: { name: string; about?: string; stops?: { before?: [string, string?]; after?: [string, string?]; now?: [string, string?] } };
   };
   /** where the code is, for the About panel */
   repo?: string;

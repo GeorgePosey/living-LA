@@ -1,5 +1,6 @@
 import { defineAdapter, ts, distM } from '../../core/adapter.ts';
 import { CENTER, type CityEvent } from '../../../../shared/model.ts';
+import { distance } from '../../../../shared/units.ts';
 import { CITY } from '../../../../shared/city.ts';
 
 /** Earthquakes within 400 km of the city, and the significant ones anywhere, from the USGS. */
@@ -18,7 +19,7 @@ export default defineAdapter({
       const km = Math.round(distM(lat, lon, CENTER.lat, CENTER.lon) / 1000); if (!local && p.mag < 6 && km > 1500) continue;
       ev.set(f.id, {
         id: 'usgs-earthquakes:' + f.id, kind: 'earthquake', source: 'usgs-earthquakes', title: `Magnitude ${(+p.mag).toFixed(1)} ${p.type === 'earthquake' ? 'earthquake' : p.type}, ${p.place}`,
-        detail: `${km} km from ${CITY.name}, ${Math.round(depth)} km deep.${p.felt ? ` ${p.felt} people reported feeling it.` : ''}`, lat, lon, place: p.place, t, start: t, severity: local ? (p.mag >= 3.5 ? 2 : p.mag >= 2.3 ? 1 : 0) : 0,
+        detail: `${distance(km * 1000)} from ${CITY.name}, ${distance(Math.max(0, depth) * 1000)} deep.${p.felt ? ` ${p.felt} people reported feeling it.` : ''}`, lat, lon, place: p.place, t, start: t, severity: local ? (p.mag >= 3.5 ? 2 : p.mag >= 2.3 ? 1 : 0) : 0,
         basis: now - t < 2 * 864e5 ? 'observed' : 'historical', url: p.url, expires: t + (local ? 14 : 3) * 864e5, props: { mag: p.mag, depthKm: depth, km, felt: p.felt ?? undefined, local },
       });
     }

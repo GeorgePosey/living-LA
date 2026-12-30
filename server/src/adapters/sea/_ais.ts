@@ -37,8 +37,8 @@ export function shipClass(s: Static): { class: string; kindName: string } {
   return { class: /^(R\/?V|RV) /.test(n) ? 'research' : 'other', kindName: t >= 90 ? 'Vessel' : 'Vessel (type not reported)' };
 }
 
-/** A set nobody has told the boat's size may send the largest numbers there is room for, 511 by 63 metres. No ship is that long, and a sloop drawn so covers a marina. */
-export const sized = (s: Static): Static => ((s.length ?? 0) >= 500 ? { ...s, length: undefined, beam: undefined } : s);
+/** A set nobody has told the boat's size may send the largest numbers there is room for, 511 by 63 metres. No ship is that long, and a sloop drawn so covers a marina. One wider than it is long was entered wrong. */
+export const sized = (s: Static): Static => ((s.length ?? 0) >= 500 || (s.length ?? 0) < (s.beam ?? 0) ? { ...s, length: undefined, beam: undefined } : s);
 
 /** Position + static → entity. Small private boats are shown, but neither named nor numbered. */
 export class Fleet {
@@ -75,7 +75,7 @@ export class Fleet {
       expires: f.t + (still ? 60 : 12) * 60e3,
       props: {
         class: c.class, type: c.kindName, status: f.nav != null ? NAV[f.nav] : undefined, length: st.length, beam: st.beam,
-        ...(priv ? {} : { mmsi: f.mmsi, imo: st.imo, call: st.call, dest: st.dest ? nice(st.dest) : undefined, draft: st.draught }),
+        ...(priv ? {} : { mmsi: f.mmsi, imo: st.imo, call: st.call, dest: port(st.dest), draft: st.draught }),
       },
     };
   }
@@ -83,6 +83,14 @@ export class Fleet {
 /** AIS text is upper case, @-padded and free-form. */
 export const clean = (s: unknown) => String(s ?? '').replace(/@+.*$/, '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim() || undefined;
 const nice = (s: string) => s.toLowerCase().replace(/(^|[\s.(/>-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Msc|Cma|Cgm|Usns|Uscgc|Rv|Ii|Iii|Iv|Us)\b/g, (x) => x.toUpperCase());
+
+/** The ports most often named on this ocean and the next, by the code crews type for them (UN/LOCODE). */
+const PORTS: Record<string, string> = { USLAX: 'Los Angeles', USLGB: 'Long Beach', USOAK: 'Oakland', USSFO: 'San Francisco', USRCH: 'Richmond, California', USSAN: 'San Diego', USNTD: 'Port Hueneme', USPDX: 'Portland, Oregon', USSEA: 'Seattle', USTIW: 'Tacoma', USHNL: 'Honolulu', USBOS: 'Boston', USNYC: 'New York', USSAV: 'Savannah', USHOU: 'Houston', CAVAN: 'Vancouver', CAPRR: 'Prince Rupert', MXESE: 'Ensenada', MXZLO: 'Manzanillo', MXLZC: 'Lázaro Cárdenas', PABLB: 'Balboa', CNSHA: 'Shanghai', CNNGB: 'Ningbo', CNYTN: 'Yantian', CNSHK: 'Shekou', CNTAO: 'Qingdao', CNXMN: 'Xiamen', HKHKG: 'Hong Kong', TWKHH: 'Kaohsiung', TWTPE: 'Taipei', KRPUS: 'Busan', JPTYO: 'Tokyo', JPYOK: 'Yokohama', VNCMT: 'Cai Mep', VNSGN: 'Ho Chi Minh City', SGSIN: 'Singapore', NLRTM: 'Rotterdam', ECESM: 'Esmeraldas' };
+/** Where a ship says it is going. Crews type "USLGB", "US LGB" or "CNSHA>>USLAX": the last port named is the destination, and a code that is not known is left as it was typed. */
+export function port(s: string | undefined): string | undefined {
+  const to = s?.split('>').map((x) => x.trim()).filter(Boolean).pop(); if (!to) return;
+  const code = to.toUpperCase().replace(/^([A-Z]{2})[ -]([A-Z]{3})$/, '$1$2'); return PORTS[code] ?? (/^[A-Z]{2} ?[A-Z]{3}$/.test(to) && /^(US|CN|MX|CA|JP|KR|TW|PA|VN|HK|SG)/.test(code) ? to : nice(to));
+}
 
 /** Boats a transit feed already draws (ferries that report their own position, route and destination), by name.
  *  An AIS feed skips them, so a ferry is one boat on the water and not two. */

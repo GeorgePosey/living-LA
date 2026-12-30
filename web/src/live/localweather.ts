@@ -24,11 +24,11 @@ export class LocalWeather {
     U.uWxT.value = this.tex; U.uWxBox.value.set(this.box.x0, this.box.z0, this.box.w, this.box.h);
   }
   /** Each frame. `on` is false while a season or a storm is being tried out, which holds for the whole map. */
-  update(dt: number, on: boolean) {
+  update(dt: number, on: boolean, hurry = 1) {
     const t = performance.now(); if (t - this.checked > 500) { this.checked = t; this.learn(); }
     if (this.field && this.row < N) { for (let k = 0; k < ROWS && this.row < N; k++) this.paint(this.row++); if (this.row >= N) { if (!this.drawn) this.cur.set(this.goal); this.drawn = true; this.falling = false; for (let i = 3; i < this.goal.length; i += 4) if (this.goal[i] > 0.02) { this.falling = true; break; } this.settled = false; this.near = null; } }
     if (!this.settled && this.row >= N) { const e = 1 - Math.exp(-dt * 0.9), d = this.tex.image.data as unknown as Uint8Array; let far = 0; for (let i = 0; i < this.cur.length; i++) { const g = this.goal[i] - this.cur[i]; this.cur[i] += g * e; if (Math.abs(g) > far) far = Math.abs(g); d[i] = this.cur[i] * 255 + 0.5; } this.tex.needsUpdate = true; if (far < 0.004) this.settled = true; }
-    const to = on && this.field && this.drawn ? 1 : 0; U.uWxOn.value += (to - U.uWxOn.value) * (1 - Math.exp(-dt * 1.2)); if (Math.abs(to - U.uWxOn.value) < 0.004) U.uWxOn.value = to;
+    const to = on && this.field && this.drawn ? 1 : 0; U.uWxOn.value += (to - U.uWxOn.value) * (1 - Math.exp(-dt * 1.2 * hurry)); if (Math.abs(to - U.uWxOn.value) < 0.004) U.uWxOn.value = to;
   }
   /** New readings: the map is painted again a few rows a frame, so no frame waits for it. */
   private learn() {

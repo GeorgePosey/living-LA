@@ -1,6 +1,5 @@
 import { csv, distM, type AdapterContext } from '../../core/adapter.ts';
 import { AIRLINE } from './_privacy.ts';
-import { AIRPORT } from './_runways.ts';
 
 /**
  * Callsign → route from Virtual Radar Server's standing data (CC0), one CSV per airline, and airport names from OurAirports
@@ -50,15 +49,15 @@ export function warm(ctx: AdapterContext, callsigns: string[]) {
 
 export const airlineName = (callsign: string) => airlines?.[AIRLINE.exec(callsign)?.[1] ?? ''];
 
-/** Pick the leg the aircraft can plausibly be flying, or nothing. */
-export function route(callsign: string, lat: number, lon: number, low?: 'arr' | 'dep'): Leg | undefined {
+/** Pick the leg the aircraft can plausibly be flying, or nothing. `low`: it is landing at or leaving this airport (ICAO code). */
+export function route(callsign: string, lat: number, lon: number, low?: { op: 'arr' | 'dep'; icao: string }): Leg | undefined {
   const codes = routes.get(AIRLINE.exec(callsign)?.[1] ?? '')?.[callsign]?.split('-'); if (!codes || !airports) return;
   let best: { leg: Leg; detour: number } | undefined;
   for (let i = 0; i + 1 < codes.length; i++) {
     const a = airports[codes[i]], b = airports[codes[i + 1]]; if (!a || !b) continue;
     const len = distM(a[2], a[3], b[2], b[3]), detour = distM(a[2], a[3], lat, lon) + distM(lat, lon, b[2], b[3]) - len;
     if (detour > Math.max(150e3, len * 0.15)) continue;
-    if (AIRPORT && (low === 'arr' && codes[i + 1] !== AIRPORT.icao || low === 'dep' && codes[i] !== AIRPORT.icao)) continue;
+    if (low && codes[low.op === 'arr' ? i + 1 : i] !== low.icao) continue;
     if (!best || detour < best.detour) best = { detour, leg: { from: `${a[1]} (${a[0]})`, to: `${b[1]} (${b[0]})`, fromIata: a[0], toIata: b[0] } };
   }
   return best?.leg;

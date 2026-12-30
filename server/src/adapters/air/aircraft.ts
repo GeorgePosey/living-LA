@@ -2,7 +2,7 @@ import { defineAdapter, distM, FT, HttpError, MPS_PER_KNOT, ts, type AdapterCont
 import { inBounds, type Entity } from '../../../../shared/model.ts';
 import { AIRLINE, CARRIERS, isHeli, privateId, withhold, type Ac } from './_privacy.ts';
 import { airlineName, route, warm } from './_routes.ts';
-import { AIRPORT, classify, RunwayLog } from './_runways.ts';
+import { AIRPORT, AIRPORTS, classify, RunwayLog, type Movement } from './_runways.ts';
 import { CITY } from '../../../../shared/city.ts';
 
 /** Where to ask around: the city's own choice, or 40 nautical miles about its centre. */
@@ -17,6 +17,10 @@ const st = { fiAfter: 0, fiFails: 0, lolAfter: 0, lolAt: 0, fiError: undefined a
 const log = new RunwayLog();
 /** hex → last time adsb.fi (which carries owners and privacy flags) showed it may be published */
 const cleared = new Map<string, number>();
+/** What a plane near an airport is doing. The airport is named where the city has more than one. */
+const airportName = (at: number) => AIRPORTS[at].short ?? AIRPORTS[at].name;
+const said = (m: Movement) => AIRPORTS.length > 1 ? `${m.op === 'arr' ? 'Landing at' : 'Leaving'} ${airportName(m.at)}, runway ${m.rwy}` : `${m.op === 'arr' ? 'Landing' : 'Departing'} runway ${m.rwy}`;
+const parked = (lat: number, lon: number) => { const at = AIRPORTS.findIndex((p) => distM(lat, lon, p.lat, p.lon) < 3000); return at < 0 ? undefined : `On the ground at ${airportName(at)}`; };
 const typeTitle = (s: string) => s.replace(/(?<![\w-])([A-Z])([A-Z]{2,})(?![\w-])/g, (_, a, b) => a + b.toLowerCase()).replace(/\b(Airbus A)-(\d)/, '$1$2');
 
 async function snapshot(ctx: AdapterContext): Promise<{ list: Ac[]; now: number; via: 'adsb.fi' | 'adsb.lol' } | undefined> {
@@ -70,14 +74,14 @@ export default defineAdapter({
         : typeof a.alt_baro === 'number' ? Math.max(0, a.alt_baro * FT + (qnh - 1013.25) * 8.23) : undefined;
       const vr = (a.geom_rate ?? a.baro_rate) != null ? (a.geom_rate ?? a.baro_rate)! * FT / 60 : undefined;
       const gs = a.gs != null ? a.gs * MPS_PER_KNOT : undefined, heading = a.track ?? a.true_heading;
-      let rw: { op: 'arr' | 'dep'; rwy: string } | undefined;
+      let rw: Movement | undefined;
       const heli = isHeli(a);
-      if (AIRPORT && !ground && !heli && alt != null && gs != null && a.track != null && vr != null && distM(a.lat, a.lon, AIRPORT.lat, AIRPORT.lon) < 20e3) {
+      if (!ground && !heli && alt != null && gs != null && a.track != null && vr != null && AIRPORTS.some((p) => distM(a.lat!, a.lon!, p.lat, p.lon) < 20e3)) {
         rw = classify({ lat: a.lat, lon: a.lon, alt, track: a.track, gs, vr });
-        if (rw && airline) log.add(a.hex, rw.op, rw.rwy, t);
+        if (rw?.at === 0 && AIRPORT && airline) log.add(a.hex, rw.op, rw.rwy, t);
       }
       if (airline) calls.push(airline);
-      const leg = airline ? route(airline, a.lat, a.lon, rw?.op) : undefined, name = airline && airlineName(airline);
+      const leg = airline ? route(airline, a.lat, a.lon, rw && { op: rw.op, icao: AIRPORTS[rw.at].icao }) : undefined, name = airline && airlineName(airline);
       const typeName = a.desc ? typeTitle(a.desc) : undefined;
       out.push({
         id: 'aircraft:' + (airline ? a.hex : privateId(a.hex)), kind: heli ? 'helicopter' : 'aircraft', source: 'aircraft', basis: 'observed',
@@ -88,7 +92,7 @@ export default defineAdapter({
         props: {
           callsign: airline, type: a.t, typeName, category: a.category, onGround: ground || undefined, vr: vr == null ? undefined : +vr.toFixed(1),
           squawk: a.squawk, airline: name, from: leg?.from, to: leg?.to, routeBasis: leg ? 'scheduled' : undefined,
-          runway: rw?.rwy, phase: rw ? (rw.op === 'arr' ? `Landing runway ${rw.rwy}` : `Departing runway ${rw.rwy}`) : undefined, via,
+          runway: rw?.rwy, phase: rw ? said(rw) : ground ? parked(a.lat, a.lon) : undefined, via,
         },
       });
     }

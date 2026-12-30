@@ -1,7 +1,7 @@
 import { defineAdapter, ts, localDate, localOffsetMs } from '../../core/adapter.ts';
 import { CENTER, type CityEvent, type Entity } from '../../../../shared/model.ts';
 import { CITY } from '../../../../shared/city.ts';
-import { HM, LOCALE } from '../../../../shared/units.ts';
+import { distance, HM, LOCALE } from '../../../../shared/units.ts';
 import { fromOmm, look, sgp4, subpoint, sunlit, sunVec, type Elements, type Vec } from './_orbit.ts';
 import { altaz, crossing, elongation, moon, moonEcl, planet, PLANETS, separation, sun, sunEcl, topo, T } from './_astro.ts';
 
@@ -122,7 +122,7 @@ function build(now: number): CityEvent[] {
   for (let t = midnight - 864e5; t < midnight + 400 * 864e5; t += 864e5) for (let q = 0; q < 4; q++) {
     const g = (x: number) => ((elongation(x) - q * 90 + 540) % 360) - 180; const a = g(t); if (!(a <= 0 && a > -30 && g(t + 864e5) > 0)) continue;
     const x = Math.round(crossing(elongation, q * 90, t, t + 864e5) / 60e3) * 60e3, dist = moonEcl(x).distKm;
-    if (x > now - 12 * 3600e3 && x < now + 12 * 864e5) push(`moon-${q}-${localDate(x)}`, x, `${PHASE[q]}, ${day(x)} at ${clock(x)}`, `${Math.round(dist / 100) * 100} km away.${q === 2 && dist < 360000 ? ' A perigee full moon: larger than usual, with higher tides.' : ''}`, q === 2 && x - now < 2 * 864e5 ? 1 : 0, x + 3600e3, { illumination: [0, 0.5, 1, 0.5][q] });
+    if (x > now - 12 * 3600e3 && x < now + 12 * 864e5) push(`moon-${q}-${localDate(x)}`, x, `${PHASE[q]}, ${day(x)} at ${clock(x)}`, `${distance(Math.round(dist / 1000) * 1e6)} away.${q === 2 && dist < 360000 ? ' A perigee full moon: larger than usual, with higher tides.' : ''}`, q === 2 && x - now < 2 * 864e5 ? 1 : 0, x + 3600e3, { illumination: [0, 0.5, 1, 0.5][q] });
     if (q === 0) { const e = solarEclipse(x); if (e && e.end > now) push(`solar-eclipse-${localDate(x)}`, e.start, `Partial solar eclipse seen from ${CITY.name}, ${day(e.max)}`, `${Math.round(e.mag * 100)}% of the Sun’s diameter is covered at ${clock(e.max)}. Begins ${clock(e.start)}, ends ${clock(e.end)} (or at sunset). Never look without eclipse glasses.`, e.max - now < 7 * 864e5 ? 2 : 0, e.end, { magnitude: Math.round(e.mag * 100) / 100 }); }
     if (q === 2) { const e = lunarEclipse(x); if (e && e.end > now) push(`lunar-eclipse-${localDate(x)}`, e.start, `${e.mag >= 1 ? 'Total' : 'Partial'} lunar eclipse seen from ${CITY.name}, ${day(e.max)}`, `Greatest at ${clock(e.max)}, umbral magnitude ${e.mag.toFixed(2)}. Partial phase ${clock(e.start)} to ${clock(e.end)}.`, e.max - now < 7 * 864e5 ? 2 : 0, e.end, { magnitude: Math.round(e.mag * 100) / 100 }); }
   }

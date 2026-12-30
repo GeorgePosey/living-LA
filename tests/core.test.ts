@@ -7,7 +7,8 @@ import { Runner } from '../server/src/core/runtime.ts';
 import { Db } from '../server/src/core/db.ts';
 import { Http } from '../server/src/core/http.ts';
 import type { CityEvent, Entity } from '../shared/model.ts';
-import { sized } from '../server/src/adapters/sea/_ais.ts';
+import { port, sized } from '../server/src/adapters/sea/_ais.ts';
+import { AIRPORTS, classify, RUNWAYS } from '../server/src/adapters/air/_runways.ts';
 
 const ent = (id: string, o: Partial<Entity> = {}): Entity => ({ id, kind: 'bus', source: 's', label: id, lat: 42.35, lon: -71.06, t: 1, basis: 'observed', props: {}, ...o });
 const evt = (id: string, o: Partial<CityEvent> = {}): CityEvent => ({ id, kind: '311', source: 's', title: id, t: 1, severity: 0, basis: 'observed', props: {}, ...o });
@@ -26,6 +27,14 @@ describe('ships', () => {
   it('takes the largest numbers a radio can send for a size nobody set, and keeps the largest ships there are', () => {
     expect(sized({ name: 'SLOOP', type: 37, length: 511, beam: 63 })).toEqual({ name: 'SLOOP', type: 37, length: undefined, beam: undefined });
     expect(sized({ length: 400, beam: 61 })).toEqual({ length: 400, beam: 61 });
+    expect(sized({ length: 2, beam: 63 })).toEqual({ length: undefined, beam: undefined });
+  });
+  it('reads where a ship is bound from the way crews type it', () => {
+    expect(['USLGB', 'US LAX', 'CNSHA>>USLAX', 'USLGB>', 'AVALON', 'LA/LB', 'CNZZZ', '', undefined].map(port)).toEqual(['Long Beach', 'Los Angeles', 'Los Angeles', 'Long Beach', 'Avalon', 'La/Lb', 'CNZZZ', undefined, undefined]);
+  });
+  it('tells a landing and a takeoff at each of the city\'s airports, high fields included', () => {
+    const at = (r: (typeof RUNWAYS)[number], along: number, up: number, vr: number) => { const h = (r.hdg * Math.PI) / 180; return classify({ lat: r.lat + (along * Math.cos(h)) / 111132, lon: r.lon + (along * Math.sin(h)) / (111320 * Math.cos((r.lat * Math.PI) / 180)), alt: (AIRPORTS[r.at].groundM ?? 0) + up, track: r.hdg, gs: 72, vr }); };
+    for (const r of RUNWAYS) { expect(at(r, -5000, 262, -3.6)).toEqual({ op: 'arr', rwy: r.id, at: r.at }); expect(at(r, r.len, 150, 9)).toMatchObject({ op: 'dep', at: r.at }); expect(at(r, -5000, 2500, 0)).toBeUndefined(); }
   });
 });
 

@@ -56,7 +56,7 @@
   ],
   "places": [
     ["Downtown", { "x": 0, "z": 0, "dist": 4500, "az": 20, "tilt": 36 }],
-    ["Whole county", { "x": -4570, "z": -21000, "dist": 335000, "az": 0, "tilt": 62 }],
+    ["Whole county", { "x": -1000, "z": -12000, "dist": 335000, "az": 0, "tilt": 40 }],
     ["Hollywood", { "x": -7390, "z": -5730, "dist": 4200, "az": 350, "tilt": 30 }],
     ["Santa Monica", { "x": -22340, "z": 4160, "dist": 4200, "az": 330, "tilt": 32 }],
     ["Los Angeles International", { "x": -14590, "z": 11920, "dist": 6500, "az": 20, "tilt": 38 }],

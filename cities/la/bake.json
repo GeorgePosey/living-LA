@@ -90,6 +90,7 @@
       }
     }
   ],
+  "ground": ["bake/shakespeare-ravine.json"],
   "bridges": [
     { "name": "Vincent Thomas Bridge", "kind": "suspension", "paint": "green", "closed": true,
       "ways": [[159324587, 159324574], [159324588, 1150358357, 970089542, 159324572]], "at": [-118.271394, 33.749469],

@@ -76,7 +76,7 @@
   "text": {
     "welcome": [
       "Every bus, ship and plane here is real and moving now. {Click} one to ride along.",
-      "In Altadena and Pacific Palisades, dark outlines mark buildings lost in the January 2025 fires. Orange frames are being rebuilt and white homes are finished. Open Analysis to see the streets before the fires."
+      "In Altadena and Pacific Palisades, dark outlines mark buildings lost in the January 2025 fires. Orange frames are being rebuilt and white buildings are finished. Open Analysis to see the streets before the fires."
     ],
     "moving": "The buses, ships and planes are real and moving where they were last reported, a few seconds behind.",
     "change": {
@@ -88,10 +88,10 @@
       {
         "title": "2025 Wildfires",
         "text": [
-          "Dark outlines in Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there and how rebuilding is going on that lot. {Click} a building still standing nearby to see what inspectors recorded.",
-          "Tan ground is land marked as a construction site. In the fire areas, most of it is lots where buildings were lost.",
-          "Orange frames are under construction, and white buildings are finished. They are drawn on the old outlines, because the new plans are not public. The Analysis panel shows the streets before the fires, right after them and now, and adds homes that have a permit but no work yet.",
-          "The damage records are CAL FIRE inspections from early 2025. The rebuilding records are LA County and City of LA permits, and the Analysis panel gives their dates. No records lot by lot were found for Malibu, Pasadena, Sierra Madre and Arcadia, so new homes there are not shown. About 3 in 100 lost buildings have no outline, because no footprint was on record."
+          "Dark outlines in and around Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there and how rebuilding is going on that lot. {Click} a building still standing nearby to see what inspectors recorded.",
+          "Tan ground is land mapped as cleared or under construction. In the fire areas, most of it is lots where buildings were lost.",
+          "Orange frames are under construction, and white buildings are finished. They are drawn on the old outlines, because the new plans are not public. The Analysis panel shows the streets before the fires, right after them and now, and adds homes that have a permit but no recorded work yet. In all three, buildings that survived are drawn as they are today, without damage. What inspectors found is on the card of each one they looked at.",
+          "The damage records are CAL FIRE inspections, last updated in June 2025. The rebuilding records are LA County and City of LA permits, and the Analysis panel gives their dates. No records lot by lot were found for Malibu, Pasadena, Sierra Madre and Arcadia, so new homes there are not shown. About 3 in 100 lost buildings have no outline, because no footprint of their own was on record. About 240 homes and other main buildings that survived are not drawn, because today's map does not have them."
         ]
       }
     ],

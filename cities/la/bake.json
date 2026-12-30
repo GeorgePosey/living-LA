@@ -32,7 +32,7 @@
       ],
       "before": "2025-01-01",
       "osm": "https://download.geofabrik.de/north-america/us/california/socal/socal-250101.osm.pbf",
-      "source": "CAL FIRE damage inspections, early 2025",
+      "source": "CAL FIRE damage inspections, last updated in June 2025",
       "say": {
         "No Damage": "None found",
         "Affected (1-9%)": "Slight, 1 to 9%",
@@ -68,7 +68,7 @@
       ],
       "before": "2025-01-01",
       "osm": "https://download.geofabrik.de/north-america/us/california/socal/socal-250101.osm.pbf",
-      "source": "CAL FIRE damage inspections, early 2025",
+      "source": "CAL FIRE damage inspections, last updated in June 2025",
       "say": {
         "No Damage": "None found",
         "Affected (1-9%)": "Slight, 1 to 9%",

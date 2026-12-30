@@ -105,6 +105,8 @@ export class City {
     this.band[0] = a > b ? 0 : a; this.band[1] = a > b ? 0 : b; return this.band;
   }
   waterInView = true; private shoreData: Uint8Array | null = null; private shoreBox = [0, 0, 1, 1, 1, 1]; private ray = new THREE.Raycaster();
+  /** Is this place in open sea? By the shore raster: the height map gives the sea a few metres in places. */
+  atSea(x: number, z: number) { const d = this.shoreData, [x0, z0, w, h, nw, nh] = this.shoreBox, i = Math.floor(((x - x0) / w) * nw), j = Math.floor(((z - z0) / h) * nh); return !!d && i >= 0 && j >= 0 && i < nw && j < nh && d[j * nw + i] > 2; }
   /** Is open sea on screen? Tested at a few points against the shore raster. */
   private seaInView(cam: THREE.PerspectiveCamera) {
     const d = this.shoreData; if (!d) return true; const [x0, z0, w, h, nw, nh] = this.shoreBox, v = new THREE.Vector2(), p = new THREE.Vector3();

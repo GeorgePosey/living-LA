@@ -13,6 +13,8 @@ export const U = {
   /* 1 where the map ends in open water to the east, as Boston's does: there the sea runs on and pales; land is cut off in mist like the other sides */ uEastSea: f(1),
   /* the same in full, on a large map: sixteen squares of 16 km in one texture, which square each place in it holds, and where the first begins */
   uFine: { value: null as THREE.Texture | null }, uFineOf: { value: Array.from({ length: 16 }, () => new THREE.Vector2(1e6, 1e6)) }, uFine0: { value: new THREE.Vector2() },
+  /* weather that differs across a large map (web/src/live/localweather.ts): cloud, snow lying, wet ground and falling rain or snow in the four channels, over a box of the map; off, the four single values above hold everywhere. uThick is how far cloud dims the sun where the view is. */
+  uWxT: { value: null as THREE.Texture | null }, uWxBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uWxOn: f(0), uThick: f(0),
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
   uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };
@@ -21,7 +23,7 @@ export const COMMON_FRAG = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler2DShadow;
 uniform vec3 uSunDir,uSunCol,uSkyCol,uGndCol,uHorizon,uZenith,uFogCol,uMoonDir;
 uniform float uSkyline,uEastSea,uFogDen,uHaze,uFocusDist,uNight,uLamps,uTime,uHour,uWet,uSnow,uLeaf,uAutumn,uSpring,uGrass,uShadowOn,uShadowTexel,uShadowWorld,uCloud,uXray,uPx,uMoon,uFlash,uPlain,uTraffic,uTrafficOn,uTide,uWave,uRefl,uReflOn;
-uniform vec2 uCloudOff,uWind; uniform vec4 uHeightBox;
+uniform vec2 uCloudOff,uWind; uniform vec4 uHeightBox,uWxBox; uniform float uWxOn,uThick; uniform sampler2D uWxT;
 uniform sampler2DShadow uShadowMap; uniform sampler2D uNoise,uHeight,uFine; uniform vec2 uFineOf[16],uFine0; uniform mat4 uShadowMat;
 // true where a 4 km far tile must give way to a loaded 1 km tile. Integer maths, because floating-point powers of two are not exact on every GPU.
 bool farMasked(vec2 L,float mask){ vec2 c=floor((vec2(L.x,-L.y)+2000.)/1000.); if(c.x<0.||c.x>3.||c.y<0.||c.y>3.) return false; int b=int(c.y)*4+int(c.x); return ((int(mask+.5)>>b)&1)==1; }
@@ -42,11 +44,18 @@ float shadowAt(vec3 wp, vec3 N){
   for(int i=0;i<7;i++){float t=(float(i)+.5)/7.;vec2 o=R*(vec2(cos(float(i)*2.4),sin(float(i)*2.4))*sqrt(t)*2.1);r+=texture(uShadowMap,vec3(s.xy+o*uShadowTexel,s.z));}
   return mix(1.,r/7.,fade);
 }
-float cloudAt(vec2 xz){
+// cloud, snow lying, wet ground and falling rain or snow at a place, each 0-1
+vec4 wxAt(vec2 xz){ vec4 g=vec4(uCloud,uSnow,uWet,0.); return uWxOn>.003?mix(g,textureLod(uWxT,(xz-uWxBox.xy)/uWxBox.zw,0.),uWxOn):g; }
+float cloudOf(vec2 xz,float cl){
   vec2 p=xz*.000055+uCloudOff; float n=noise(p)*.62+noise(p*2.7+.3)*.26+noise(p*7.1+.7)*.12;
-  return smoothstep(.74-uCloud*.5,.98-uCloud*.42,n+.06);
+  return smoothstep(.74-cl*.5,.98-cl*.42,n+.06);
 }
-float cloudShadow(vec3 wp){ return 1.-.5*cloudAt(wp.xz-uSunDir.xz/max(uSunDir.y,.25)*1400.)*smoothstep(0.,.15,uCloud)*(1.-smoothstep(.8,1.,uCloud)); }
+float cloudAt(vec2 xz){ return cloudOf(xz,wxAt(xz).r); }
+// the shadows of single clouds; and where the sky over a place is heavier or lighter than over the view, less or more sun than the view's
+float cloudShadow(vec3 wp){
+  vec2 q=wp.xz-uSunDir.xz/max(uSunDir.y,.25)*1400.; vec4 w=wxAt(q); float s=1.-.5*cloudOf(q,w.r)*smoothstep(0.,.15,w.r)*(1.-smoothstep(.8,1.,w.r));
+  return uWxOn>.003?s*mix(1.,clamp((1.-.86*max(smoothstep(.55,1.,w.r),w.a*.7))/(1.-.86*uThick),.14,2.2),uWxOn):s;
+}
 vec3 sky(vec3 d){ float h=max(d.y,0.); vec3 c=mix(uHorizon,uZenith,1.-exp(-h*3.6)); float s=max(dot(d,uSunDir),0.); c+=uSunCol*(pow(s,350.)*1.2+pow(s,9.)*.055)*(1.-uCloud*.85); return c; }
 vec3 lit(vec3 alb, vec3 N, vec3 wp, float ao){
   float ndl=max(dot(N,uSunDir),0.); float sh=ndl>0.?shadowAt(wp,N)*cloudShadow(wp):0.;

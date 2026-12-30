@@ -12,7 +12,8 @@ export class Clock {
   fire() { this.onChange.forEach((f) => f()); }
   now() { return this.isLive ? this.live.now() : this.pt; }
   env<T = any>(k: string): T | undefined { return this.isLive ? this.live.get(k) : (this.pastEnv.get(k) ?? undefined); }
-  weather(): any { return this.env('weather'); }
+  /** the weather of the place in view, where the city's feeds tell places apart; else the city's one reading */
+  local: (() => object | null) | null = null; weather(): any { const l = this.local?.(); return l ? { ...this.env('weather'), ...l } : this.env('weather'); }
   lightTime() { const n = this.now(); return this.lightOffset == null ? n : n + (this.lightOffset - hourIn(n)) * 3600e3; }
   lightHour() { return this.lightOffset ?? hourIn(this.now()); }
   setLight(h: number | null) { this.lightOffset = h; this.fire(); }

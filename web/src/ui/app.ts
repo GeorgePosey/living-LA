@@ -50,7 +50,10 @@ export class App {
   underground(on: boolean) { this.fleet.xray = on ? 1 : 0; this.say(on ? 'Underground view' : 'Surface view'); }
   // ------------------------------------------------------------ masthead
   private renderMast() {
-    const t = this.clock.now(); this.clockEl.textContent = fTime(t); this.dateEl.textContent = new Date(t).toLocaleDateString(LOCALE, { timeZone: CITY.tz, weekday: 'long', month: 'long', day: 'numeric' }); const w = this.clock.weather(), tide = this.live.get('tide'), p: string[] = []; if (w?.tempC != null) p.push(temp(w.tempC)); if (w?.text) p.push(String(w.text)); else if (w?.wx) p.push(w.wx); if (w?.windMps > 5) p.push(`${COMP(w.windDir ?? 0)} wind ${speed(w.windMps)}`); if (tide?.trend && this.clock.isLive) p.push(`tide ${tide.trend}`); this.wxEl.textContent = p.join(' · ').replace(/^(-?\d+°) · (.)/, (_m, a, b) => `${a} · ${b.toUpperCase()}`);
+    const t = this.clock.now(); this.clockEl.textContent = fTime(t); this.dateEl.textContent = new Date(t).toLocaleDateString(LOCALE, { timeZone: CITY.tz, weekday: 'long', month: 'long', day: 'numeric' }); const w = this.clock.weather(), tide = this.live.get('tide'), p: string[] = [];
+    if (w?.range) { const [lo, hi] = w.range.map(temp); p.push(lo === hi ? `${lo} in view` : `${lo} to ${hi} in view`); if (w.falls) p.push({ rain: 'rain in places', snow: 'snow in places', both: 'rain and snow in places' }[w.falls as string]!); else p.push(String(w.cloud >= 0.8 ? 'cloudy' : w.cloud >= 0.3 ? 'partly cloudy' : 'mostly clear')); }
+    else { const at = this.clock.local?.() ? this.placeAt() : null; if (w?.tempC != null) p.push(temp(w.tempC) + (at ? ` ${at}` : '')); if (w?.text) p.push(String(w.text)); else if (w?.wx) p.push(w.wx); if (w?.windMps > 5) p.push(`${COMP(w.windDir ?? 0)} wind ${speed(w.windMps)}`); }
+    if (tide?.trend && this.clock.isLive) p.push(`tide ${tide.trend}`); if (p.length > 1 && /°/.test(p[0])) p[1] = p[1][0].toUpperCase() + p[1].slice(1); this.wxEl.textContent = p.join(' · ');
   }
   private renderStatus() { const hs = [...this.live.health.values()].filter((x) => x.state !== 'dormant'), bad = hs.filter((x) => x.state === 'error' || x.state === 'stale').length, s = this.status; s.className = 'status ' + (!this.live.connected ? 'off' : bad > hs.length * 0.25 ? 'warn' : 'ok'); const mv = [...this.fleet.tracks.values()].length; s.replaceChildren(h('i'), !this.live.connected ? 'Reconnecting…' : `${mv.toLocaleString()} moving · ${hs.filter((x) => x.state === 'ok').length} sources live${layer('traffic').on ? ' · street cars simulated' : ''}`); }
   // ------------------------------------------------------------ feed
@@ -228,6 +231,11 @@ export class App {
   explore(n: string | null) { const d = this.hoods.find((x) => x.n === n); this.hood = d ? d.n : null; this.hooks.drawHood(d ? d.r : null); if (d) { this.en.rig.flyTo({ x: d.x, z: -d.y, dist: Math.min(14000, Math.max(2200, Math.sqrt(d.a) * 2.6)), tilt: 44 }); this.say(d.n); } this.renderFeed(); if (this.open === 'places') this.renderPlaces(); this.feedKey = ''; }
   private poly(r: [number, number][], x: number, n: number) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > n !== r[j][1] > n && x < ((r[j][0] - r[i][0]) * (n - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }
   hoodAt(x: number, z: number) { return this.hoods.find((d) => this.poly(d.r, x, -z))?.n ?? null; } private inHood(lon: number, lat: number) { const d = this.hoods.find((q) => q.n === this.hood); return !!d && this.poly(d.r, toX(lon), -toZ(lat)); }
+  /** The town, district or summit in the middle of the view, for saying where the weather is; the closer the look, the smaller the place. */
+  private placeAt() {
+    const p = this.en.rig.focus, d = this.en.rig.pose.dist, R: Record<string, number> = { City: 6500, Town: 5000, Suburb: 3200, Village: 3000, Hamlet: 2500, Hill: 1800, ...(d < 3500 ? { Quarter: 1300, Neighbourhood: 1500 } : {}) }; let b: string | null = null, bd = 1.25; // "in" a town, "at" a summit
+    for (const q of this.poi) { const r = R[q.k]; if (!r || (q.k === 'Hill' && !q.w)) continue; const k = Math.hypot(q.x - p.x, q.z - p.z) / r; if (k < bd) { bd = k; b = (q.k === 'Hill' ? 'at ' : 'in ') + q.n; } } return b;
+  }
   private nearName() { const p = this.en.rig.goal; let b = 'View', bd = 1e9; for (const q of this.poi) if (q.w) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = q.n; } } return this.hoodAt(p.x, p.z) && bd > 500 ? this.hoodAt(p.x, p.z)! : b; }
   // ------------------------------------------------------------ time
   private renderTime() { this.renderClock(); this.renderYear(); this.renderPast(); this.renderFuture(); }

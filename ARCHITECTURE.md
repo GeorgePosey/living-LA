@@ -139,6 +139,11 @@ Boston's are made by `cities/boston/bake/fetch_records.py` and `records.py`, the
   smooth and lags by about that much. Aircraft and vessels dead-reckon from reported velocity for at most 25 s.
   Nothing is extrapolated along a route beyond the last report. Underground trains are drawn translucent.
 - **world**: glyphs with zoom thresholds and screen-space de-collision; venue light when an event is on.
+- **local weather** (`localweather.ts`, for a city that has the feeds of `server/src/adapters/env/_weathermap.ts`): a model grid,
+  airport stations and radar are blended for each place by `shared/weather.ts`. Temperatures are compared at sea level and put back at
+  the height of the ground; a station pulls the model near it and at a like height; radar says where rain falls. The result is a small
+  texture that sky, ground, trees and buildings read, and the reading under the title is the one for the place in view. Without the
+  feeds, or once they are too old, the single `weather` reading holds everywhere. History playback uses the readings of that time.
 - **Exaggeration:** models grow as you zoom out so they stay legible. Aircraft altitude is compressed above 250 m.
 
 ## Server (`server/src`)
@@ -160,7 +165,8 @@ Boston's are made by `cities/boston/bake/fetch_records.py` and `records.py`, the
 ## What is not observed
 
 Cars on streets (labeled simulated), window lights, street-lamp pools outside Boston, tree species, roof pitch of small houses outside
-Boston, and lane counts where OSM has none. These are representative and never presented as data.
+Boston, and lane counts where OSM has none. These are representative and never presented as data. Weather between stations and grid
+points is an estimate.
 
 ## Failure behaviour
 

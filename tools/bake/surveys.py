@@ -77,21 +77,21 @@ def fetch(G, surveys):
         f = f"{G}/survey/{s['id']}.json"; json.dump(dict(taken=time.strftime('%Y-%m-%d'), points=pts[s['id']], outlines=rings.get(s['id'], [])), open(f + '.part', 'w')); os.replace(f + '.part', f)
 
 def small(kind): return 'utility' in (kind or '').lower() or 'motor home' in (kind or '').lower()
-def assign(P, kinds, rank, geoms):
+def assign(P, kinds, rank, geoms, held=()):
     """The footprint each point is about, or -1. A point inside a footprint is about it. Others take the nearest within
-    NEAR metres that no point is inside of, nearest first. Where a house and its shed fall in one footprint, the house
+    NEAR metres that no point is inside of, nearest first. Footprints in "held" are spoken for and take none. Where a house and its shed fall in one footprint, the house
     speaks for it; between two findings of the same standing, the graver one does. Returns (footprint of each point, point of each footprint)."""
     of = np.full(len(P), -1); by = {}
     if not len(geoms) or not len(P): return of, by
     t = STRtree(geoms); pt = shapely.points(P); area = shapely.area(geoms); inside = collections.defaultdict(list)
     for a, b in zip(*t.query(pt, predicate='intersects')):
-        if of[a] < 0 or area[b] < area[of[a]]: of[a] = b                           # the smaller of two that overlap
+        if b not in held and (of[a] < 0 or area[b] < area[of[a]]): of[a] = b                           # the smaller of two that overlap
     for a, b in enumerate(of):
         if b >= 0: inside[b].append(a)
     cand = []; far = np.where(of < 0)[0]
     if len(far):
         for a, b in zip(*t.query(pt[far], predicate='dwithin', distance=NEAR)):
-            if b not in inside: cand.append((float(shapely.distance(pt[far[a]], geoms[b])), int(far[a]), int(b)))
+            if b not in inside and b not in held: cand.append((float(shapely.distance(pt[far[a]], geoms[b])), int(far[a]), int(b)))
     took = collections.defaultdict(list)
     for d, a, b in sorted(cand):
         if of[a] < 0 and (b not in took): of[a] = b; took[b].append(a)
@@ -104,7 +104,11 @@ def assign(P, kinds, rank, geoms):
 
 def match(G, surveys, geoms):
     """For the city's own footprints: (set of those that are gone, {footprint: what was found}, outlines to draw).
-    An outline is (polygon, finding). A finding is [event, when, what, kind, 1 if gone]."""
+    An outline is (polygon, finding). A finding is [event, when, what, kind, 1 if gone]. Two more may follow: how many main
+    buildings were inspected in this one shape, by finding, where some of them stood and some did not, [[what, how many], ...]
+    or 0; and 1 for an outline taken from today's map because the old one had none.
+    What inspectors found standing is not taken off. A house keeps its footprint from the point of a shed beside it, and a
+    shape that holds several buildings, a school, say, is gone only if more of them were destroyed than were not."""
     gone, found, lost, report = set(), {}, [], {}
     if not surveys: return gone, found, lost, report
     tree = STRtree(geoms) if len(geoms) else None
@@ -120,38 +124,56 @@ def match(G, surveys, geoms):
         w = s.get('say', {}); say = lambda a: [s['name'], s['when'], w.get(pts[a][2], pts[a][2]), w.get(kinds[a], kinds[a]), 1 if dead[a] else 0]
         rings = [q for q in (shapely.polygons(np.column_stack(fwd(*np.array(o).T))) for o in d['outlines']) if q.area >= 6]
         old = np.array([q if q.is_valid else q.buffer(0) for q in rings], dtype=object); old = old[[q.geom_type == 'Polygon' for q in old]] if len(old) else old
-        of, by = assign(P, kinds, rank, old); shapes = [(old[b], a) for b, a in by.items() if dead[a]]
+        of, by = assign(P, kinds, rank, old); shapes = [(old[b], a) for b, a in by.items() if dead[a]]; newer = set()
+        # the main buildings in each shape, those found standing and those destroyed: of before, and of today's map
+        big = np.array([not small(k) for k in kinds]); pt = shapely.points(P)
+        def mains(tr):
+            up, down = collections.Counter(), collections.Counter()
+            for a, b in zip(*tr.query(pt, predicate='intersects')) if tr is not None else []:
+                if big[a]: (down if dead[a] else up)[int(b)] += 1
+            return up, down
+        up, down = mains(tree); stays = {b for b in up if up[b] >= down[b]}
         # what the outlines of before do not have, the city's own footprints may
-        left = np.where(of < 0)[0]; of2, by2 = assign(P[left], [kinds[a] for a in left], rank[left], geoms); taken = STRtree([q for q, _ in shapes]) if shapes else None; extra = 0
+        left = np.where(of < 0)[0]; of2, by2 = assign(P[left], [kinds[a] for a in left], rank[left], geoms, stays); taken = STRtree([q for q, _ in shapes]) if shapes else None
         for b, k in by2.items():
             a = int(left[k])
             if not dead[a] or (taken is not None and any(shapes[j][0].intersection(geoms[b]).area > .2 * min(shapes[j][0].area, geoms[b].area) for j in taken.query(geoms[b], predicate='intersects'))): continue
-            for q in shapely.get_parts(geoms[b]): shapes.append((q, a))
-            gone.add(b); extra += 1
+            for q in shapely.get_parts(geoms[b]): shapes.append((q, a)); newer.add(id(q))
+            gone.add(b)
         # one outline for a place: where an old map has a building inside another, the larger
         shapes.sort(key=lambda t: -t[0].area); once = STRtree([q for q, _ in shapes]) if shapes else None
         shapes = [(q, a) for k, (q, a) in enumerate(shapes) if not any(j < k and shapes[j][0].intersection(q).area > .6 * q.area for j in once.query(q, predicate='intersects'))]
         # A footprint of today's map that lies on one that is gone is gone too, unless inspectors found that very building
         # standing. One in which they found only a destroyed building is gone even where the old outline has another shape.
-        stood, fell = set(), set(); big = np.array([not small(k) for k in kinds])
-        for a, b in zip(*tree.query(shapely.points(P), predicate='intersects')) if tree is not None else []:
-            if big[a]: (fell if dead[a] else stood).add(int(b))
-        gone |= fell - stood
-        for q, a in shapes:
+        gone |= {b for b in down if b not in stays}; whole = shapes; shapes = []
+        def mix(ins):
+            """What was found at each main building in one shape, where it was not the same for all: the gravest last."""
+            c = collections.Counter(int(a) for a in ins if big[a])
+            if len({bool(dead[a]) for a in c}) < 2: return None
+            return [[w.get(f, f), n] for f, n in sorted(collections.Counter(pts[a][2] for a in c).items(), key=lambda t: 1e3 if t[0] in g_ else num(t[0]))]
+        PT = STRtree(pt)
+        for q, a in whole:
+            fresh = id(q) in newer; keep = [int(b) for b in tree.query(q, predicate='intersects') if int(b) in stays and q.intersection(geoms[b]).area > .2 * min(q.area, geoms[b].area)] if tree is not None else []
             for b in tree.query(q, predicate='intersects') if tree is not None else []:
-                if int(b) not in stood - fell and q.intersection(geoms[b]).area > .4 * geoms[b].area: gone.add(int(b))
-            lost.append((q, say(a)))
+                if int(b) not in stays and q.intersection(geoms[b]).area > .4 * geoms[b].area: gone.add(int(b))
+            # where part of the shape still stands, only what is beside it and holds a destroyed building is drawn as lost
+            for r in [q] if not keep else [r for r in shapely.get_parts(q.difference(shapely.union_all([geoms[b] for b in keep]).buffer(.5))) if r.geom_type == 'Polygon' and r.area >= 12 and any(dead[k] for k in PT.query(r, predicate='dwithin', distance=1))]:
+                m = mix(PT.query(r, predicate='intersects')); shapes.append((r, a)); lost.append((r, say(a) + ([m or 0] if m or fresh else []) + ([1] if fresh else [])))
         # what was found at the ones that stand
         ok = np.where(~dead)[0]
         of3, by3 = assign(P[ok], [kinds[a] for a in ok], rank[ok], geoms)
         n = 0
         for b, k in by3.items():
             if b not in gone: found[b] = say(int(ok[k])); n += 1
+        shared = [b for b in stays if down[b]]; PTS = {b: PT.query(geoms[b], predicate='intersects') for b in shared}
+        for b in shared:
+            if b not in found: found[b] = say(max((a for a in PTS[b] if big[a] and not dead[a]), key=lambda a: rank[a])); n += 1
+            found[b].append(mix(PTS[b]))
         # inspections of destroyed buildings whose place has an outline: its own, or one it stands in or beside
-        T = STRtree([q for q, _ in shapes]) if shapes else None; D = np.where(dead)[0]
+        T = STRtree([q for q, _ in shapes] + [geoms[b] for b in shared]) if shapes or shared else None; D = np.where(dead)[0]
         hit = set(T.query(shapely.points(P[D]), predicate='dwithin', distance=NEAR)[0].tolist()) if T is not None else set()
         homes = [i for i, a in enumerate(D) if not small(kinds[a])]
-        report[s['id']] = dict(destroyed=len(D), marked=len(hit), unmarked=len(D) - len(hit), buildings=len(homes), buildings_marked=sum(i in hit for i in homes), outlines=len(shapes), from_today=extra, standing=len(ok), standing_matched=int((of3 >= 0).sum()), standing_shown=n)
+        report[s['id']] = dict(destroyed=len(D), marked=len(hit), unmarked=len(D) - len(hit), buildings=len(homes), buildings_marked=sum(i in hit for i in homes), outlines=len(shapes), from_today=sum(len(v) > 6 for _, v in lost[-len(shapes):]) if shapes else 0, stands_in_part=len(shared), standing=len(ok), standing_matched=int((of3 >= 0).sum()), standing_shown=n)
     return gone, found, lost, report
 
 if __name__ == '__main__':

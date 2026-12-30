@@ -43,5 +43,33 @@ describe('before, after and now', () => {
     const { c, en } = await make(); expect(c.here()?.name).toBe('Hillside'); en.rig.goal.x = 5000; expect(c.here()).toBeNull(); en.rig.goal = { x: 500, z: -500, dist: 50000 }; expect(c.here()).toBeNull();
   });
 
+  it('picks a building by its outline, not by the box around it', async () => {
+    const { holds, meets } = await import('../web/src/live/change.ts');
+    // a house turned by 45 degrees, 20 m from corner to corner: the corners of its box belong to the neighbors
+    const b = [100, 200, 120, 220, 0, 8, 2, 0, [100, 0, 200, 100, 100, 200, 0, 100]] as Parameters<typeof holds>[0];
+    expect(holds(b, 110, 210)).toBe(true); expect(holds(b, 102, 202)).toBe(false); expect(holds(b, 118, 203)).toBe(false);
+    expect(meets(b, 110, 210, 0, 0, 5, 9)).toBe(5); expect(meets(b, 102, 202, 0, 0, 5, 9)).toBe(Infinity);
+    expect(meets(b, 90, 210, 1, 0, 10, 30)).toBeCloseTo(10); expect(meets(b, 90, 205, 1, 0, 10, 30)).toBeCloseTo(15);   // from the side
+    expect(meets(b, 90, 201, 1, 1, 10, 12)).toBe(Infinity);
+  });
+
+  it('knows a lost building by its outline, so that the house beside it is not taken for it', async () => {
+    const turned = [400, -600, 420, -580, 0, 5, 0, 0, [100, 0, 200, 100, 100, 200, 0, 100]], keep = TILE.was; (TILE as any).was = [turned];
+    const { c, settle } = await make(); await settle(); TILE.was = keep;
+    const lost: [number, number, number, number] = [400, -600, 420, -580], beside: [number, number, number, number] = [385, -615, 412, -590];
+    expect(c.real(lost, down(410, -590), 95, 100)).toBe(95); expect(c.real(lost, down(402, -598), 95, 100)).toBe(Infinity);
+    // a neighbor's box that reaches over the outline does not stand there; where it does not reach over it, nothing is said
+    expect(c.real(beside, down(410, -593), 90, 100)).toBe(Infinity); expect(c.real(beside, down(390, -610), 90, 100)).toBe(90);
+    expect(c.real([700, -600, 720, -580], down(710, -590), 90, 100)).toBe(90);
+  });
+
+  it('says of a lot only what its permits say', async () => {
+    const { lotSays } = await import('../web/src/live/change.ts');
+    expect(lotSays({ s: 3 })).toBe('Finished on this lot'); expect(lotSays({ s: 0 })).toBe('No rebuilding application found'); expect(lotSays({ s: 9, c: 'Malibu' })).toBe('No public record found for Malibu');
+    // a finished second home does not finish the house
+    expect(lotSays({ s: 3, o: 3 })).toBe('A second home or small building is finished'); expect(lotSays({ s: 3, o: 3, m: 2 })).toBe('Under construction on this lot. A second home or small building is finished');
+    expect(lotSays(null)).toBeNull(); expect(lotSays({ k: 'House' })).toBeNull();
+  });
+
   it('does nothing in a city that has none', async () => { const { c, any, asked, frame } = await make(false); expect(any).toBe(false); frame(); c.show('before'); expect(c.stop).toBe('now'); expect(asked).toEqual([]); });
 });

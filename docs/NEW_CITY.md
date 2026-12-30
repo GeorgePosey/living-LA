@@ -170,13 +170,18 @@ they found as an ArcGIS point layer, list it in `bake.json` as a survey:
   "url": "https://.../FeatureServer/0", "found": "DAMAGE", "kind": "STRUCTURETYPE",
   "gone": ["Destroyed (>50%)"], "skip": ["Inaccessible"],
   "before": "2025-01-01", "osm": "https://download.geofabrik.de/.../socal-250101.osm.pbf",
-  "say": { "No Damage": "None found" }, "source": "CAL FIRE damage inspections, early 2025"
+  "say": { "No Damage": "None found" }, "source": "CAL FIRE damage inspections, last updated in June 2025"
 }]
 ```
 
 The bake takes the buildings found destroyed off the map, leaves a thin outline on the ground where each stood, and shows what was
 found on the card of every building inspected. The outlines come from OpenStreetMap as it was on the day in `before`, because newer
 maps may already have dropped the buildings. `tools/bake/surveys.py` explains each field.
+
+A building the inspectors found standing keeps its place even when a shed beside it was lost. Where the map has several buildings in
+one shape, a school, say, the shape is taken off only if more of them were destroyed than were not, and its card gives the count of
+each finding. To rebuild only the squares a survey covers, over a map already baked by the same code: `bake.py <G> <OUT> surveys`,
+then `codec.py <OUT>`.
 
 ## 6c. Bridges (optional)
 

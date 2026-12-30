@@ -12,14 +12,22 @@ import type { Engine } from '../engine/engine.ts';
  */
 export const STOPS = ['before', 'after', 'now'] as const;
 export type Stop = (typeof STOPS)[number];
-export interface ChangeArea { id: string; name: string; view: { x: number; z: number; dist: number; az: number; tilt: number }; /** x0, z0, x1, z1 */ box: [number, number, number, number]; /** lots that lost a building, by how far along they are; "unknown" where no record is published, which is so in the cities named in "silent" */ silent: string[]; lots: { all: number; done: number; rising: number; permit: number; plans: number; none: number; unknown: number } }
-/** what is said of one building: kind, year built, height in metres, floors, floor area in sq ft, permit issued, finished, which of the records says so; of one that was lost, how its lot is doing (3 finished, 2 under construction, 1 permit issued, -1 applied, 0 nothing filed, 9 no record) and the city without a record */
-export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; c?: string }
-/** x0, z0, x1, z1, base, top, stage (0 stood before, 1 permit issued, 2 under construction, 3 finished), card */
-type Box = [number, number, number, number, number, number, number, number];
+export interface ChangeArea { id: string; name: string; /** what happened there, as the table of lots is headed */ event?: string; view: { x: number; z: number; dist: number; az: number; tilt: number }; /** x0, z0, x1, z1 */ box: [number, number, number, number]; /** lots that lost a building, by how far along they are; "unknown" where no record is published, which is so in the cities named in "silent" */ silent: string[]; lots: { all: number; done: number; rising: number; permit: number; plans: number; none: number; unknown: number } }
+/** what is said of one building: kind, year built, height in metres, floors, floor area in sq ft, permit issued, finished, which of the records says so; of one that was lost, how its lot is doing (3 finished, 2 under construction, 1 permit issued, -1 applied, 0 no application found, 9 no record), the stage a second home or small building has reached where the main building is not as far, and the main building's own, the city without a record, and 1 if the outline is from today's map */
+export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; o?: number; m?: number; c?: string; t?: 1 }
+/** x0, z0, x1, z1, base, top, stage (0 stood before, 1 permit issued, 2 under construction, 3 finished), card, outline (x, z, x, z... in decimetres from x0, z0) */
+export type Box = [number, number, number, number, number, number, number, number, number[]?];
 interface Meta { v: string; name: string; records: { name: string; of: string }[]; credit: string; areas: ChangeArea[]; tiles: [number, number][] }
 interface Part { m: THREE.Mesh; at: 'before' | 'now' | 'plan' }
 interface Tile { c: THREE.Vector3; parts: Part[]; was: Box[]; now: Box[]; cards: ChangeCard[] }
+
+const LOT: Record<number, string> = { 3: 'Finished on this lot', 2: 'Under construction on this lot', 1: 'Permit issued, no work recorded yet', [-1]: 'Applied, no permit yet', 0: 'No rebuilding application found' };
+const SMALL: Record<number, string> = { 3: 'A second home or small building is finished', 2: 'A second home or small building is under construction', 1: 'Permit issued for a second home or small building' };
+/** How the lot of a lost building is doing, in words. Where a second home or a garage is further on than the main building, that is what is said of it, not of the lot. */
+export function lotSays(c: ChangeCard | null): string | null {
+  if (!c || c.s === undefined) return null; if (c.s === 9) return `No public record found for ${c.c}`;
+  return c.o ? [c.m ? LOT[c.m] : null, SMALL[c.o]].filter(Boolean).join('. ') : LOT[c.s] ?? null;
+}
 
 // What is not there yet is drawn as what it is: open framing for a house going up, a clear volume for one that has only its permit.
 const VERT = COMMON_VERT + /* glsl */ `
@@ -44,6 +52,22 @@ const CLEAR = HEAD + /* glsl */ `
   vec3 c=lit(vec3(.16,.42,.92),N,vW,1.);
   gl_FragColor=vec4(fog(c,vW,cameraPosition),(up>.32?.52:.42)*(1.-far)*uGrow);
 }`;
+
+/** Whether a point of the plan lies in a building's outline. */
+export function holds(b: Box, x: number, z: number): boolean {
+  const r = b[8]; if (!r) return true; x = (x - b[0]) * 10; z = (z - b[1]) * 10; let odd = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) odd = !odd;
+  return odd;
+}
+/** Where between lo and hi a ray first comes over a building's outline, or Infinity. */
+export function meets(b: Box, ox: number, oz: number, dx: number, dz: number, lo: number, hi: number): number {
+  const r = b[8]; if (holds(b, ox + dx * lo, oz + dz * lo)) return lo; let best = Infinity;
+  if (r) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const px = b[0] + r[j] / 10 - ox, pz = b[1] + r[j + 1] / 10 - oz, ex = (r[i] - r[j]) / 10, ez = (r[i + 1] - r[j + 1]) / 10, c = dx * ez - dz * ex; if (!c) continue;
+    const t = (px * ez - pz * ex) / c, u = (px * dz - pz * dx) / c; if (t >= lo && t <= hi && u >= 0 && u <= 1 && t < best) best = t;
+  }
+  return best;
+}
 
 export class Change {
   meta: Meta | null = null; stop: Stop = 'now'; /** the panel is open: what has only a permit is drawn too, and what is new can be seen from afar */ detail = false; /** called when a stop has been chosen */ onStop: (() => void)[] = [];
@@ -91,16 +115,29 @@ export class Change {
     }
     if (want.length) { this.queue.push(...want.sort((a, b) => a[0] - b[0]).map(([, x, y]) => [x, y] as [number, number])); for (let i = this.busy; i < 5; i++) void this.next(); }
   }
-  /** The building of the chosen stop that a ray meets first, by its box. */
+  /** The building of the chosen stop that a ray meets first. Its box is only the first test: the box of a house that stands at an angle covers part of its neighbors, and theirs is another story. */
   pick(ray: THREE.Ray): { b: Box; card: ChangeCard; dist: number } | null {
     if (this.stop === 'after') return null; let best: { b: Box; card: ChangeCard; dist: number } | null = null; const o = ray.origin, d = ray.direction;
     for (const t of this.tiles.values()) for (const b of this.stop === 'before' ? t.was : t.now) {
       if (b[6] === 1 && !this.detail) continue;
       let lo = 0, hi = best?.dist ?? Infinity; for (const [a0, a1, oo, dd] of [[b[0], b[2], o.x, d.x], [b[4], b[5], o.y, d.y], [b[1], b[3], o.z, d.z]]) { const p = (a0 - oo) / dd, q = (a1 - oo) / dd; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)); }
+      if (lo <= hi) lo = meets(b, o.x, o.z, d.x, d.z, lo, hi); else continue;
       if (lo <= hi && (!best || lo < best.dist)) best = { b, card: t.cards[b[7]], dist: lo };
     }
     return best;
   }
+  /** How far off a ray that meets the box of a building of the city meets the building itself, or Infinity if it goes past. Of a lost one the outline
+   *  is known: the ground beside it may be a neighbor's, whose house still stands. Of any other, only that it does not stand where a lost one did. */
+  real = (box: [number, number, number, number], ray: THREE.Ray, lo: number, hi: number): number => {
+    const x = (box[0] + box[2]) / 2, z = (box[1] + box[3]) / 2, tx = Math.floor(x / 1000), ty = Math.floor(-z / 1000);
+    const near: Box[] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of this.tiles.get(`${tx + i}_${ty + j}`)?.was ?? []) {
+      if (!b[8] || b[2] < box[0] || b[0] > box[2] || b[3] < box[1] || b[1] > box[3]) continue;
+      if (Math.abs((b[0] + b[2]) / 2 - x) < 0.4 && Math.abs((b[1] + b[3]) / 2 - z) < 0.4 && Math.abs(b[2] - b[0] - box[2] + box[0]) < 0.8) return meets(b, ray.origin.x, ray.origin.z, ray.direction.x, ray.direction.z, lo, hi);
+      near.push(b);
+    }
+    return near.length > 0 && [0, 0.25, 0.5, 0.75, 1].every((k) => { const t = lo + (hi - lo) * k, px = ray.origin.x + ray.direction.x * t, pz = ray.origin.z + ray.direction.z * t; return near.some((b) => holds(b, px, pz)); }) ? Infinity : lo;
+  };
   /** What is known of the lot of a lost building, by a point in its outline. A building on a seam is kept in one square only, so the squares around are asked too. */
   lot(x: number, z: number): ChangeCard | null {
     const tx = Math.floor(x / 1000), ty = Math.floor(-z / 1000); let card: ChangeCard | null = null, d = Infinity;
@@ -110,6 +147,8 @@ export class Change {
     }
     return card;
   }
+  /** Whether a place lies in one of the areas, where a building may be one that was lost. */
+  covers = (x: number, z: number) => this.meta?.areas.some((a) => x > a.box[0] && x < a.box[2] && z > a.box[1] && z < a.box[3]) ?? false;
   /** The area whose ground is in the middle of the view, seen from near enough to tell a house. */
   here(): ChangeArea | null { const p = this.en.rig.goal; return p.dist > 14000 ? null : this.meta?.areas.find((a) => p.x > a.box[0] && p.x < a.box[2] && p.z > a.box[1] && p.z < a.box[3]) ?? null; }
 }

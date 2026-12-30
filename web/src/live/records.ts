@@ -14,21 +14,27 @@ export interface BuildingRecord {
   /** landmark: name, status, year designated, report */ l?: [string, string, number | null, string | null];
   /** historic inventory: name, year, style, architect or builder, inventory id, designation */ h?: [string | null, number | null, string | null, string | null, string, string | null];
   /** development project: name, status, link, homes, sq ft, year approved */ d?: [string, string, string | null, number | null, number | null, number | null];
-  /** damage survey: event, when it was, what was found, kind of building, 1 if the building is gone */ i?: [string, string, string, string | null, 0 | 1];
+  /** damage survey: event, when it was, what was found, kind of building, 1 if the building is gone; where one shape holds several buildings that did not all fare the same, how many were found in each state (or 0); 1 if the outline is from today's map */
+  i?: [string, string, string, string | null, 0 | 1, ([string, number][] | 0)?, 1?];
   /** a structure here that Wikipedia knows: Wikidata id, name, has an article, has a picture */ wk?: [string, string, number, number];
 }
+/** Several buildings in one shape that did not all fare the same: how many were inspected, and what was found at how many. */
+export const inspected = (l: [string, number][]) => l.reduce((n, [, k]) => n + k, 0);
+export const damages = (l: [string, number][]) => l.map(([what, n]) => `${what} (${n})`).join(' · ');
 export interface RecordsMeta { v: string; built?: string; by?: string; /** the assessment year */ year?: number; sources?: Record<string, string>; links?: Record<string, string> }
 interface TileRecords { p: BuildingRecord[]; b: number[] }
 
-let meta: Promise<RecordsMeta | null> | undefined;
-const tiles = new Map<string, Promise<TileRecords | null>>();
-const json = async <T>(url: string): Promise<T | null> => { try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : null; } catch { return null; } };
+let meta: Promise<RecordsMeta | null | undefined> | undefined;
+const tiles = new Map<string, Promise<TileRecords | null | undefined>>();
+/** null where there is no such file, undefined where it could not be fetched just now */
+const json = async <T>(url: string): Promise<T | null | undefined> => { try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : r.status >= 500 ? undefined : null; } catch { return undefined; } };
 
-/** The record of a picked building (its id is "<tile key>:<index>"), or null when there is none. */
-export async function recordOf(id: string): Promise<{ rec: BuildingRecord; meta: RecordsMeta } | null> {
+/** The record of a picked building (its id is "<tile key>:<index>"), null when there is none, or undefined when it could not be fetched: then the next click asks again. */
+export async function recordOf(id: string): Promise<{ rec: BuildingRecord; meta: RecordsMeta } | null | undefined> {
   const m = /(-?\d+_-?\d+):(\d+)$/.exec(id); if (!m) return null;
-  const info = await (meta ??= json<RecordsMeta>('/city/r/meta.json')); if (!info) return null;
+  const info = await (meta ??= json<RecordsMeta>('/city/r/meta.json')); if (info === undefined) meta = undefined; if (!info) return info;
   let t = tiles.get(m[1]); if (!t) { if (tiles.size > 24) tiles.delete(tiles.keys().next().value!); tiles.set(m[1], (t = json<TileRecords>(`/city/r/${m[1]}.json?v=${info.v}`))); }
-  const d = await t, i = d?.b[+m[2]] ?? -1, rec = i >= 0 ? d!.p[i] : undefined;
+  const d = await t; if (d === undefined) { tiles.delete(m[1]); return undefined; }
+  const i = d?.b[+m[2]] ?? -1, rec = i >= 0 ? d!.p[i] : undefined;
   return rec ? { rec, meta: info } : null;
 }

@@ -632,7 +632,7 @@ def building_tile(tx, ty):
         k = 0
         if name: k = names.setdefault(name, len(names) + 1)
         info.append([round((x_0 - ox) * 4), round((n_0 - on) * 4), round((x_1 - ox) * 4), round((n_1 - on) * 4), round(z0 * 4), round(top * 4), k])
-        rec_of.append(-1 if found is None else recs.setdefault(tuple(found), len(recs)))
+        rec_of.append(-1 if found is None else recs.setdefault(json.dumps(found, ensure_ascii=False), len(recs)))
 
     ks = BYT.get((tx, ty), [])
     for k in ks:
@@ -700,7 +700,7 @@ def building_tile(tx, ty):
     for q, found in LOST_BY.get((tx, ty), []):
         c = shapely.get_coordinates(q); z = height(c[:, 0], c[:, 1]); rec(*q.bounds, float(z.min()), float(z.max()) + .3, ''); bld_geoms.append(q)
     if recs:
-        with open(f'{OUT}/r/{tx}_{ty}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(dict(p=[dict(i=list(r)) for r in recs], b=rec_of), separators=(',', ':')).encode(), 9, mtime=0))
+        with open(f'{OUT}/r/{tx}_{ty}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(dict(p=[dict(i=json.loads(r)) for r in recs], b=rec_of), separators=(',', ':')).encode(), 9, mtime=0))
     out = None
     for v, i, tint, lod in KPARTS.get((tx, ty), ()):
         a = (v, float(v[:, 2].min()), STY['structure'], .99, i, float(v[:, 2].max())) if i is not None else (v.v, float(v.v[:, 2].min()), STY['structure'], v.o, v.i, v.r)
@@ -795,6 +795,20 @@ def bridge_jobs(rng, want=lambda x, y: True):
     spot = {(x, y) for x0, n0, x1, n1 in SPOTS for x in range(math.floor(x0 / TILE), math.floor(x1 / TILE) + 1) for y in range(math.floor(n0 / TILE), math.floor(n1 / TILE) + 1)}; g |= spot; f |= {(x // 4, y // 4) for x, y in spot}
     b = {(x // 4 * 4 + i, y // 4 * 4 + j) for x, y in {*KPARTS, *spot} for i in range(4) for j in range(4)}
     return [('b', *t) for t in sorted(b & ok) if want(*t)] + [('g', *t) for t in sorted(g & ok) if want(*t)] + [('f', *t) for t in sorted(f) if want(t[0] * 4 + 2, t[1] * 4 + 2)]
+def survey_jobs(rng):
+    """The squares of the places a damage survey covers, in whole blocks of 4 km for the same reason."""
+    P = [p for s in BAKE.get('surveys', []) for p in json.load(open(f"{GEO}/survey/{s['id']}.json"))['points']]; x, n = fwd([p[0] for p in P], [p[1] for p in P])
+    k = {(math.floor(a / 4000), math.floor(b / 4000)) for a, b in zip(x, n)}; return [('b', *t) for t in rng if (t[0] // 4, t[1] // 4) in k]
+def outlines(man, tot):
+    """x/: the outlines of what was lost, by squares of 4 km."""
+    man['x'] = []; by = collections.defaultdict(Mesh)
+    for q, _ in LOST:
+        c = q.centroid; k = (math.floor(c.x / 4000), math.floor(c.y / 4000))
+        for r in [q.exterior, *q.interiors]: trace(by[k], shapely.get_coordinates(r.simplify(.3))[:, :2])
+    for (tx, ty), m in by.items(): level(tx, ty, 4000); write(f'{OUT}/x/{tx}_{ty}.bin', {}, secs('x', m, tx * 4000 + 2000, ty * 4000 + 2000)); man['x'].append((tx, ty)); tot['outlines'] += m.n
+def surveyed():
+    json.dump(dict(v=str(int(time.time())), built=time.strftime('%Y-%m-%d'), by='survey', sources=dict(i='; '.join(dict.fromkeys(s['source'] for s in BAKE['surveys'])), o='; '.join(dict.fromkeys(f"OpenStreetMap as of {s['before']}" for s in BAKE['surveys'] if s.get('before'))))), open(f'{OUT}/r/meta.json', 'w'), separators=(',', ':'))
+    json.dump(SURVEYED, open(f'{GEO}/survey/report.json', 'w'), indent=1)
 def decks():
     """decks.json: the height of every deck that vehicles use, so that a bus is drawn on the bridge and not under it.
     One list for each: half its width, then x, n and the height in decimetres at each bend. The width of one that is closed
@@ -815,6 +829,9 @@ if __name__ == '__main__':
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
     if WIDE: jobs = [('w', *t) for t in sorted({(math.floor(x / 16), math.floor(y / 16)) for x, y in rng})] + jobs
     if ONLY == 'wide': jobs = [j for j in jobs if j[0] == 'w']     # this level alone, for a map already baked by the same code
+    if ONLY == 'surveys':                                          # only the places a survey covers
+        jobs = survey_jobs(rng)
+        for f in os.listdir(f'{OUT}/r'): os.remove(f'{OUT}/r/{f}')
     if ONLY == 'bridges': jobs = bridge_jobs(rng)                  # only what holds a bridge, likewise
     man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': [], **({'w': []} if WIDE else {})}; far = collections.defaultdict(list); tot = collections.Counter()
     ncpu = int(os.environ.get('BAKE_WORKERS') or min(16, max(4, (os.cpu_count() or 8) - 1)))
@@ -834,7 +851,7 @@ if __name__ == '__main__':
                 if mn: man['m'].append((tx, ty))
                 if tn or ln: man['t'].append((tx, ty))
                 far[(math.floor(tx / 4), math.floor(ty / 4))].append((tx, ty, keep))
-    decks()
+    if ONLY != 'surveys': decks()
     if ONLY == 'wide':
         m = json.load(open(f'{OUT}/meta.json')); m['tiles']['w'] = sorted(man['w']); json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot)); sys.exit()
     for (tx, ty), parts in sorted(far.items()):        # in order: workers finish as they please, and the same city should give the same file
@@ -842,17 +859,13 @@ if __name__ == '__main__':
         ox, on = tx * 4000 + 2000, ty * 4000 + 2000; level(tx, ty, 4000); B = BMesh(YB)
         for v, z0, sty, r, i, top, a, tint in items: B.add(v, z0, sty, r, i, top, ox, on, tint)
         if B.n: write(f'{OUT}/l/{tx}_{ty}.bin', {}, B.secs()); man['l'].append((tx, ty)); tot['lv'] += B.n
-    if ONLY == 'bridges':
+    if ONLY in ('bridges', 'surveys'):
+        if ONLY == 'surveys': outlines(man, tot); surveyed()
         m = json.load(open(f'{OUT}/meta.json'))
-        for k, v in man.items(): m['tiles'][k] = sorted({tuple(t) for t in m['tiles'].get(k, [])} | set(v))
-        if SPOTS: open(f'{OUT}/height.bin.gz', 'wb').write(gzip.compress(np.round(HG * Q).astype('<u2').tobytes(), 6))
+        for k, v in man.items(): m['tiles'][k] = sorted(set(v) | ({tuple(t) for t in m['tiles'].get(k, [])} if k != 'x' or ONLY == 'bridges' else set()))
+        if SPOTS and ONLY == 'bridges': open(f'{OUT}/height.bin.gz', 'wb').write(gzip.compress(np.round(HG * Q).astype('<u2').tobytes(), 6))
         json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot), {k: len(v) for k, v in man.items()}); sys.exit()
-    if LOST:
-        man['x'] = []; by = collections.defaultdict(Mesh)
-        for q, _ in LOST:
-            c = q.centroid; k = (math.floor(c.x / 4000), math.floor(c.y / 4000))
-            for r in [q.exterior, *q.interiors]: trace(by[k], shapely.get_coordinates(r.simplify(.3))[:, :2])
-        for (tx, ty), m in by.items(): level(tx, ty, 4000); write(f'{OUT}/x/{tx}_{ty}.bin', {}, secs('x', m, tx * 4000 + 2000, ty * 4000 + 2000)); man['x'].append((tx, ty)); tot['outlines'] += m.n
+    if LOST: outlines(man, tot)
     # A place always has buildings. Zero vertices means the Overture clip or the frame transform is
     # wrong, and an empty city ships silently otherwise.
     if not tot['bv']:
@@ -869,7 +882,5 @@ if __name__ == '__main__':
             if k not in st or g.length > st[k][2]: st[k] = (round(p.x), round(p.y), g.length)
     json.dump(dict(lat0=LAT0, lon0=LON0, mLat=M_LAT, mLon=M_LON, tile=TILE, cell=CELL, gx0=GX0, gn0=GN0, gw=GW, gh=GH, mats=list(MAT), styles=list(STY), tiles=man, hoods=hd, built=time.strftime('%Y-%m-%d'), city=CITY_ID, **(dict(high=1) if HG.max() > 2047 else {})), open(f'{OUT}/meta.json', 'w'), separators=(',', ':'))
     json.dump(dict(places=places, poi=poi, streets=[[k[0], v[0], v[1]] for k, v in st.items()]), open(f'{OUT}/places.json', 'w'), separators=(',', ':'))
-    if BAKE.get('surveys'):
-        json.dump(dict(v=str(int(time.time())), built=time.strftime('%Y-%m-%d'), by='survey', sources=dict(i='; '.join(dict.fromkeys(s['source'] for s in BAKE['surveys'])), o='; '.join(dict.fromkeys(f"OpenStreetMap as of {s['before']}" for s in BAKE['surveys'] if s.get('before'))))), open(f'{OUT}/r/meta.json', 'w'), separators=(',', ':'))
-        json.dump(SURVEYED, open(f'{GEO}/survey/report.json', 'w'), indent=1)
+    if BAKE.get('surveys'): surveyed()
     log('done', dict(tot), {k: len(v) for k, v in man.items()})

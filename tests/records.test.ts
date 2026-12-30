@@ -15,6 +15,17 @@ describe('building records', () => {
     expect(seen).toEqual(['/city/r/meta.json', '/city/r/-3_2.json?v=abc']);
   });
 
+  it('tells how each building in a shared outline fared', async () => {
+    const { damages, inspected } = await import('../web/src/live/records.ts'), l: [string, number][] = [['None found', 5], ['Destroyed, more than 50%', 1]];
+    expect(inspected(l)).toBe(6); expect(damages(l)).toBe('None found (5) · Destroyed, more than 50% (1)');
+  });
+
+  it('asks again after a record could not be fetched, and says that it could not', async () => {
+    let up = false; vi.stubGlobal('fetch', async (u: string) => { if (u.includes('meta')) return { ok: true, json: async () => ({ v: 'a', sources: {} }) }; if (!up) throw new Error('offline'); return { ok: true, json: async () => ({ p: [{ i: ['Fire', 'then', 'Destroyed', null, 1] }], b: [0, -1] }) }; });
+    const { recordOf } = await import('../web/src/live/records.ts'); expect(await recordOf('b0_0:0')).toBeUndefined(); up = true;
+    expect((await recordOf('b0_0:0'))?.rec.i?.[4]).toBe(1); expect(await recordOf('b0_0:1')).toBeNull();
+  });
+
   it('is quiet in a city that has no records', async () => {
     const seen = serve({});
     const { recordOf } = await import('../web/src/live/records.ts');

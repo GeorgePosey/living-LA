@@ -21,7 +21,7 @@ describe('the line that marks a closure', () => {
     for (let i = 1; i < q.length; i++) expect(Math.hypot(q[i].x - q[i - 1].x, q[i].z - q[i - 1].z)).toBeLessThan(60);
   });
   it('is not lifted onto a bridge that it passes under', () => { expect(d.along(500, -300, 500, 300).every((o) => o.y === null)).toBe(true); });
-  it('keeps to the half that is driven its way', () => { const two = new Decks([[6, 0, 0, 100, 1000, 0, 100], [6, 1000, 14, 200, 0, 14, 200]]); expect(two.along(0, -7, 1000, -7).every((o) => o.y === 10)).toBe(true); expect(two.along(1000, -7, 0, -7).every((o) => o.y === 20)).toBe(true); });
+  it('keeps to the half that is driven its way', () => { const two = new Decks([[6, 0, 0, 100, 1000, 0, 100], [6, 1000, 14, 200, 0, 14, 200]]); expect(two.along(0, -7, 1000, -7).every((o) => o.y === 10)).toBe(true); expect(two.along(1000, -7, 0, -7).every((o) => o.y === 20)).toBe(true); expect(two.along(0, -45, 1000, -45).every((o) => o.y === 10)).toBe(true); expect(two.along(1000, 30, 0, 30).every((o) => o.y === 20)).toBe(true); expect(two.along(0, -60, 1000, -60).every((o) => o.y === 10)).toBe(true); });
   it('lifts nothing that drives: a closed deck carries no traffic', () => { expect(d.at(500, -40, 90)).toBeNull(); });
   it('is a point where both ends are the same', () => { expect(d.along(3000, 0, 3000, 0).every((o) => o.y === null)).toBe(true); });
 });

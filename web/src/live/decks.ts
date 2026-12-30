@@ -25,16 +25,15 @@ export class Decks {
   }
   /** The deck nearest to a point among those that run along (ux, uz), give or take the angle whose cosine is `turn`; `near` leaves out what is too far from the last one found. */
   private beside(x: number, z: number, ux: number, uz: number, R: number, turn: number, near?: [Spot, number]): Spot | null {
-    const S = this.seg; let best = R, p: Spot | null = null;
-    for (let a = Math.floor((x - R) / CELL); a <= Math.floor((x + R) / CELL); a++) for (let b = Math.floor((z - R) / CELL); b <= Math.floor((z + R) / CELL); b++) for (const k of this.grid.get(key(a, b)) ?? []) {
+    const S = this.seg; const Q = R + 30; let any = R, own = Q, p: Spot | null = null, q: Spot | null = null;
+    for (let a = Math.floor((x - Q) / CELL); a <= Math.floor((x + Q) / CELL); a++) for (let b = Math.floor((z - Q) / CELL); b <= Math.floor((z + Q) / CELL); b++) for (const k of this.grid.get(key(a, b)) ?? []) {
       const i = k * 7, ex = S[i + 3] - S[i], ez = S[i + 4] - S[i + 1], l = Math.hypot(ex, ez) || 1, dot = (ex * ux + ez * uz) / l; if (Math.abs(dot) < turn) continue;
       const t = ((x - S[i]) * ex + (z - S[i + 1]) * ez) / (l * l), c = Math.min(1, Math.max(0, t)); if (Math.abs(t - c) * l > 20) continue; // the deck has ended before this, or has not begun
       const X = S[i] + ex * c, Z = S[i + 1] + ez * c, y = S[i + 2] + (S[i + 5] - S[i + 2]) * c;
       if (near && (Math.hypot(X - near[0].x, Z - near[0].z) > near[1] || Math.abs(y - near[0].y) > 6)) continue;
-      const d = Math.hypot(X - x, Z - z) + (dot < 0 ? 4 : 0); // of the two halves of a motorway, the one that is driven this way
-      if (d < best) { best = d; p = { x: X, z: Z, y }; }
+      const d = Math.hypot(X - x, Z - z); if (d < any) { any = d; p = { x: X, z: Z, y }; } if (dot > 0 && d < own) { own = d; q = { x: X, z: Z, y }; }
     }
-    return p;
+    return p && q && Math.hypot(p.x - q.x, p.z - q.z) < 30 ? q : p; // of the two halves of a motorway, the one that is driven this way, though the other be nearer
   }
   /** A stretch of road of which only the two ends are known, as points some `step` metres apart. Where a deck runs the same way beside the straight
    *  line between the ends, the points are on it, and they stay on it for as long as it goes on, however far it bows out. The rest runs

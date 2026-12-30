@@ -84,6 +84,15 @@ connected piece of a tile's mesh belongs to.
 `future/mesh.bin`. A switch in the time panel shows them, lit like the rest and marked with floor lines
 (`web/src/live/future.ts`). Boston's come from `cities/boston/bake/future.py`.
 
+**A place before, after and now.** A city may bake what stood in a place before something happened to it, and what is being
+built there since, as `change/meta.json` and one `change/<tx>_<ty>.bin` per kilometre (`web/src/live/change.ts`). The Analysis
+map shows "now": the city's own tiles with what is finished or under construction added, each tile fetched once its homes would
+be drawn. The Analysis panel, which only such a city has, moves between the three, and while it is open also shows what has a
+permit and no more. "After" is the tiles alone; "before" adds the buildings that stood there, hides the outlines of the lost
+ones and paints construction ground as homes again (`uWas` in `ground.ts`, so no tile is baked twice). The card of an outline
+says how its lot is doing, or that no record was found. Los Angeles' come from `cities/la/bake/change.py`, which draws them with
+the shapes of the city's own bake (`tools/bake/forms.py`); `cities/la/bake/refresh.sh` brings them up to date.
+
 **The ground in the past.** A city may list maps and air photographs of earlier years in `past/maps.json` (where each covers, its zoom
 levels, its tile address, who to credit). Nothing else is copied: the server relays a tile on request (`/city/past/<id>/<z>/<x>/<y>`)
 and lets it be cached for a month, and the page lays the tiles in view on the ground (`web/src/live/pastmaps.ts`).

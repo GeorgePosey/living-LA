@@ -19,6 +19,17 @@ def write(path, head, secs):
         b = enc(np.ascontiguousarray(a)); tab[k] = [len(body), int(a.size), a.dtype.str[1:], int(a.shape[-1]) if a.ndim > 1 else 1]; body += b + b'\0' * (-len(b) % 4)
     h = json.dumps({**head, 's': tab}, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)
     with open(path + '.gz', 'wb') as f: f.write(gzip.compress(struct.pack('<4sI', b'LBT2', len(h)) + h + body, 9, mtime=0))
+def dec(b, n, t, w):
+    if t == 'i2':
+        m = n // w; out = np.empty((m, w), '<i2')
+        for j in range(w): z = b[j * 2 * m:j * 2 * m + m].astype('u2') | (b[j * 2 * m + m:j * 2 * m + 2 * m].astype('u2') << 8); out[:, j] = np.cumsum((z >> 1).astype('i4') ^ -(z & 1).astype('i4')).astype('i2')
+        return out
+    if t == 'u1': return np.cumsum(b[:n].reshape(w, -1), axis=1, dtype='u1').T
+    k = int(t[1]); z = sum(b[j * n:(j + 1) * n].astype('u8') << np.uint64(8 * j) for j in range(k)); d = (z >> np.uint64(1)).astype('i8') ^ -(z & np.uint64(1)).astype('i8'); return np.cumsum(d).astype('<' + t)
+def read(path):
+    """What write() wrote: the head and the sections."""
+    b = gzip.open(path).read(); n = struct.unpack_from('<I', b, 4)[0]; h = json.loads(b[8:8 + n]); a = np.frombuffer(b, 'u1', offset=8 + n)
+    return h, {k: dec(a[o:], c, t, w) for k, (o, c, t, w) in h.pop('s').items()}
 def height(path, a): open(path, 'wb').write(gzip.compress(b'LBH2' + b''.join(enc(np.diff(a.astype('i4'), axis=1, prepend=0).astype('i2').reshape(-1, 1)) for _ in (0,)), 9, mtime=0))
 SQ = 512  # cells along one fine square, 16 km
 def split(C, m, H):

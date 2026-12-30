@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { COMMON_FRAG, COMMON_VERT, U } from '../engine/env.ts';
+import { buildingMaterial, depthMaterial } from '../engine/buildings.ts';
+import { geom, SC } from '../engine/tiles.ts';
+import type { Engine } from '../engine/engine.ts';
+
+/**
+ * A place before something happened to it, after, and as it is being built again. A city may bake this beside its tiles, as
+ * /city/change/meta.json and one /city/change/<tx>_<ty>.bin for each kilometre concerned. The map shows how things are now: the
+ * city's own tiles, with the outlines of what was lost, and what has been built or is going up since. "After" leaves those out;
+ * "before" puts back what stood there. A tile is fetched when its homes would be drawn, or all of them once the panel is open.
+ */
+export const STOPS = ['before', 'after', 'now'] as const;
+export type Stop = (typeof STOPS)[number];
+export interface ChangeArea { id: string; name: string; view: { x: number; z: number; dist: number; az: number; tilt: number }; /** x0, z0, x1, z1 */ box: [number, number, number, number]; /** lots that lost a building, by how far along they are; "unknown" where no record is published, which is so in the cities named in "silent" */ silent: string[]; lots: { all: number; done: number; rising: number; permit: number; plans: number; none: number; unknown: number } }
+/** what is said of one building: kind, year built, height in metres, floors, floor area in sq ft, permit issued, finished, which of the records says so; of one that was lost, how its lot is doing (3 finished, 2 under construction, 1 permit issued, -1 applied, 0 nothing filed, 9 no record) and the city without a record */
+export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; c?: string }
+/** x0, z0, x1, z1, base, top, stage (0 stood before, 1 permit issued, 2 under construction, 3 finished), card */
+type Box = [number, number, number, number, number, number, number, number];
+interface Meta { v: string; name: string; records: { name: string; of: string }[]; credit: string; areas: ChangeArea[]; tiles: [number, number][] }
+interface Part { m: THREE.Mesh; at: 'before' | 'now' | 'plan' }
+interface Tile { c: THREE.Vector3; parts: Part[]; was: Box[]; now: Box[]; cards: ChangeCard[] }
+
+// What is not there yet is drawn as what it is: open framing for a house going up, a clear volume for one that has only its permit.
+const VERT = COMMON_VERT + /* glsl */ `
+attribute vec4 pos4; attribute vec4 attr; uniform float uGrow; varying vec3 vW; varying vec3 vP; varying float vH; varying float vR;
+void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vH=pos4.w*4095.875; w.y-=max(vH,0.)*(1.-uGrow); vW=w.xyz; vP=pos4.xyz*2047.9375; vR=attr.y; gl_Position=projectionMatrix*viewMatrix*w; }`;
+const HEAD = COMMON_FRAG + /* glsl */ `
+varying vec3 vW; varying vec3 vP; varying float vH; varying float vR; uniform float uGrow;
+void main(){
+  REFLCLIP
+  vec3 N=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(N,cameraPosition-vW)<0.) N=-N; float px=max(length(dFdx(vP)),length(dFdy(vP))), up=N.y;`;
+const FRAME = HEAD + /* glsl */ `
+  vec3 wood=mix(vec3(.86,.50,.19),vec3(.78,.44,.17),vR), alb=wood; float th=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466, u=dot(vP.xz,vec2(cos(th),sin(th)));
+  float near=smoothstep(.55,.16,px);
+  if(up<.32){ ${'' /* studs, a plate at each floor, and the dark between them */}
+    float stud=1.-smoothstep(.09,.09+px,abs(fract(u/1.2)-.5)*1.2), plate=smoothstep(1.27-px,1.27,abs(fract(vH/2.8)-.5)*2.8);
+    alb=mix(wood*.70,mix(wood*.34,wood*1.06,clamp(stud+plate,0.,1.)),near);
+  } else alb=mix(wood*.98,wood*(.86+.2*step(.5,fract(u/1.22))),near*.6);
+  gl_FragColor=vec4(fog(lit(alb,N,vW,mix(.6,1.,smoothstep(-1.,5.,vH))),vW,cameraPosition),1.);
+}`;
+const CLEAR = HEAD + /* glsl */ `
+  float far=smoothstep(7000.,15000.,distance(vW,cameraPosition)); if(vH<-.2||far>.995) discard;
+  vec3 c=lit(vec3(.16,.42,.92),N,vW,1.);
+  gl_FragColor=vec4(fog(c,vW,cameraPosition),(up>.32?.52:.42)*(1.-far)*uGrow);
+}`;
+
+export class Change {
+  meta: Meta | null = null; stop: Stop = 'now'; /** the panel is open: what has only a permit is drawn too, and what is new can be seen from afar */ detail = false; /** called when a stop has been chosen */ onStop: (() => void)[] = [];
+  private tiles = new Map<string, Tile>(); private group = new THREE.Group(); private asked = new Set<string>(); private queue: [number, number][] = []; private busy = 0;
+  private grow = { before: { value: 0 }, now: { value: 1 }, plan: { value: 0 } };
+  private mats: Record<string, THREE.ShaderMaterial>; private depth: Record<string, THREE.ShaderMaterial>; private sph = new THREE.Sphere();
+  constructor(private en: Engine) {
+    const solid = (g: { value: number }) => { const m = buildingMaterial(false); m.uniforms.uGrow = g; return m; }, depth = (g: { value: number }) => { const m = depthMaterial.clone(); m.uniforms = { uYear: U.uYear, uGrow: g }; return m; };
+    const own = (f: string, g: { value: number }) => new THREE.ShaderMaterial({ uniforms: { ...U, uGrow: g }, vertexShader: VERT, fragmentShader: f, side: THREE.DoubleSide });
+    this.mats = { '': solid(this.grow.before), n: solid(this.grow.now), c: own(FRAME, this.grow.now), q: Object.assign(own(CLEAR, this.grow.plan), { transparent: true, depthWrite: false }) };
+    this.depth = { before: depth(this.grow.before), now: depth(this.grow.now) }; en.scene.add(this.group); en.onFrame.push((dt) => this.update(dt));
+  }
+  /** Learn whether this city has any. */
+  async load() { try { const r = await fetch('/city/change/meta.json', { cache: 'no-cache' }); if (r.ok) this.meta = (await r.json()) as Meta; } catch { /* a city without it */ } return !!this.meta; }
+
+  get loading() { return this.queue.length + this.busy; }
+  show(s: Stop) {
+    if (!this.meta) return; this.stop = s; this.en.city.hidden = s === 'before' ? this.meta.areas.map((a) => a.box) : [];
+    this.meta.areas.slice(0, 4).forEach((a, i) => U.uWasBox.value[i].set(...a.box)); for (const f of this.onStop) f();
+  }
+  private async next(): Promise<void> {
+    const t = this.queue.shift(); if (!t) return; this.busy++;
+    for (let n = 0; n < 3; n++) try { await this.tile(t[0], t[1]); break; } catch { await new Promise((ok) => setTimeout(ok, 1000 * 2 ** n)); }
+    this.busy--; return this.next();
+  }
+  private async tile(tx: number, ty: number) {
+    const { head, s } = await this.en.city.decode(`/city/change/${tx}_${ty}.bin?v=${this.meta!.v}`), y0 = (head.y0 as number) ?? 0, cx = tx * 1000 + 500, cz = -(ty * 1000 + 500), parts: Part[] = [];
+    for (const k of ['', 'n', 'c', 'q']) {
+      if (!s[k + 'p']) continue; const at = k === 'q' ? 'plan' : k ? 'now' : 'before', m = new THREE.Mesh(geom(s[k + 'p'], s[k + 'a'], s[k + 'i'], 1100), this.mats[k]);
+      m.position.set(cx, y0, cz); m.scale.setScalar(SC); m.renderOrder = k === 'q' ? 11 : 7; m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true); m.frustumCulled = false; m.visible = false; if (at !== 'plan') m.userData.depth = this.depth[at];
+      this.group.add(m); parts.push({ m, at }); if (k !== 'q') this.en.casters.push(m); // what is not there casts no shadow
+    }
+    this.tiles.set(`${tx}_${ty}`, { c: new THREE.Vector3(cx, this.en.city.height(cx, cz), cz), parts, was: head.was, now: head.now, cards: head.cards });
+  }
+  private update(dt: number) {
+    if (!this.meta) return; const k = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 1 - Math.exp(-dt * 5), all = this.detail || this.stop !== 'now', cam = this.en.rig.cam.position, today = U.uYear.value === 9999; let moved = false; // none of it stood in the earlier years a city may show
+    const ease = (g: { value: number }, on: boolean) => { const to = on ? 1 : 0; if (g.value === to) return; g.value += (to - g.value) * k; if (Math.abs(to - g.value) < 0.004) g.value = to; moved = true; };
+    ease(this.grow.before, this.stop === 'before'); ease(this.grow.now, this.stop === 'now' && today); ease(this.grow.plan, this.stop === 'now' && today && this.detail); ease(U.uWas, this.stop === 'before'); if (moved) this.en.sDirty = true;
+    // homes are drawn as far off as their neighbours' are, and give way to the skyline with them; with the panel open, what is new is meant to be seen from afar
+    const want: [number, number, number][] = []; for (const [x, y] of this.meta.tiles) {
+      const key = `${x}_${y}`, t = this.tiles.get(key), cx = x * 1000 + 500, cz = -(y * 1000 + 500), d = Math.hypot(cam.x - cx, cam.y - (t?.c.y ?? this.en.city.height(cx, cz)), cam.z - cz), near = d - 500 < this.en.city.homes;
+      if (!t) { if (!this.asked.has(key) && (near || all)) { this.asked.add(key); want.push([d, x, y]); } continue; }
+      this.sph.set(t.c, 1000); const on = d < 60000 && this.en.frustum.intersectsSphere(this.sph);
+      for (const p of t.parts) { const v = on && (near || (this.detail && p.at !== 'before')) && this.grow[p.at].value > 0; if (v !== p.m.visible) { p.m.visible = v; this.en.sDirty = true; } }
+    }
+    if (want.length) { this.queue.push(...want.sort((a, b) => a[0] - b[0]).map(([, x, y]) => [x, y] as [number, number])); for (let i = this.busy; i < 5; i++) void this.next(); }
+  }
+  /** The building of the chosen stop that a ray meets first, by its box. */
+  pick(ray: THREE.Ray): { b: Box; card: ChangeCard; dist: number } | null {
+    if (this.stop === 'after') return null; let best: { b: Box; card: ChangeCard; dist: number } | null = null; const o = ray.origin, d = ray.direction;
+    for (const t of this.tiles.values()) for (const b of this.stop === 'before' ? t.was : t.now) {
+      if (b[6] === 1 && !this.detail) continue;
+      let lo = 0, hi = best?.dist ?? Infinity; for (const [a0, a1, oo, dd] of [[b[0], b[2], o.x, d.x], [b[4], b[5], o.y, d.y], [b[1], b[3], o.z, d.z]]) { const p = (a0 - oo) / dd, q = (a1 - oo) / dd; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)); }
+      if (lo <= hi && (!best || lo < best.dist)) best = { b, card: t.cards[b[7]], dist: lo };
+    }
+    return best;
+  }
+  /** What is known of the lot of a lost building, by a point in its outline. */
+  lot(x: number, z: number): ChangeCard | null {
+    const t = this.tiles.get(`${Math.floor(x / 1000)}_${Math.floor(-z / 1000)}`); if (!t) return null; let best: Box | null = null, d = Infinity;
+    for (const b of t.was) { if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const e = Math.hypot(x - (b[0] + b[2]) / 2, z - (b[1] + b[3]) / 2); if (e < d) { d = e; best = b; } }
+    return best ? t.cards[best[7]] : null;
+  }
+  /** The area whose ground is in the middle of the view, seen from near enough to tell a house. */
+  here(): ChangeArea | null { const p = this.en.rig.goal; return p.dist > 14000 ? null : this.meta?.areas.find((a) => p.x > a.box[0] && p.x < a.box[2] && p.z > a.box[1] && p.z < a.box[3]) ?? null; }
+}

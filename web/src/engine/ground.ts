@@ -18,7 +18,7 @@ void main(){ vec4 A=floor(attr*255.+.5); vec4 w=modelMatrix*vec4(pos4.xyz,1.); v
 
 const FRAG = COMMON_FRAG + /* glsl */ `
 varying vec3 vW; varying float vAlong; varying float vMat; varying float vW8; varying float vInfo; varying float vAcross; varying vec2 vL;
-uniform vec3 uPal[41]; uniform float uMode; uniform vec2 uFarO; uniform float uMaskLo;
+uniform vec3 uPal[41]; uniform vec4 uWasBox[4]; uniform float uWas; uniform float uMode; uniform vec2 uFarO; uniform float uMaskLo;
 float band(float x,float c,float w,float aa){return 1.-smoothstep(w,w+aa,abs(x-c));}
 void main(){
   int m=int(vMat+.5);
@@ -35,6 +35,7 @@ void main(){
     if(m==2||m==24||m==25) alb=mix(alb,mix(vec3(.44,.25,.09),vec3(.50,.36,.12),s),uAutumn*uLeaf*.4);
     alb*=.86+.26*rough; if(m==4&&px<2.) alb*=.97+.06*step(.5,fract(dot(vW.xz,vec2(.7,.7))*.1));
   } else if(m==0||m==11||m==12||m==15||m==16) alb*=.93+.13*rough;
+  if(m==15&&uWas>0.) for(int i=0;i<4;i++){ vec4 b=uWasBox[i]; if(vW.x>b.x&&vW.z>b.y&&vW.x<b.z&&vW.z<b.w){ alb=mix(alb,mix(uPal[10],mix(vec3(.47,.45,.29),vec3(.40,.41,.27),noise(vW.xz*.05)),(1.-uGrass)*.175)*(.86+.26*rough),uWas); break; } }
   if(m==20){ alb*=.9+.14*step(.5,fract(vW.x*.35+vW.z*.2))*smoothstep(1.5,.2,px); }
   if(m==7) alb*=.95+.1*rough;
   if(m>=28&&m<=34||m==39){

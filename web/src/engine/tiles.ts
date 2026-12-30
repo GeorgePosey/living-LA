@@ -16,10 +16,10 @@ type Decoded = { head: any; s: Sections; bytes: number };
 interface Tile { key: string; kind: string; tx: number; ty: number; cx: number; cz: number; state: 0 | 1 | 2 | 3; objs: THREE.Object3D[]; used: number; info?: Int16Array; names?: string[]; bytes: number; wantT: number; fails: number }
 
 /** normalized int16 -> metres */
-const SC = 32767 / 16;
+export const SC = 32767 / 16;
 /** Free the CPU copy once the GPU has it; a lost context reloads the page. */
 function once<T extends THREE.BufferAttribute>(a: T): T { a.onUpload(function (this: any) { this.array = null; } as any); return a; }
-function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array, r: number, y = 0): THREE.BufferGeometry {
+export function geom(p: Int16Array, a: Uint8Array, i: Uint16Array | Uint32Array, r: number, y = 0): THREE.BufferGeometry {
   // normalized formats only: SSCALED/USCALED have no native D3D/Metal equivalent and get converted on the CPU
   const g = new THREE.BufferGeometry();
   g.setAttribute('pos4', once(new THREE.BufferAttribute(p, 4, true)));
@@ -61,11 +61,13 @@ export class City {
   private treeGeo = [treeGeometry(1), treeGeometry(0)];
   quality = 1; showTrees = true; frame = 0; /** counts tiles built, so dependants know the city changed */ built = 0; sea!: THREE.Mesh; loadedOnce = false; pending = 0;
   casters: THREE.Object3D[] = []; /** street lamps, for the water to reflect */ lights: THREE.Object3D[] = [];
+  /** how far off a kilometre's own buildings are drawn; beyond it only the skyline is */ homes = 0;
+  /** boxes (x0, z0, x1, z1) in which the outlines of lost buildings are not drawn */ hidden: [number, number, number, number][] = [];
   /** bytes of decoded tiles kept on the GPU */
   budget = 260e6;
 
   private workers: Worker[] = []; private jobs = new Map<number, { ok: (d: Decoded) => void; no: (e: unknown) => void }>(); private jid = 0;
-  private decode(url: string): Promise<Decoded> {
+  decode(url: string): Promise<Decoded> {
     if (!this.workers.length) for (let i = 0; i < Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)); i++) { const w = new Worker(new URL('./tile.worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e) => { const j = this.jobs.get(e.data.id); this.jobs.delete(e.data.id); if (e.data.error) j?.no(e.data.error); else j?.ok(e.data); }; this.workers.push(w); }
     return new Promise((ok, no) => { const id = ++this.jid; this.jobs.set(id, { ok, no }); this.workers[id % this.workers.length].postMessage({ id, url: new URL(url, location.href).href }); });
   }
@@ -176,7 +178,7 @@ export class City {
     this.frame++;
     const end = performance.now() + budgetMs; while (this.ready.length && performance.now() < end) this.ready.shift()!();
     const pxScale = Math.tan((cam.fov * Math.PI) / 360) * 2, q = this.quality, sph = new THREE.Sphere();
-    const NEAR_G = (3300 * q) / pxScale, FULL = (2100 * q) / pxScale, MID = (6400 * q) / pxScale, TREE = (2700 * q) / pxScale, TREE1 = (1000 * q) / pxScale; let water = false;
+    const NEAR_G = (3300 * q) / pxScale, FULL = (2100 * q) / pxScale, MID = (6400 * q) / pxScale, TREE = (2700 * q) / pxScale, TREE1 = (1000 * q) / pxScale; let water = false; this.homes = MID;
     for (const t of this.tiles.values()) if (t.state === 2) for (const o of t.objs) o.visible = false;
     const gmask = new Map<string, number>(), bmask = new Map<string, number>(); this.casters.length = 0; this.lights.length = 0;
     const cp = cam.position; let miss = 0;
@@ -218,7 +220,7 @@ export class City {
     }
     for (const k of this.have.x ?? []) {
       const [tx, ty] = k.split('_').map(Number), cx = tx * 4000 + 2000, cz = -(ty * 4000 + 2000), [lo, hi] = this.span(tx, ty, 4), cy = (lo + hi) / 2, d = Math.hypot(cp.x - cx, cp.y - cy, cp.z - cz) - 3000; sph.center.set(cx, cy + 60, cz); sph.radius = 3000 + (hi - lo) / 2;
-      if (d * U.uPx.value > TRACE_PX || !frustum.intersectsSphere(sph)) continue;
+      if (d * U.uPx.value > TRACE_PX || !frustum.intersectsSphere(sph) || this.hidden.some((b) => cx > b[0] - 2000 && cx < b[2] + 2000 && cz > b[1] - 2000 && cz < b[3] + 2000)) continue;
       const t = this.get('x', tx, ty)!; this.want(t, Math.max(1, d)); this.show(t, true); if (t.state !== 2) miss++;
     }
     // Distant terrain and skyline are small. Once the first view is in, fetch it, nearest first, so no flight outruns the

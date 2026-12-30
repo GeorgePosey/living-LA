@@ -25,6 +25,7 @@ from multiprocessing import Pool
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 import surveys
+from forms import BMesh, extrude, gable, obb, rnd01, shape
 
 GEO, OUT = sys.argv[1], sys.argv[2]
 # what only someone local knows, all optional: {"fresh": [names of dammed or fresh water], "dense": [area names], "landmarks": [[regex, style, tint]]}
@@ -549,42 +550,6 @@ def landmark(nm):
         if rx.search(nm or ''): return sty, tint
     return None
 
-def rnd01(x, n): return (math.sin(x * 12.9898 + n * 78.233) * 43758.5453) % 1.0
-class BMesh:
-    def __init__(s): s.p = []; s.a = []; s.i = []; s.n = 0
-    def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0):
-        q = np.empty((len(v), 4), 'i2'); q[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); q[:, 1] = np.clip(np.round((v[:, 2] - YB) * Q), -32767, 32767)
-        q[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q), -32767, 32767); q[:, 3] = np.clip(np.round((v[:, 2] - base) * 8), -32767, 32767)
-        a = np.tile(np.array([sty, int(rnd * 255), min(255, int(round(top - base))), tint], 'u1'), (len(v), 1))
-        s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
-    def secs(s, pre=''):
-        if not s.n: return {}
-        i = np.concatenate(s.i).astype('u4'); i = i.astype('u2') if s.n < 65536 else i
-        return {pre + 'p': np.concatenate(s.p), pre + 'a': np.concatenate(s.a), pre + 'i': i}
-def extrude(p, z0, z1, below=4.0):
-    ext = [np.asarray(shapely.geometry.polygon.orient(p).exterior.coords)[:-1, :2]] + [np.asarray(r.coords)[:-1, :2] for r in shapely.geometry.polygon.orient(p).interiors]
-    V, I, n = [], [], 0
-    for r in ext:
-        k = len(r); V.append(np.column_stack([r, np.full(k, z0 - below)])); V.append(np.column_stack([r, np.full(k, z1)])); j = (np.arange(k) + 1) % k; a = np.arange(k)
-        I.append(np.column_stack([n + a, n + j, n + k + a, n + j, n + k + j, n + k + a])); n += 2 * k
-    v = np.concatenate(ext); t = earcut.triangulate_float64(v, np.cumsum([len(r) for r in ext]).astype('u4')).reshape(-1, 3)
-    if len(t):
-        A = v[t]; cr = (A[:, 1, 0] - A[:, 0, 0]) * (A[:, 2, 1] - A[:, 0, 1]) - (A[:, 1, 1] - A[:, 0, 1]) * (A[:, 2, 0] - A[:, 0, 0]); t = np.where((cr < 0)[:, None], t[:, ::-1], t)
-        V.append(np.column_stack([v, np.full(len(v), z1)])); I.append(t + n)
-    return np.concatenate(V), np.concatenate([x.reshape(-1) for x in I])
-def obb(p):
-    r = shapely.minimum_rotated_rectangle(p)
-    if r.geom_type != 'Polygon': return None
-    c = np.asarray(shapely.geometry.polygon.orient(r).exterior.coords)[:4, :2]; a, b = np.hypot(*(c[1] - c[0])), np.hypot(*(c[2] - c[1]))
-    if a < b: c = np.roll(c, -1, axis=0); a, b = b, a
-    return c, a, b, r.area
-def gable(c, z0, eave, ridge, hip, below=4.0):
-    m1, m2 = (c[1] + c[2]) / 2, (c[3] + c[0]) / 2; d = m2 - m1; m1, m2 = m1 + d * hip, m2 - d * hip
-    V = np.array([[*q, z0 - below] for q in c] + [[*q, eave] for q in c] + [[*m1, ridge], [*m2, ridge]])
-    I = []
-    for k in range(4): j = (k + 1) % 4; I += [k, j, 4 + k, j, 4 + j, 4 + k]
-    I += [4, 5, 8, 4, 8, 9, 6, 7, 9, 6, 9, 8, 5, 6, 8, 7, 4, 9]
-    return V, np.array(I)
 
 # Index OSM tree nodes & lamps by tile
 OSM_TREES = collections.defaultdict(list)
@@ -615,7 +580,7 @@ CANOPY_DENSITY = {'wood': 18.0, 'park': 28.0, 'reserve': 34.0, 'golf': 48.0, 'sc
 
 def building_tile(tx, ty):
     x0, n0 = tx * TILE, ty * TILE; ox, on = x0 + 500, n0 + 500; bx = box(x0, n0, x0 + TILE, n0 + TILE)
-    B, M = BMesh(), BMesh(); names = {}; info = []; tall = []
+    B, M = BMesh(YB), BMesh(YB); names = {}; info = []; tall = []
     bld_geoms = []; recs, rec_of, found = {}, [], None
     def emit_mid(foot, z0, top, sty, r, tint=0):
         o = obb(foot)
@@ -691,18 +656,7 @@ def building_tile(tx, ty):
             sty = STY[sty_name]; o = obb(p)
             if o is None: continue
             rec(*p.bounds, z0, z0 + h, nm)
-            pitched = (sty in (0, 1, 3) and area < 500 and o[3] and area / o[3] > 0.58 and 4.0 < h < 14.5 and o[2] > 3.8 and tint == 0)
-            if pitched:
-                rise = min(o[2] * .38, h * .38, 3.6) * (0.65 + r * .35); rise = min(rise, max(1.0, h - 2.6)); hip = 0.0 if r < .65 else min(.28, o[2] / o[1] * .38)
-                ps = p.simplify(0.6)
-                if area / o[3] > 0.82: v, t = gable(o[0], z0, z0 + h - rise, z0 + h, hip)
-                else:
-                    v, t = extrude(ps if ps.geom_type == 'Polygon' and ps.is_valid else p, z0, z0 + h - rise); v1, t1 = gable(o[0] * .86 + o[0].mean(0) * .14, z0, z0 + h - rise - .1, z0 + h, hip, 0); t = np.concatenate([t, t1 + len(v)]); v = np.concatenate([v, v1])
-                B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
-            else:
-                ps = p.simplify(0.35)
-                if ps.geom_type != 'Polygon' or not ps.is_valid: ps = p
-                v, t = extrude(ps, z0, z0 + h); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
+            v, t = shape(p, o, z0, h, sty, r, tint); B.add(v, z0, sty, r, t, z0 + h, ox, on, tint)
             emit_mid(p, z0, z0 + (h if sty else h * .9), sty, r, tint)
 
     # where a building stood: nothing is built, but it can still be picked, and no tree grows inside its outline
@@ -820,7 +774,7 @@ if __name__ == '__main__':
         m = json.load(open(f'{OUT}/meta.json')); m['tiles']['w'] = sorted(man['w']); json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot)); sys.exit()
     for (tx, ty), parts in sorted(far.items()):        # in order: workers finish as they please, and the same city should give the same file
         items = [i for *_, keep in sorted(parts, key=lambda p: p[:2]) for i in keep]
-        B = BMesh(); ox, on = tx * 4000 + 2000, ty * 4000 + 2000; level(tx, ty, 4000)
+        ox, on = tx * 4000 + 2000, ty * 4000 + 2000; level(tx, ty, 4000); B = BMesh(YB)
         for v, z0, sty, r, i, top, a, tint in items: B.add(v, z0, sty, r, i, top, ox, on, tint)
         if B.n: write(f'{OUT}/l/{tx}_{ty}.bin', {}, B.secs()); man['l'].append((tx, ty)); tot['lv'] += B.n
     if LOST:

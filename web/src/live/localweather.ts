@@ -17,7 +17,7 @@ export const WIDE = 45000;
  * Without those feeds, or when they have gone quiet, it says nothing and the city's one reading holds everywhere.
  */
 export class LocalWeather {
-  field: Field | null = null; private tex: THREE.DataTexture; private cur = new Float32Array(N * N * 4); private goal = new Float32Array(N * N * 4); /** °C on land (NaN at sea, whose air is often the warmest there is), and what falls (1 rain, 2 snow, 3 both), cell by cell */ private temp = new Float32Array(N * N).fill(NaN); private wet = new Uint8Array(N * N); private refs: unknown[] = []; private row = N; private drawn = false; private settled = true; private at = 0; private near: Near | null = null; private seen = { x: 1e9, z: 0, d: 0 }; private checked = 0;
+  field: Field | null = null; /** something falls somewhere on the map */ falling = false; private tex: THREE.DataTexture; private cur = new Float32Array(N * N * 4); private goal = new Float32Array(N * N * 4); /** °C on land (NaN at sea, whose air is often the warmest there is), and what falls (1 rain, 2 snow, 3 both), cell by cell */ private temp = new Float32Array(N * N).fill(NaN); private wet = new Uint8Array(N * N); private refs: unknown[] = []; private row = N; private drawn = false; private settled = true; private at = 0; private near: Near | null = null; private seen = { x: 1e9, z: 0, d: 0 }; private checked = 0;
   private box = { x0: toX(CITY.bounds.west), z0: toZ(CITY.bounds.north), w: toX(CITY.bounds.east) - toX(CITY.bounds.west), h: toZ(CITY.bounds.south) - toZ(CITY.bounds.north) };
   constructor(private env: (k: string) => any, private now: () => number, /** metres above the sea; 0 is the sea itself, and all land is higher */ private height: (x: number, z: number) => number) {
     this.tex = new THREE.DataTexture(new Uint8Array(N * N * 4), N, N, THREE.RGBAFormat); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.needsUpdate = true;
@@ -26,7 +26,7 @@ export class LocalWeather {
   /** Each frame. `on` is false while a season or a storm is being tried out, which holds for the whole map. */
   update(dt: number, on: boolean) {
     const t = performance.now(); if (t - this.checked > 500) { this.checked = t; this.learn(); }
-    if (this.field && this.row < N) { for (let k = 0; k < ROWS && this.row < N; k++) this.paint(this.row++); if (this.row >= N) { if (!this.drawn) this.cur.set(this.goal); this.drawn = true; this.settled = false; this.near = null; } }
+    if (this.field && this.row < N) { for (let k = 0; k < ROWS && this.row < N; k++) this.paint(this.row++); if (this.row >= N) { if (!this.drawn) this.cur.set(this.goal); this.drawn = true; this.falling = false; for (let i = 3; i < this.goal.length; i += 4) if (this.goal[i] > 0.02) { this.falling = true; break; } this.settled = false; this.near = null; } }
     if (!this.settled && this.row >= N) { const e = 1 - Math.exp(-dt * 0.9), d = this.tex.image.data as unknown as Uint8Array; let far = 0; for (let i = 0; i < this.cur.length; i++) { const g = this.goal[i] - this.cur[i]; this.cur[i] += g * e; if (Math.abs(g) > far) far = Math.abs(g); d[i] = this.cur[i] * 255 + 0.5; } this.tex.needsUpdate = true; if (far < 0.004) this.settled = true; }
     const to = on && this.field && this.drawn ? 1 : 0; U.uWxOn.value += (to - U.uWxOn.value) * (1 - Math.exp(-dt * 1.2)); if (Math.abs(to - U.uWxOn.value) < 0.004) U.uWxOn.value = to;
   }

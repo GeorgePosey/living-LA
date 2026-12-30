@@ -14,7 +14,7 @@ export const U = {
   /* the same in full, on a large map: sixteen squares of 16 km in one texture, which square each place in it holds, and where the first begins */
   uFine: { value: null as THREE.Texture | null }, uFineOf: { value: Array.from({ length: 16 }, () => new THREE.Vector2(1e6, 1e6)) }, uFine0: { value: new THREE.Vector2() },
   /* weather that differs across a large map (web/src/live/localweather.ts): cloud, snow lying, wet ground and falling rain or snow in the four channels, over a box of the map; off, the four single values above hold everywhere. uThick is how far cloud dims the sun where the view is. */
-  uWxT: { value: null as THREE.Texture | null }, uWxBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uWxOn: f(0), uThick: f(0),
+  uWxT: { value: null as THREE.Texture | null }, uWxBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uWxOn: f(0), uThick: f(0), /* rain or snow falling everywhere, where one reading holds for the whole map */ uFall: f(0),
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
   uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };

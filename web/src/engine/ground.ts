@@ -60,9 +60,16 @@ void main(){
   if(road>.5&&m!=33&&m!=34&&uLamps>.01){
     float sp=m==32?46.:m==31?36.:44.; float a=fract(vAlong/sp)-.5; float sd=m==32?vAcross*.4:vAcross*vW8*.5; float q=exp(-(a*a*sp*sp+sd*sd)/(m==32?260.:120.));
     ${'' /* arterials carry the light; side streets are dim; paths in parks are dark */}
-    float far=smoothstep(1.,6.,px), lum=mix(q,.24,far), k=m==28?0.:m==29?.13:m==30?.56:m==31?.98:m==39?.6:1.;
+    float hw2=vW8*.5, far=smoothstep(1.,6.,px), lum=mix(q,.24,far), k=m==28?0.:m==29?.13:m==30?.56:m==31?.98:m==39?.6:1.;
     vec3 lc=m==32?vec3(1.,.70,.40):mix(vec3(1.,.62,.30),vec3(1.,.83,.60),smoothstep(.35,.65,noise(vW.xz*.0006+.37)));
-    emit+=lc*lum*k*uLamps*.8*(alb+.12);
+    float wr=WX.b*(1.-clamp(sn*2.,0.,1.)); emit+=lc*lum*k*uLamps*.8*(alb+.12)*(1.-.55*wr);
+    ${'' /* the mirror image of a lamp lies where the angles match, some way from its foot toward the viewer, and a rough road draws it out along that line */}
+    if(wr>.02&&far<1.){
+      vec2 s2=vec2(vAlong,vAcross*hw2), sx=dFdx(s2), sy=dFdy(s2), wx=dFdx(vW.xz), wy=dFdy(vW.xz), to=cameraPosition.xz-vW.xz; float dt=wx.x*wy.y-wx.y*wy.x, fl=length(to), up=max(cameraPosition.y-vW.y,1.);
+      if(abs(dt)>1e-9){ vec2 e=vec2(to.x*wy.y-to.y*wy.x,wx.x*to.y-wx.y*to.x)/dt, u=normalize(sx*e.x+sy*e.y); float s0=min(7.*fl/up,34.), len=5.+s0*.55, wd=max(.75,px*.9), g=0.;
+        for(int i=-1;i<=1;i++){ vec2 q=vec2((a-float(i))*sp,s2.y); float al=dot(q,u)-s0, cr=q.x*u.y-q.y*u.x; g+=exp(-cr*cr/(wd*wd))*exp(-al*al/(len*len)); }
+        emit+=lc*g*(.75/wd)*k*wr*uLamps*2.3*(.55+.9*noise(vW.xz*.013))*(1.-far); }
+    }
   } else if(uLamps>.01&&(m==27||m==16||m==17||m==19||m==20||m==11)) emit+=vec3(1.,.75,.5)*alb*uLamps*(m==19?.22:m==27?.09:.045);
   ${'' /* representative traffic: simulated, density follows observed/typical conditions */}
   if(uTrafficOn>.5&&m>=30&&m<=32&&vInfo<250.){
@@ -84,7 +91,9 @@ void main(){
   }
   c+=emit;
   if(uXray>.01){ float g=max(0.,1.-abs(fract(vW.x/200.)-.5)*200./max(px*1.2,.6))*0.; c=mix(c,c*.32+vec3(.012,.018,.026),uXray); }
-  gl_FragColor=vec4(fog(c,vW,cameraPosition),1.);
+  ${'' /* how far this ground mirrors the lights behind it, for the last pass over the picture (post.ts): 1 less the shine, so that whatever stands in front, which writes 1, hides it */}
+  float shine=uRefl>.5?0.:WX.b*(1.-clamp(sn*2.,0.,1.))*(m==35?0.:road>.5?1.:m==16||m==17||m==19||m==27||m==29?.5:0.);
+  gl_FragColor=vec4(fog(c,vW,cameraPosition),1.-shine);
 }`;
 
 export function groundMaterial(mode: 'base' | 'overlay' | 'structure' | 'far' | 'faroverlay') {

@@ -55,6 +55,15 @@ log('water', len(ocean), len(inland), 'piers', len(piers))
 # height grid: smooth DTM from Terrarium, water filled from nearest shore
 dtm = np.load(GEO + '/ras/dtm10f.npy'); H10, W10 = dtm.shape; N_END = (TY1 + 1) * TILE
 T10 = Affine(10, 0, GX0, 0, -10, N_END)
+# Where the worldwide heights have smoothed away something people know, a ravine under a bridge, say, a city can bring a survey
+# of that spot (bake.json "ground"): heights every few metres, from north to south. It runs into the rest over its outer 60 m.
+SPOTS = []
+for f in BAKE.get('ground', []):
+    d = json.load(open(os.path.join(CITY_DIR, f), encoding='utf8')); a = np.array(d['rows'], 'f4'); h_, w_ = a.shape
+    x0, n0 = shapely.get_coordinates(to_local(shapely.points(d['west'], d['south'])))[0]; x1, n1 = x0 + w_ * d['step'], n0 + h_ * d['step']; SPOTS.append((x0, n0, x1, n1))
+    c0, c1, r0, r1 = max(0, int((x0 - GX0) // 10)), min(W10, int((x1 - GX0) // 10) + 1), max(0, int((N_END - n1) // 10)), min(H10, int((N_END - n0) // 10) + 1)
+    cx, cn = np.meshgrid(GX0 + np.arange(c0, c1) * 10 + 5., N_END - np.arange(r0, r1) * 10 - 5.); t = np.clip(np.minimum.reduce([cx - x0, x1 - cx, cn - n0, n1 - cn]) / 60, 0, 1)
+    dtm[r0:r1, c0:c1] += ((ndimage.map_coordinates(a, [(n1 - cn) / d['step'] - .5, (cx - x0) / d['step'] - .5], order=1, mode='nearest') - dtm[r0:r1, c0:c1]) * t * t * (3 - 2 * t)).astype(dtm.dtype); log('ground:', d['what'])
 wet_geoms = [g for g in ocean + [g for g, _ in inland] if not g.is_empty]
 wet = rasterize([(g, 1) for g in wet_geoms], out_shape=dtm.shape, transform=T10, dtype='u1', all_touched=True).astype(bool) if wet_geoms else np.zeros(dtm.shape, bool)
 pier_r = rasterize([(g, 1) for g in piers], out_shape=dtm.shape, transform=T10, dtype='u1').astype(bool) if piers else np.zeros_like(wet)
@@ -778,12 +787,13 @@ con.close(); gc.collect(); gc.freeze()
 
 def bridge_jobs(rng, want=lambda x, y: True):
     """The tiles that change when bridges do: ground near and far under every deck, and the buildings where a listed bridge
-    stands. The far buildings of 4 km are put together from all sixteen squares in them, so those are done as well."""
+    stands or the ground is surveyed. The far buildings of 4 km are put together from all sixteen squares in them, so those are done as well."""
     ok = set(rng); g, f = set(), set()
     for k, (s, p, z) in PROF.items():
         m = p[len(p) // 2]; g.add((math.floor(m[0] / TILE), math.floor(m[1] / TILE)))
         if k[0] == 'r' and ROADS[k[1]][1] <= 4: f |= {(math.floor(x / 4000), math.floor(y / 4000)) for x, y in p}
-    b = {(x // 4 * 4 + i, y // 4 * 4 + j) for x, y in KPARTS for i in range(4) for j in range(4)}
+    spot = {(x, y) for x0, n0, x1, n1 in SPOTS for x in range(math.floor(x0 / TILE), math.floor(x1 / TILE) + 1) for y in range(math.floor(n0 / TILE), math.floor(n1 / TILE) + 1)}; g |= spot; f |= {(x // 4, y // 4) for x, y in spot}
+    b = {(x // 4 * 4 + i, y // 4 * 4 + j) for x, y in {*KPARTS, *spot} for i in range(4) for j in range(4)}
     return [('b', *t) for t in sorted(b & ok) if want(*t)] + [('g', *t) for t in sorted(g & ok) if want(*t)] + [('f', *t) for t in sorted(f) if want(t[0] * 4 + 2, t[1] * 4 + 2)]
 def decks():
     """decks.json: the height of every deck that vehicles use, so that a bus is drawn on the bridge and not under it.
@@ -834,6 +844,7 @@ if __name__ == '__main__':
     if ONLY == 'bridges':
         m = json.load(open(f'{OUT}/meta.json'))
         for k, v in man.items(): m['tiles'][k] = sorted({tuple(t) for t in m['tiles'].get(k, [])} | set(v))
+        if SPOTS: open(f'{OUT}/height.bin.gz', 'wb').write(gzip.compress(np.round(HG * Q).astype('<u2').tobytes(), 6))
         json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot), {k: len(v) for k, v in man.items()}); sys.exit()
     if LOST:
         man['x'] = []; by = collections.defaultdict(Mesh)

@@ -83,6 +83,7 @@ Three optional files make the bake better. Add them when you want to, and bake a
 | `bake.json` → `"gtfs": [addresses]` | Transit lines drawn on the map, from each agency's static GTFS zip. Vehicles then follow them. |
 | `bake.json` → `"landmarks": [[regex, style, tint]]` | Materials for named buildings. Styles: wood, brick, brownstone, stone, concrete, glass, industrial, civic, structure, modern. |
 | `bake.json` → `"bridges": [...]` | The bridges people know by sight, drawn with their own towers, cables or arches. See "Bridges" below. Every other bridge gets a deck at a believable height and plain supports without being listed. |
+| `bake.json` → `"ground": [files]` | A survey of a small spot whose shape the worldwide heights have smoothed away, such as a ravine under a bridge. Each file has `west` and `south` in degrees, `step` in metres, and `rows` of heights in metres, from north to south. `cities/la/bake/shakespeare-ravine.json` is an example. |
 | `areas.geojson` | Named neighborhoods as polygons with a `name`. They label the map and mark where streets are lit and built up. `bake.json` → `"dense"` can limit that to some of them. Without the file, the 2.5 km about the centre is one area named after the city. |
 
 A place with an official 3D model or LiDAR can have its own recipe instead, as `cities/<id>/bake.sh`; Boston's is the example.

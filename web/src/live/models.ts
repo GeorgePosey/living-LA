@@ -80,15 +80,17 @@ export const vehicleDepth = new THREE.ShaderMaterial({ vertexShader: 'void main(
 
 /** One GPU-instanced batch per miniature. */
 export class Batch {
-  mesh: THREE.InstancedMesh; n = 0; private tint: THREE.InstancedBufferAttribute; private state: THREE.InstancedBufferAttribute; cap: number;
+  mesh: THREE.InstancedMesh; n = 0; who: unknown[] = []; private tint: THREE.InstancedBufferAttribute; private state: THREE.InstancedBufferAttribute; cap: number;
   constructor(private geo: THREE.BufferGeometry, private ghost: boolean, private parent: THREE.Group, private reg: (o: THREE.Object3D, old: THREE.Object3D | null) => void, cap = 32) { this.cap = cap; this.mesh = null!; this.tint = null!; this.state = null!; this.make(); }
   private make() {
     const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'col', 'glow']) g.setAttribute(k, this.geo.getAttribute(k)); this.tint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3), 3); this.state = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2); g.setAttribute('iTint', this.tint); g.setAttribute('iState', this.state);
-    const m = new THREE.InstancedMesh(g, this.ghost ? ghostMat : vehicleMat, this.cap); m.frustumCulled = false; m.renderOrder = this.ghost ? 40 : 10; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.depth = vehicleDepth; m.matrixAutoUpdate = false; const old = this.mesh; if (old) { (m.instanceMatrix.array as Float32Array).set(this.mesh.instanceMatrix.array as Float32Array); this.parent.remove(this.mesh); this.mesh.dispose(); } this.mesh = m; this.parent.add(m); if (!this.ghost) this.reg(m, old); // the outgrown batch must stop casting: its shadows would stay, at the size they had
+    const m = new THREE.InstancedMesh(g, this.ghost ? ghostMat : vehicleMat, this.cap); m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(undefined, Infinity); /* for a ray: the vehicles move, so each is tested by itself */ m.renderOrder = this.ghost ? 40 : 10; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.depth = vehicleDepth; m.matrixAutoUpdate = false; const old = this.mesh; if (old) { (m.instanceMatrix.array as Float32Array).set(this.mesh.instanceMatrix.array as Float32Array); this.parent.remove(this.mesh); this.mesh.dispose(); } this.mesh = m; this.parent.add(m); if (!this.ghost) this.reg(m, old); // the outgrown batch must stop casting: its shadows would stay, at the size they had
   }
-  add(m: THREE.Matrix4, c: THREE.Color, seed: number, sel: number) {
+  add(m: THREE.Matrix4, c: THREE.Color, seed: number, sel: number, who?: unknown) {
     if (this.n >= this.cap) { const t = this.tint.array.slice(0), s = this.state.array.slice(0); this.cap *= 2; this.make(); (this.tint.array as Float32Array).set(t); (this.state.array as Float32Array).set(s); }
-    m.toArray(this.mesh.instanceMatrix.array as Float32Array, this.n * 16); const i = this.n++; this.tint.setXYZ(i, c.r, c.g, c.b); this.state.setXY(i, seed, sel);
+    m.toArray(this.mesh.instanceMatrix.array as Float32Array, this.n * 16); const i = this.n++; this.who[i] = who; this.tint.setXYZ(i, c.r, c.g, c.b); this.state.setXY(i, seed, sel);
   }
-  flush() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { for (const a of [m.instanceMatrix, this.tint, this.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } } this.n = 0; }
+  flush() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { for (const a of [m.instanceMatrix, this.tint, this.state]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } } this.who.length = this.n; this.n = 0; }
+  /** What the ray meets first of all that was drawn in the last frame, and how far off. */
+  hit(rc: THREE.Raycaster): { who: unknown; dist: number } | null { if (!this.mesh.visible) return null; const h: THREE.Intersection[] = []; this.mesh.raycast(rc, h); let b: THREE.Intersection | null = null; for (const q of h) if (!b || q.distance < b.distance) b = q; return b && { who: this.who[b.instanceId!], dist: b.distance }; }
 }

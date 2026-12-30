@@ -23,15 +23,15 @@ interface Tile { c: THREE.Vector3; parts: Part[]; was: Box[]; now: Box[]; cards:
 
 // What is not there yet is drawn as what it is: open framing for a house going up, a clear volume for one that has only its permit.
 const VERT = COMMON_VERT + /* glsl */ `
-attribute vec4 pos4; attribute vec4 attr; uniform float uGrow; varying vec3 vW; varying vec3 vP; varying float vH; varying float vR;
-void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vH=pos4.w*4095.875; w.y-=max(vH,0.)*(1.-uGrow); vW=w.xyz; vP=pos4.xyz*2047.9375; vR=attr.y; gl_Position=projectionMatrix*viewMatrix*w; }`;
+attribute vec4 pos4; attribute vec4 attr; uniform float uGrow; varying vec3 vW; varying vec3 vP; varying vec3 vC; varying vec2 vO; varying float vH; varying float vR;
+void main(){ float o=floor(attr.w*255.+.5); vO=vec2(mod(o,16.),floor(o/16.))*64.; vec4 w=modelMatrix*vec4(pos4.xyz,1.); vH=pos4.w*4095.875; w.y-=max(vH,0.)*(1.-uGrow); vW=w.xyz; vP=pos4.xyz*2047.9375; vC=(modelMatrix[3].xyz-cameraPosition)+vP; vR=attr.y; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const HEAD = COMMON_FRAG + /* glsl */ `
-varying vec3 vW; varying vec3 vP; varying float vH; varying float vR; uniform float uGrow;
+varying vec3 vW; varying vec3 vP; varying vec3 vC; varying vec2 vO; varying float vH; varying float vR; uniform float uGrow;
 void main(){
   REFLCLIP
-  vec3 N=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(N,cameraPosition-vW)<0.) N=-N; float px=max(length(dFdx(vP)),length(dFdy(vP))), up=N.y;`;
+  vec3 N=normalize(cross(dFdx(vC),dFdy(vC))); if(dot(N,cameraPosition-vW)<0.) N=-N; float px=max(length(dFdx(vP)),length(dFdy(vP))), up=N.y;`;
 const FRAME = HEAD + /* glsl */ `
-  vec3 wood=mix(vec3(.86,.50,.19),vec3(.78,.44,.17),vR), alb=wood; float th=floor(atan(N.x,-N.z)*162.97466+.5)/162.97466, u=dot(vP.xz,vec2(cos(th),sin(th)));
+  vec3 wood=mix(vec3(.86,.50,.19),vec3(.78,.44,.17),vR), alb=wood; vec2 wo=vP.xz-vO; wo-=1024.*floor(wo/1024.+.5); float th=atan(N.x,-N.z), u=dot(wo,vec2(cos(th),sin(th)));
   float near=smoothstep(.55,.16,px);
   if(up<.32){ ${'' /* studs, a plate at each floor, and the dark between them */}
     float stud=1.-smoothstep(.09,.09+px,abs(fract(u/1.2)-.5)*1.2), plate=smoothstep(1.27-px,1.27,abs(fract(vH/2.8)-.5)*2.8);

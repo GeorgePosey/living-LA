@@ -49,6 +49,10 @@ const closures = defineAdapter({
   },
 });
 
+/** "S/O EL SEGUNDO BLVD" is written "south of El Segundo Blvd" */
+const SIDE: Record<string, string> = { N: 'north of', S: 'south of', E: 'east of', W: 'west of' };
+export const spot = (s: unknown) => String(s ?? '').trim().replace(/\b([NSEW])\/O\b/gi, (_, d) => SIDE[d.toUpperCase()]).replace(/\b[A-Z]{2,}\b(?!-\d)/g, (w) => (/^([NSEW]B|JCT|SR|US)$/.test(w) ? w : w[0] + w.slice(1).toLowerCase()));
+
 /** What each freeway message sign is showing. Blank signs and signs out of service are left out. */
 const signs = defineAdapter({
   id: 'caltrans-message-signs',
@@ -64,7 +68,7 @@ const signs = defineAdapter({
       const r = x.recordTimestamp ?? {};
       out.push({
         id: 'caltrans-message-signs:' + x.index, kind: 'sign', source: 'caltrans-message-signs', basis: 'observed',
-        label: plain(`${l.route}${DIR[l.direction] ?? ''}, ${l.locationName}`, 80), lat, lon,
+        label: plain(`${l.route}${DIR[l.direction] ?? ''}, ${spot(l.locationName)}`, 80), lat, lon,
         t: localTime(`${r.recordDate}T${r.recordTime}`) ?? now, expires: now + 20 * 60e3,
         props: { message: plain(pages.join(' / '), 200), route: l.route, place: l.nearbyPlace || undefined },
       });

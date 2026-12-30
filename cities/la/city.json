@@ -17,6 +17,7 @@
     "icao": "KLAX",
     "iata": "LAX",
     "name": "Los Angeles International",
+    "short": "LAX",
     "lat": 33.9425,
     "lon": -118.408,
     "groundM": 38,
@@ -28,6 +29,23 @@
       ["7R", 33.933659, -118.419074, "25L", 33.937371, -118.3827]
     ]
   },
+  "airports": [
+    {
+      "icao": "KBUR", "iata": "BUR", "name": "Hollywood Burbank", "short": "Burbank", "lat": 34.202834, "lon": -118.35805, "groundM": 237,
+      "runways": [
+        ["8", 34.197918, -118.369165, "26", 34.197654, -118.349982],
+        ["15", 34.212342, -118.360479, "33", 34.193908, -118.355392]
+      ]
+    },
+    {
+      "icao": "KLGB", "iata": "LGB", "name": "Long Beach", "short": "Long Beach", "lat": 33.816523, "lon": -118.149891, "groundM": 18,
+      "runways": [
+        ["8L", 33.822766, -118.163532, "26R", 33.822704, -118.143164],
+        ["8R", 33.813904, -118.161311, "26L", 33.813908, -118.148445],
+        ["12", 33.826209, -118.161553, "30", 33.80687, -118.13816]
+      ]
+    }
+  ],
   "view": {
     "open": { "x": -1561, "z": 874, "dist": 6800, "az": 45, "tilt": 12 },
     "openPhone": { "x": -1561, "z": 874, "dist": 8600, "az": 45, "tilt": 14 }
@@ -42,6 +60,8 @@
     ["Hollywood", { "x": -7390, "z": -5730, "dist": 4200, "az": 350, "tilt": 30 }],
     ["Santa Monica", { "x": -22340, "z": 4160, "dist": 4200, "az": 330, "tilt": 32 }],
     ["Los Angeles International", { "x": -14590, "z": 11920, "dist": 6500, "az": 20, "tilt": 38 }],
+    ["Burbank airport", { "x": -9950, "z": -16950, "dist": 4200, "az": 20, "tilt": 36 }],
+    ["Long Beach airport", { "x": 9210, "z": 25960, "dist": 4800, "az": 340, "tilt": 36 }],
     ["San Pedro and the port", { "x": -1660, "z": 34160, "dist": 6500, "az": 20, "tilt": 34 }],
     ["Long Beach", { "x": 5360, "z": 31170, "dist": 4600, "az": 350, "tilt": 32 }],
     ["Malibu", { "x": -39700, "z": 1220, "dist": 4600, "az": 340, "tilt": 30 }],
@@ -59,9 +79,14 @@
       "In Altadena and Pacific Palisades, dark outlines mark buildings lost in the January 2025 fires. Orange frames are being rebuilt and white homes are finished. Open Analysis to see the streets before the fires."
     ],
     "moving": "The buses, ships and planes are real and moving where they were last reported, a few seconds behind.",
+    "change": {
+      "name": "2025 Wildfires",
+      "about": "Altadena and Pacific Palisades before the fires, right after them, and as they are being rebuilt now",
+      "stops": { "before": ["Before", "Jan 1, 2025"], "after": ["Aftermath", "Early 2025"], "now": ["Now"] }
+    },
     "about": [
       {
-        "title": "The 2025 fires",
+        "title": "2025 Wildfires",
         "text": [
           "Dark outlines in Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there and how rebuilding is going on that lot. {Click} a building still standing nearby to see what inspectors recorded.",
           "Tan ground is land marked as a construction site. In the fire areas, most of it is lots where buildings were lost.",

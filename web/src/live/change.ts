@@ -101,11 +101,14 @@ export class Change {
     }
     return best;
   }
-  /** What is known of the lot of a lost building, by a point in its outline. */
+  /** What is known of the lot of a lost building, by a point in its outline. A building on a seam is kept in one square only, so the squares around are asked too. */
   lot(x: number, z: number): ChangeCard | null {
-    const t = this.tiles.get(`${Math.floor(x / 1000)}_${Math.floor(-z / 1000)}`); if (!t) return null; let best: Box | null = null, d = Infinity;
-    for (const b of t.was) { if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const e = Math.hypot(x - (b[0] + b[2]) / 2, z - (b[1] + b[3]) / 2); if (e < d) { d = e; best = b; } }
-    return best ? t.cards[best[7]] : null;
+    const tx = Math.floor(x / 1000), ty = Math.floor(-z / 1000); let card: ChangeCard | null = null, d = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const t = this.tiles.get(`${tx + i}_${ty + j}`); if (!t) continue;
+      for (const b of t.was) { if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const e = Math.hypot(x - (b[0] + b[2]) / 2, z - (b[1] + b[3]) / 2); if (e < d) { d = e; card = t.cards[b[7]]; } }
+    }
+    return card;
   }
   /** The area whose ground is in the middle of the view, seen from near enough to tell a house. */
   here(): ChangeArea | null { const p = this.en.rig.goal; return p.dist > 14000 ? null : this.meta?.areas.find((a) => p.x > a.box[0] && p.x < a.box[2] && p.z > a.box[1] && p.z < a.box[3]) ?? null; }

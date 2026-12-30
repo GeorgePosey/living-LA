@@ -70,7 +70,7 @@ export class Fleet {
   drop(id: string) { this.tracks.delete(id); if (this.selected === id) this.selected = null; }
   clear() { this.tracks.clear(); }
   pos(id: string): THREE.Vector3 | null { const t = this.tracks.get(id); return t ? new THREE.Vector3(t.x, t.y, t.z) : null; }
-  private b(k: string, ghost: boolean) { const key = k + (ghost ? '!' : ''); let b = this.batch.get(key); if (!b) this.batch.set(key, (b = new Batch(MODELS[k].geo, ghost, this.group, (o) => this.en.casters.push(o)))); return b; }
+  private b(k: string, ghost: boolean) { const key = k + (ghost ? '!' : ''); let b = this.batch.get(key); if (!b) this.batch.set(key, (b = new Batch(MODELS[k].geo, ghost, this.group, (o, old) => { const c = this.en.casters, i = old ? c.indexOf(old) : -1; if (i < 0) c.push(o); else c[i] = o; }))); return b; }
   /** how long a boat is drawn. One towing or pushing a barge reports the length of the two together, and a tug drawn that long would be the size of a cruise ship. */
   private boatLen(t: Track) { return Math.min(t.model === 'tug' ? 45 : t.model === 'boat' ? 110 : 420, Math.max(8, Number(t.e.props.length) || 20)); }
   /** visual exaggeration so miniatures stay legible as the view widens */

@@ -54,12 +54,20 @@ export class CameraRig {
     for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const X = (x * W.w) / 2, Y = (y * W.h) / 2; dist = Math.max(dist, Math.abs(X * c - Y * s) / (v * this.cam.aspect) - (X * s + Y * c + short) * on); }
     return { dist, x: W.x - s * short, z: W.z + c * short };
   }
-  /** How far off the camera may go, looking this way through this window. */
-  far(p: Pose = this.goal): number { return WHOLE ? Math.min(FARTHEST, Math.max(60000, this.fit(p).dist)) : FARTHEST; }
+  /**
+   * How far off the camera may go, looking this way through this window: until the map fills it, which is nearer than where all of
+   * it can be seen when the two are of different shapes. A square county in a wide window would otherwise stand between two broad
+   * bands of nothing. A corner that points at the window's edge counts for half. What is cut off is a short pan away.
+   */
+  far(p: Pose = this.goal): number {
+    if (!WHOLE) return FARTHEST; const a = (p.az * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), v = 2 * Math.tan((this.cam.fov * Math.PI) / 360), half = (big: number, small: number) => Math.max(big, small) + Math.min(big, small) / 2;
+    const across = half(WHOLE.w * c, WHOLE.h * s) / (v * this.cam.aspect), deep = (half(WHOLE.h * c, WHOLE.w * s) * Math.sin((p.tilt * Math.PI) / 180)) / v;
+    return Math.min(FARTHEST, this.fit(p).dist, Math.max(60000, 1.04 * (across > deep ? Math.min(across, 1.3 * deep) : Math.sqrt(across * deep))));
+  }
   /** Keep a pose on the map: over its own edges a little from close by, and nearer to its middle the more of it is in view. */
   private fence(g: Pose) {
     if (!WHOLE) { g.x = clamp(g.x, EDGE.w, EDGE.e); g.z = clamp(g.z, EDGE.n, EDGE.s); return; }
-    const f = this.fit(g); g.dist = Math.min(g.dist, FARTHEST, Math.max(60000, f.dist)); const k = 1 - Math.max(0, Math.min(1, (g.dist / f.dist - 0.3) / 0.7)); g.x = clamp(g.x, f.x + (EDGE.w - f.x) * k, f.x + (EDGE.e - f.x) * k); g.z = clamp(g.z, f.z + (EDGE.n - f.z) * k, f.z + (EDGE.s - f.z) * k);
+    const f = this.fit(g); g.dist = Math.min(g.dist, this.far(g)); const k = 1 - Math.max(0, Math.min(1, (g.dist / f.dist - 0.3) / 0.7)); g.x = clamp(g.x, f.x + (EDGE.w - f.x) * k, f.x + (EDGE.e - f.x) * k); g.z = clamp(g.z, f.z + (EDGE.n - f.z) * k, f.z + (EDGE.s - f.z) * k);
   }
   get wasDrag() { return this.moved > 6; }
   private user(keepFollow = false) { this.fly = null; this.drift = 0; if (!keepFollow && this.follow) { this.follow = null; this.onFollowLost?.(); } this.onUser?.(); }

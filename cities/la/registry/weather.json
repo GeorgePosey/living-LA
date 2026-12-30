@@ -1,0 +1,74 @@
+[
+ {
+  "id": "weather-grid",
+  "name": "Current weather at 110 places across the county",
+  "provider": "Open-Meteo",
+  "category": "weather",
+  "docs": "https://open-meteo.com/en/docs",
+  "endpoint": "https://api.open-meteo.com/v1/forecast",
+  "dataType": "JSON, model",
+  "coverage": "The whole map, a point every 13 km",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "10,000 calls a day, each place counting as one; asked every 30 minutes, about 5,300",
+  "updateFrequency": "15 min",
+  "observedLatency": "0.3 s",
+  "license": "CC BY 4.0, non-commercial free tier",
+  "class": "near-real-time",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-29",
+   "result": "HTTP 200, 110 places in one request, no gaps. Together with the stations: 0.9 C off on average at 71 utility weather stations it never saw, against 3.5 C for one downtown reading"
+  },
+  "limitations": "A weather model, not a station: readings are marked estimated. Corrected near the stations of weather-stations and for the height of the ground.",
+  "adapter": "server/src/adapters/env/_weathermap.ts"
+ },
+ {
+  "id": "weather-stations",
+  "name": "Airport and mountain weather stations",
+  "provider": "NOAA/NWS Aviation Weather Center",
+  "category": "weather",
+  "docs": "https://aviationweather.gov/data/api/",
+  "endpoint": "https://aviationweather.gov/api/data/metar",
+  "dataType": "JSON (METAR)",
+  "coverage": "24 stations on the map and just past its edges, from the beach to Mount Wilson",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "100 requests a minute; one every 10 minutes",
+  "updateFrequency": "hourly, and at once when the weather changes",
+  "observedLatency": "0.3 s; reports 5 to 60 min old",
+  "license": "US public domain",
+  "class": "near-real-time",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-29",
+   "result": "HTTP 200, 24 stations in one request on a wet evening: 60 F at LAX, light rain at Van Nuys, 38 F with snow and fog at Sandberg"
+  },
+  "limitations": "Some stations leave out cloud or visibility. Automatic ones see no cloud above about 12,000 feet.",
+  "adapter": "server/src/adapters/env/_weathermap.ts"
+ },
+ {
+  "id": "radar",
+  "name": "Rain radar",
+  "provider": "NOAA/NWS",
+  "category": "weather",
+  "docs": "https://opengeo.ncep.noaa.gov/geoserver/www/index.html",
+  "endpoint": "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows",
+  "dataType": "WMS, PNG",
+  "coverage": "Contiguous US; asked for the map only",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; two small requests every 5 minutes",
+  "updateFrequency": "2 min",
+  "observedLatency": "0.2 s; picture 2 min old",
+  "license": "US public domain",
+  "class": "live",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-29",
+   "result": "HTTP 200, showers over the Santa Clarita valley and the San Fernando valley read to 2 km cells"
+  },
+  "limitations": "Reads echoes, not drops: a beam can pass over low drizzle, so a station's own report of rain counts beside it.",
+  "adapter": "server/src/adapters/env/_weathermap.ts"
+ }
+]

@@ -797,12 +797,13 @@ def bridge_jobs(rng, want=lambda x, y: True):
     return [('b', *t) for t in sorted(b & ok) if want(*t)] + [('g', *t) for t in sorted(g & ok) if want(*t)] + [('f', *t) for t in sorted(f) if want(t[0] * 4 + 2, t[1] * 4 + 2)]
 def decks():
     """decks.json: the height of every deck that vehicles use, so that a bus is drawn on the bridge and not under it.
-    One list for each: half its width, then x, n and the height in decimetres at each bend."""
+    One list for each: half its width, then x, n and the height in decimetres at each bend. The width of one that is closed
+    is negative: nothing drives there, but the line that marks the closure follows it."""
     out = []
     for k, (s, p, z) in PROF.items():
-        if k[0] == 'r' and (ROADS[k[1]][1] > 5 or k[1] in CLOSED) or (z - height(p[:, 0], p[:, 1])).max() < 1.2: continue
+        if k[0] == 'r' and ROADS[k[1]][1] > 5 or (z - height(p[:, 0], p[:, 1])).max() < 1.2: continue
         keep = shapely.get_coordinates(shapely.LineString(np.column_stack([s, z * 6])).simplify(1.5)); q = np.unique(np.r_[np.searchsorted(s, keep[:, 0] - .01), np.arange(0, len(s), 6), len(s) - 1]); q = q[q < len(s)]
-        out.append([round((ROADS[k[1]][3] if k[0] == 'r' else 3.6) / 2), *(int(v) for i in q for v in (round(p[i, 0]), round(p[i, 1]), round(z[i] * 10)))])
+        out.append([round((ROADS[k[1]][3] if k[0] == 'r' else 3.6) / 2) * (-1 if k[0] == 'r' and k[1] in CLOSED else 1), *(int(v) for i in q for v in (round(p[i, 0]), round(p[i, 1]), round(z[i] * 10)))])
     d = json.dumps(out, separators=(',', ':')); open(f'{OUT}/decks.json', 'w').write(d); open(f'{OUT}/decks.json.gz', 'wb').write(gzip.compress(d.encode(), 9, mtime=0)); log('decks', len(out), len(d))
 
 if __name__ == '__main__':

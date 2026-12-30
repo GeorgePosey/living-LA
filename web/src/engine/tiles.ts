@@ -10,7 +10,7 @@ import { decodeHeight, type Sections } from './codec.ts';
 import { lampMaterial, treeDepth, treeGeometry, treeMaterial, treeUniforms } from './trees.ts';
 
 export interface CityMeta {
-  lat0: number; lon0: number; tile: number; cell: number; gx0: number; gn0: number; gw: number; gh: number; built: string; v?: string;
+  lat0: number; lon0: number; /** the heights of the bridge decks are there too (decks.json) */ decks?: 1; tile: number; cell: number; gx0: number; gn0: number; gw: number; gh: number; built: string; v?: string;
   tiles: Record<'g' | 'f' | 'b' | 'm' | 'l' | 't', [number, number][]> & { x?: [number, number][]; h?: [number, number][]; w?: [number, number][] }; /** cells from one height in height.bin to the next, when a large map has its full heights in squares (h/) */ hs?: number; hoods: { n: string; x: number; y: number; a: number; r: [number, number][] }[]; styles: string[]; /** ground above 2,047 m: heights are unsigned */ high?: 1;
 }
 type Decoded = { head: any; s: Sections; bytes: number };
@@ -141,7 +141,7 @@ export class City {
       if (s.op) { const o = new THREE.Mesh(geom(s.op, s.oa, s.oi, R / k, mid / k), this.mats.farov); masked(o, 'gmask'); add(o, 1); }
     } else if (t.kind === 'b' && !s.p) { t.info = s.info.slice(); t.names = head.names; // nothing stands here, but what stood can still be picked
     } else if (t.kind === 'b' || t.kind === 'm') {
-      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, mid), this.mats.bld); add(o, 7, true); if (t.kind === 'b') { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
+      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, mid), this.mats.bld); add(o, 7, true); if (t.kind === 'b' && s.info) { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
     } else if (t.kind === 'l') { const o = new THREE.Mesh(geom(s.p, s.a, s.i, R, mid), this.mats.bldFar); masked(o, 'bmask'); add(o, 7, true); (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t); }
     else if (t.kind === 'x') add(new THREE.Mesh(geom(s.xp, s.xa, s.xi, R + 200, mid), this.mats.trace), 3); // outlines where buildings stood
     else if (t.kind === 't') {

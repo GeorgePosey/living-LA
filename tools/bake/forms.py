@@ -8,9 +8,14 @@ def rnd01(x, n): return (math.sin(x * 12.9898 + n * 78.233) * 43758.5453) % 1.0
 class BMesh:
     def __init__(s, yb=0.0): s.yb = yb; s.p = []; s.a = []; s.i = []; s.n = 0
     def add(s, v, base, sty, rnd, idx, top, ox, on, tint=0):
+        """A solid: its points, the ground it stands on, style, a random number of its own, triangles, its top, the tile's middle and
+        a tint. A wire (bridges.py) has the way out from its middle line at each point in place of the random number, as two bytes,
+        and its radius in place of the top: the shader gives it its width, so a cable is never thinner than a pixel can show."""
+        wire = isinstance(rnd, np.ndarray)
         q = np.empty((len(v), 4), 'i2'); q[:, 0] = np.clip(np.round((v[:, 0] - ox) * Q), -32767, 32767); q[:, 1] = np.clip(np.round((v[:, 2] - s.yb) * Q), -32767, 32767)
         q[:, 2] = np.clip(np.round(-(v[:, 1] - on) * Q), -32767, 32767); q[:, 3] = np.clip(np.round((v[:, 2] - base) * 8), -32767, 32767)
-        a = np.tile(np.array([sty, int(rnd * 255), min(255, int(round(top - base))), tint], 'u1'), (len(v), 1))
+        if wire: q[:, 3] = round(top * 1024); a = np.tile(np.array([sty, 0, 0, tint], 'u1'), (len(v), 1)); a[:, 1:3] = rnd
+        else: a = np.tile(np.array([sty, int(rnd * 255), min(255, int(round(top - base))), tint], 'u1'), (len(v), 1))
         s.p.append(q); s.a.append(a); s.i.append(np.asarray(idx, 'i8').reshape(-1) + s.n); s.n += len(v)
     def secs(s, pre=''):
         if not s.n: return {}

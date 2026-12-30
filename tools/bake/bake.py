@@ -11,6 +11,7 @@ areas.geojson beside it (see docs/NEW_CITY.md).
     b/{x}_{y}.bin  m/  l/         buildings: full, mid, far (4 km)
     t/{x}_{y}.bin                 trees + street lights
     w/{x}_{y}.bin                 ground, 16 km, for the far side of a large map
+    decks.json                    how high the bridges run, for what drives over them
     x/{x}_{y}.bin                 outlines where buildings stood, 4 km    } from a damage survey
     r/{x}_{y}.json                what was found at each building, 1 km  } (bake.json "surveys")
 """
@@ -24,7 +25,7 @@ from rasterio.transform import Affine
 from multiprocessing import Pool
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
-import surveys
+import surveys, bridges
 from forms import BMesh, extrude, gable, obb, rnd01, shape
 
 GEO, OUT = sys.argv[1], sys.argv[2]
@@ -138,48 +139,66 @@ for g, c, link, br, tn, ly, name, ln, ow, svc, ref, sw, hw, ms, lit in L['road']
     except Exception: lyr = 0
     if hw == 'footway' and g.length < 4: continue
     ROADS.append((g, c, MAT[mat], w, br, lyr, one, n, name, link, lit))
+# The bridges the city lists by name (bridges.py). A way that the map marks as shut is not a road there, so it is added here;
+# no traffic is drawn on a listed bridge that is closed.
+CLOSED, KNOWN, KNOWN_OF = set(), [], {}
+if BAKE.get('bridges'):
+    _ways = json.load(open(GEO + '/osm/bridges.json')); _i = {}
+    for i, r in enumerate(ROADS):
+        if r[4]: c = shapely.get_coordinates(r[0]); _i[bridges.KEY(c[0]), bridges.KEY(c[-1])] = i
+    for spec in BAKE['bridges']:
+        idx = []
+        for ids in spec['ways']:
+            idx.append([])
+            for w in ids:
+                if str(w) not in _ways: log('bridge', spec['name'], 'way', w, 'is not in the map'); continue
+                o = _ways[str(w)]; g = to_local(shapely.LineString(o['c'])); c = shapely.get_coordinates(g); i = _i.get((bridges.KEY(c[0]), bridges.KEY(c[-1])))
+                if i is None: i = len(ROADS); n = lanes(o.get('lanes', ''), 2); ROADS.append((g, 0, MAT['highway'], n * WIDTH[0] + 2, True, int(o.get('layer') or 1), o.get('oneway') == 'yes', n, o.get('name', ''), False, ''))
+                idx[-1].append(i)
+                if spec.get('closed'): CLOSED.add(i)
+        if all(idx): KNOWN.append((spec, idx))
 rd_tree = STRtree([r[0] for r in ROADS])
 RAILS = [(g, k, br, tn, n, s) for g, k, br, tn, ly, n, s, u in L['rail'] if not tn]
+def layer(v):
+    try: return int(float(v))
+    except Exception: return 0
+RAIL_LAYER = [layer(r[4]) for r in L['rail'] if not r[3]]
 rl_tree = STRtree([r[0] for r in RAILS])
 RUN = [(g, k, (float(w) if w.replace('.', '').isdigit() else (45 if k == 'runway' else 22))) for g, k, r, w in L['runway']]
 rn_tree = STRtree([r[0] for r in RUN])
 log('roads', len(ROADS), 'rails', len(RAILS), 'runways', len(RUN))
 
-# bridge deck profiles: smooth gentle arch above terrain/water (no LiDAR HAG needed)
-def profile(g, br, cl=3, ends=None):
-    ll = g.length; m = max(2, int(math.ceil(ll / 8)) + 1); s = np.linspace(0, ll, m)
-    p = shapely.get_coordinates(shapely.line_interpolate_point(g, s)); z = height(p[:, 0], p[:, 1])
-    if not br: return s, p, z
-    u = s / max(ll, 1e-6)
-    arch = np.sin(u * math.pi) * min(3.8 if cl <= 2 else 2.2, max(0.8, ll * 0.04))
-    z = np.maximum(z + 0.6, z + arch)
-    # A deck spans from one end to the other; it does not follow the ground down into the cutting or channel it crosses.
-    if ends is not None: z = np.maximum(z, ends[0] + (ends[1] - ends[0]) * u)
-    return s, p, z
-def deck_ends(geoms):
-    """The height of each bridge's two ends. An end that meets no other bridge rests on the ground there. Where bridges
-    meet end to end (a viaduct mapped as several ways) the joint is held between its neighbours, by length, so a long
-    structure does not dip to the ground at every joint."""
-    key = lambda q: (round(float(q[0]), 1), round(float(q[1]), 1)); node = {}; ways = []
-    for g in geoms:
-        c = shapely.get_coordinates(g); a, b = key(c[0]), key(c[-1])
-        for q in (a, b):
-            if q not in node: node[q] = [float(height(q[0], q[1])), 0]
-            node[q][1] += 1
-        ways.append((a, b, max(float(g.length), 1.0)))
-    ground = {q: v[0] for q, v in node.items()}; zz = dict(ground); inner = {q for q, v in node.items() if v[1] > 1}
-    nb = collections.defaultdict(list)
-    for a, b, ln in ways:
-        if a != b: nb[a].append((b, 1 / ln)); nb[b].append((a, 1 / ln))
-    for _ in range(80):
-        for q in inner: zz[q] = max(ground[q], sum(zz[o] * w for o, w in nb[q]) / max(sum(w for _, w in nb[q]), 1e-9)) if nb[q] else ground[q]
-    return [(zz[a], zz[b]) for a, b, _ in ways]
-PROF = {}
-_bi = [i for i, r in enumerate(ROADS) if r[4]]
-for i, e in zip(_bi, deck_ends([ROADS[i][0] for i in _bi])): PROF[('r', i)] = list(profile(ROADS[i][0], True, ROADS[i][1], e))
-_bi = [i for i, r in enumerate(RAILS) if r[2]]
-for i, e in zip(_bi, deck_ends([RAILS[i][0] for i in _bi])): PROF[('t', i)] = list(profile(RAILS[i][0], True, 2, e))
+# bridge decks: how high each runs, from what it crosses (bridges.py)
+KNOWN = [(bridges.Known(spec, [[ROADS[i][0] for i in c] for c in idx], fwd, height), idx) for spec, idx in KNOWN]
+_pins = {}
+for kn, idx in KNOWN:
+    for i in sum(idx, []): KNOWN_OF[i] = kn; _pins[i] = kn.pins(ROADS[i][0])
+_br = [('r', i) for i, r in enumerate(ROADS) if r[4]] + [('t', i) for i, r in enumerate(RAILS) if r[2]]
+_w = [bridges.Way(ROADS[i][0], ROADS[i][1], ROADS[i][5], pins=_pins.get(i)) if k == 'r' else bridges.Way(RAILS[i][0], 2, RAIL_LAYER[i], rail=True) for k, i in _br]
+_under = [(r[0], r[5], bridges.OVER_PATH if r[1] >= 7 else bridges.OVER_LANE if r[1] == 6 else bridges.OVER_ROAD) for r in ROADS if not r[4]] + [(r[0], RAIL_LAYER[i], bridges.OVER_RAIL) for i, r in enumerate(RAILS) if not r[2]]
+_foot = [w.cl >= 7 and not w.rail for w in _w]; _a = [i for i, f in enumerate(_foot) if not f]; _b = [i for i, f in enumerate(_foot) if f]
+PROF = {_br[i]: bridges.profile(_w[i], st, height) for i, st in zip(_a, bridges.heights([_w[i] for i in _a], height, _under))}
+def deck_at(k): s, p, z = PROF[k]; g = (ROADS if k[0] == 'r' else RAILS)[k[1]][0]; return lambda q: float(np.interp(shapely.line_locate_point(g, q), s, z))
+# paths come after the roads: those on a road bridge lie on its deck, and those that cross one clear it
+def _wide(i):
+    h = ROADS[i][3] / 2; kn = KNOWN_OF.get(i); d = kn.k.get('deck', 15) if kn else 0; one = kn and len(kn.lines) == 1
+    return max(h + 1.2, d / 2 if one else 0), max(h, d * (.5 if one else .8)) + 5
+_deck = [(ROADS[i][0], *_wide(i), deck_at(('r', i))) for k, i in PROF if k == 'r' and ROADS[i][1] <= 6]
+RIDERS, WALKS = set(), set()
+for i, pin in zip(_b, bridges.riders([_w[i] for i in _b], _deck)):
+    if pin: _w[i].pins = pin[0]; (WALKS if pin[1] else RIDERS).add(_br[i])
+_over = [(_w[i].g, _w[i].ly, (lambda f, up: lambda q: f(q) + up)(deck_at(_br[i]), bridges.OVER_DECK)) for i in _a]
+PROF.update({_br[i]: bridges.profile(_w[i], st, height) for i, st in zip(_b, bridges.heights([_w[i] for i in _b], height, _under + _over))})
+del _w, _under, _over, _deck, _a, _b, _foot, _wide
 log('bridges', sum(1 for k in PROF if k[0] == 'r'), sum(1 for k in PROF if k[0] == 't'))
+def wet_at(c): q = shapely.Point(*c); return bool(len(wt_tree.query(q, predicate='intersects')) or len(oc_tree.query(q, predicate='intersects')))
+BELOW = bridges.Below([(r[0], r[3] / 2, deck_at(('r', i)) if ('r', i) in PROF else None) for i, r in enumerate(ROADS) if r[1] <= 7] + [(r[0], 2.0, deck_at(('t', i)) if ('t', i) in PROF else None) for i, r in enumerate(RAILS)])
+KPARTS, KCLEAR = collections.defaultdict(list), []
+for kn, idx in KNOWN:
+    fs = [(ROADS[i][0], deck_at(('r', i))) for i in sum(idx, [])]
+    kn.build(lambda q: min(fs, key=lambda f: f[0].distance(q))[1](q), BELOW, wet_at); KCLEAR += kn.clear
+    for v, i, tint, lod in kn.parts: q = v.v if i is None else v; c = (q.min(0) + q.max(0)) / 2; KPARTS[math.floor(c[0] / TILE), math.floor(c[1] / TILE)].append((v, i, tint, lod))
+    log('  ', kn.k['name'], 'deck', round(float(kn.zm.max()), 1), 'm at its highest,', len(kn.parts), 'parts')
 
 # ------------------------------------------------------------------ mesh helpers
 class Mesh:
@@ -223,7 +242,7 @@ def drape(mesh, g, cells, ctree, mat, hf, rnd=0):
         hit = ctree.query(p, predicate='intersects')
         if not len(hit): continue
         shapely.prepare(p)
-        full = shapely.contains_properly(p, cells[hit])
+        full = shapely.covers(p, cells[hit])       # those at the edge of the tile too: all are split the way surface() takes them to be
         for c in hit[full]:
             v = shapely.get_coordinates(cells[c])[:4]; z = hf(v[:, 0], v[:, 1])
             mesh.add(np.column_stack([v, z, np.zeros(4)]), np.tile([mat, 128, 0, rnd], (4, 1)), [0, 1, 2, 0, 2, 3])
@@ -311,9 +330,13 @@ def surface(x, n):
     return np.where(a + b <= 1, h00 + a * (h10 - h00) + b * (h01 - h00), h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11))
 def across(c, w):
     """The drawn ground under a road, taken at five points across its width, highest of the five: a road on a slope then
-    lies on the high side and the hill does not come through its other edge."""
-    d = np.gradient(c, axis=0); ln = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-6); n = np.column_stack([-d[:, 1], d[:, 0]]) / ln[:, None] * (w / 2)
-    return np.max([surface(c[:, 0] + n[:, 0] * t, c[:, 1] + n[:, 1] * t) for t in (-1, -.5, 0, .5, 1)], axis=0)
+    lies on the high side and the hill does not come through its other edge. The same is done halfway between two bends,
+    and both are lifted by what a ridge there stands above the road."""
+    def top(q, d):
+        n = np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-6)[:, None] * (w / 2)
+        return np.max([surface(q[:, 0] + n[:, 0] * t, q[:, 1] + n[:, 1] * t) for t in (-1, -.5, 0, .5, 1)], axis=0)
+    z = top(c, np.gradient(c, axis=0)); up = np.maximum(top((c[1:] + c[:-1]) / 2, np.diff(c, axis=0)) - (z[1:] + z[:-1]) / 2, 0)
+    return z + np.maximum(np.r_[up, 0], np.r_[0, up])
 def trace(mesh, c, step=4.0):
     """A closed line on the ground, for the outline of a building that is gone. Only its middle is laid down here, each point
     twice, with the way out to either side as two bytes (128 is none, 63.5 to a unit) and which side it is as a third. The
@@ -382,13 +405,17 @@ def ground_tile(tx, ty):
         for p in clip_lines(g, bx): c = densify(shapely.get_coordinates(p)[:, :2], 24); ribbon(ov_, c, 3.0, MAT['rail'], height(c[:, 0], c[:, 1]), 1 if kd in ('light_rail', 'tram') else 0, cap=False, along0=float(shapely.line_locate_point(g, shapely.points(c[0]))))
     for tag, arr, tree in (('r', ROADS, rd_tree), ('t', RAILS, rl_tree)):
         for k in tree.query(bx, predicate='intersects'):
-            if (tag, k) not in PROF: continue
+            if (tag, k) not in PROF or (tag, k) in WALKS: continue      # the deck has its own sidewalk
             s, p, z = PROF[(tag, k)]; m = p[len(p) // 2]
             if not (x0 <= m[0] < x0 + TILE and n0 <= m[1] < n0 + TILE): continue
-            if tag == 'r': w, mat, info = ROADS[k][3], ROADS[k][2], min(ROADS[k][7], 15) | (16 if ROADS[k][6] else 0); cl = ROADS[k][1]
+            if tag == 'r': w, mat, info = ROADS[k][3], ROADS[k][2], min(ROADS[k][7], 15) | (16 if ROADS[k][6] else 0) | (64 if k in CLOSED else 0); cl = ROADS[k][1]
             else: w, mat, info, cl = 3.6, MAT['rail'], 0, 2
-            sw_ = cl in (2, 3, 4, 5) and tag == 'r'
-            ribbon(st, p, w + (2.4 if sw_ else 0.8), MAT['sidewalk'] if sw_ else MAT['deckside'], z - 0.06, cap=False, skirt=1.2 if cl < 6 else 0.5, skmat=MAT['deckside'] if cl < 6 else None)
+            sw_ = cl in (2, 3, 4, 5) and tag == 'r'; kn = KNOWN_OF.get(k) if tag == 'r' else None; W_ = w + (2.4 if sw_ else 0.8)
+            if kn is not None and len(kn.lines) == 1: W_ = max(W_, kn.k.get('deck', 0))
+            if kn is None and (tag, k) not in RIDERS:
+                for b in bridges.bents(s, p, z, W_, height, BELOW, wet_at, rail=tag == 't'):
+                    for v, i in bridges.columns(b, W_): st.add(np.column_stack([v, np.zeros(len(v))]), np.tile([MAT['deckside'], 128, 0, 0], (len(v), 1)), i)
+            ribbon(st, p, W_, MAT['sidewalk'] if sw_ else MAT['deckside'], z - 0.06, cap=False, skirt=1.2 if cl < 6 else 0.5, skmat=MAT['deckside'] if cl < 6 else None)
             ribbon(st, p, w, mat, z + 0.05, info, cap=False)
     S_ = {**secs('b', base, x0 + 500, n0 + 500), **secs('o', ov_, x0 + 500, n0 + 500), **secs('s', st, x0 + 500, n0 + 500), **secs('w', wa, x0 + 500, n0 + 500)}
     if not S_: return None
@@ -419,7 +446,7 @@ def far_tile(tx, ty):
         for p in clip_lines(g.simplify(4), bx):
             c = densify(shapely.get_coordinates(p)[:, :2], 125); z = height(c[:, 0], c[:, 1])
             if ('r', k) in PROF: s, pp, zz = PROF[('r', k)]; z = np.maximum(z, np.interp([shapely.line_locate_point(g, shapely.points(q)) for q in c], s, zz))
-            ribbon(ov_, c, w + (2.5 if cl < 4 else 1.0), mat, z, min(nl, 15) | (16 if one else 0), cap=False)
+            ribbon(ov_, c, w + (2.5 if cl < 4 else 1.0), mat, z, min(nl, 15) | (16 if one else 0) | (64 if k in CLOSED else 0), cap=False)
     for k in rl_tree.query(bx, predicate='intersects'):
         if RAILS[k][0].length < 40 or RAILS[k][5]: continue
         for p in clip_lines(RAILS[k][0].simplify(4), bx): c = densify(shapely.get_coordinates(p)[:, :2], 125); ribbon(ov_, c, 4, MAT['rail'], height(c[:, 0], c[:, 1]), 0, cap=False)
@@ -602,6 +629,7 @@ def building_tile(tx, ty):
     for k in ks:
         hgt, fl, minh, rs, sub, cls, parts, name = rows[k]; g = bg[k]; x, n = cent[k]
         if BAREA[k] < 12 or k in GONE: continue
+        if KCLEAR and any(q.contains(shapely.Point(x, n)) for q in KCLEAR): continue      # the towers of a listed bridge, drawn as such below
         found = FOUND.get(k)
         # the clip from Overture has a margin of about a kilometre; a building past the city's bounds would stand on nothing
         if not (X0 <= x <= X1 and N0 <= n <= N1): continue
@@ -665,10 +693,15 @@ def building_tile(tx, ty):
     if recs:
         with open(f'{OUT}/r/{tx}_{ty}.json.gz', 'wb') as f: f.write(gzip.compress(json.dumps(dict(p=[dict(i=list(r)) for r in recs], b=rec_of), separators=(',', ':')).encode(), 9, mtime=0))
     out = None
-    if info:
+    for v, i, tint, lod in KPARTS.get((tx, ty), ()):
+        a = (v, float(v[:, 2].min()), STY['structure'], .99, i, float(v[:, 2].max())) if i is not None else (v.v, float(v.v[:, 2].min()), STY['structure'], v.o, v.i, v.r)
+        if lod & bridges.NEAR: B.add(*a, ox, on, tint)
+        if lod & bridges.MID: M.add(*a, ox, on, tint)
+        if lod & bridges.FAR: tall.append((*a, 1e4, tint))
+    if info or B.n or M.n:
         nl = [''] * (len(names) + 1)
         for k, v in names.items(): nl[v] = k
-        write(f'{OUT}/b/{tx}_{ty}.bin', {'names': nl}, {**B.secs(), 'info': np.clip(np.array(info), -32767, 32767).astype('i2')})
+        write(f'{OUT}/b/{tx}_{ty}.bin', {'names': nl}, {**B.secs(), 'info': np.clip(np.array(info).reshape(-1, 7), -32767, 32767).astype('i2')})
         if M.n: write(f'{OUT}/m/{tx}_{ty}.bin', {}, M.secs())
         out = (tx, ty, B.n, M.n)
 
@@ -743,6 +776,25 @@ def run(job):
 for _k in [k for k in L if k not in ('place', 'poi')]: del L[_k]
 con.close(); gc.collect(); gc.freeze()
 
+def bridge_jobs(rng, want=lambda x, y: True):
+    """The tiles that change when bridges do: ground near and far under every deck, and the buildings where a listed bridge
+    stands. The far buildings of 4 km are put together from all sixteen squares in them, so those are done as well."""
+    ok = set(rng); g, f = set(), set()
+    for k, (s, p, z) in PROF.items():
+        m = p[len(p) // 2]; g.add((math.floor(m[0] / TILE), math.floor(m[1] / TILE)))
+        if k[0] == 'r' and ROADS[k[1]][1] <= 4: f |= {(math.floor(x / 4000), math.floor(y / 4000)) for x, y in p}
+    b = {(x // 4 * 4 + i, y // 4 * 4 + j) for x, y in KPARTS for i in range(4) for j in range(4)}
+    return [('b', *t) for t in sorted(b & ok) if want(*t)] + [('g', *t) for t in sorted(g & ok) if want(*t)] + [('f', *t) for t in sorted(f) if want(t[0] * 4 + 2, t[1] * 4 + 2)]
+def decks():
+    """decks.json: the height of every deck that vehicles use, so that a bus is drawn on the bridge and not under it.
+    One list for each: half its width, then x, n and the height in decimetres at each bend."""
+    out = []
+    for k, (s, p, z) in PROF.items():
+        if k[0] == 'r' and (ROADS[k[1]][1] > 5 or k[1] in CLOSED) or (z - height(p[:, 0], p[:, 1])).max() < 1.2: continue
+        keep = shapely.get_coordinates(shapely.LineString(np.column_stack([s, z * 6])).simplify(1.5)); q = np.unique(np.r_[np.searchsorted(s, keep[:, 0] - .01), np.arange(0, len(s), 6), len(s) - 1]); q = q[q < len(s)]
+        out.append([round((ROADS[k[1]][3] if k[0] == 'r' else 3.6) / 2), *(int(v) for i in q for v in (round(p[i, 0]), round(p[i, 1]), round(z[i] * 10)))])
+    d = json.dumps(out, separators=(',', ':')); open(f'{OUT}/decks.json', 'w').write(d); open(f'{OUT}/decks.json.gz', 'wb').write(gzip.compress(d.encode(), 9, mtime=0)); log('decks', len(out), len(d))
+
 if __name__ == '__main__':
     jobs = []
     rng = [(tx, ty) for tx in range(TX0, TX1 + 1) for ty in range(TY0, TY1 + 1)]
@@ -752,6 +804,7 @@ if __name__ == '__main__':
     jobs.sort(key=lambda j: (abs(j[1]) + abs(j[2])) * (4 if j[0] == 'f' else 1))
     if WIDE: jobs = [('w', *t) for t in sorted({(math.floor(x / 16), math.floor(y / 16)) for x, y in rng})] + jobs
     if ONLY == 'wide': jobs = [j for j in jobs if j[0] == 'w']     # this level alone, for a map already baked by the same code
+    if ONLY == 'bridges': jobs = bridge_jobs(rng)                  # only what holds a bridge, likewise
     man = {'g': [], 'f': [], 'b': [], 'm': [], 'l': [], 't': [], **({'w': []} if WIDE else {})}; far = collections.defaultdict(list); tot = collections.Counter()
     ncpu = int(os.environ.get('BAKE_WORKERS') or min(16, max(4, (os.cpu_count() or 8) - 1)))
     # macOS starts workers by spawn, so each one loads the whole city again (7 GB apiece for Los Angeles).
@@ -770,6 +823,7 @@ if __name__ == '__main__':
                 if mn: man['m'].append((tx, ty))
                 if tn or ln: man['t'].append((tx, ty))
                 far[(math.floor(tx / 4), math.floor(ty / 4))].append((tx, ty, keep))
+    decks()
     if ONLY == 'wide':
         m = json.load(open(f'{OUT}/meta.json')); m['tiles']['w'] = sorted(man['w']); json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot)); sys.exit()
     for (tx, ty), parts in sorted(far.items()):        # in order: workers finish as they please, and the same city should give the same file
@@ -777,6 +831,10 @@ if __name__ == '__main__':
         ox, on = tx * 4000 + 2000, ty * 4000 + 2000; level(tx, ty, 4000); B = BMesh(YB)
         for v, z0, sty, r, i, top, a, tint in items: B.add(v, z0, sty, r, i, top, ox, on, tint)
         if B.n: write(f'{OUT}/l/{tx}_{ty}.bin', {}, B.secs()); man['l'].append((tx, ty)); tot['lv'] += B.n
+    if ONLY == 'bridges':
+        m = json.load(open(f'{OUT}/meta.json'))
+        for k, v in man.items(): m['tiles'][k] = sorted({tuple(t) for t in m['tiles'].get(k, [])} | set(v))
+        json.dump(m, open(f'{OUT}/meta.json', 'w'), separators=(',', ':')); log('done', dict(tot), {k: len(v) for k, v in man.items()}); sys.exit()
     if LOST:
         man['x'] = []; by = collections.defaultdict(Mesh)
         for q, _ in LOST:

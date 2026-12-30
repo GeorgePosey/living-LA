@@ -45,7 +45,8 @@ tiles). Boston has its own (`cities/boston/bake.sh`), described here, which adds
 1. `osm_extract` reads the OSM extract. `i3s_split` decodes Boston's official scene layer, welds, drops bottoms and duplicates.
 2. `rasters` and `fill_dtm` mosaic LiDAR height-above-ground (2 m) and ground (10 m), filling gaps with Terrarium.
 3. `bake` emits tiles, 18 processes, 5 minutes:
-   - `g` ground 1 km: land cut to the true coast and terrain grid, land use, sidewalks, roads, rail; bridges follow LiDAR deck heights
+   - `g` ground 1 km: land cut to the true coast and terrain grid, land use, sidewalks, roads, rail; bridges follow LiDAR deck heights. Without LiDAR (the worldwide bake) `bridges` works a deck's height out
+     from what it crosses, stands it on columns, draws the bridges a city lists with their own towers and arches, and writes `decks.json` for the vehicles
    - `b` buildings, full meshes with names; `m` simplified; `l` 4 km far; `f` 4 km far ground; `t` trees (LiDAR canopy maxima) and street lamps
    - `x` 4 km outlines of buildings a damage survey found destroyed, and what it found at each building in `r` (`surveys`, for a city that lists one)
    - `w` ground 16 km, on a map of more than 6 million height cells: large uses of land, waters and main roads only

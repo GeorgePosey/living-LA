@@ -15,7 +15,7 @@ def enc(a):
 def write(path, head, secs):
     body = b''; tab = {}
     for k, a in secs.items():
-        if a is None: continue
+        if a is None or not a.size: continue
         b = enc(np.ascontiguousarray(a)); tab[k] = [len(body), int(a.size), a.dtype.str[1:], int(a.shape[-1]) if a.ndim > 1 else 1]; body += b + b'\0' * (-len(b) % 4)
     h = json.dumps({**head, 's': tab}, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)
     with open(path + '.gz', 'wb') as f: f.write(gzip.compress(struct.pack('<4sI', b'LBT2', len(h)) + h + body, 9, mtime=0))
@@ -56,7 +56,7 @@ if __name__ == '__main__':
         if full.size > 6e6: split(C, m, full)
         else: height(C + '/height.bin.gz', full)
     H = hashlib.sha256()
-    for f in sorted(fs + [f"{C}/h/{i}_{j}.bin.gz" for i, j in m['tiles'].get('h', [])]) + [C + '/height.bin.gz', C + '/shore.bin.gz', C + '/shapes.json', C + '/places.json']: H.update(open(f, 'rb').read())
-    m['v'] = H.hexdigest()[:10]; json.dump(m, open(C + '/meta.json', 'w'), separators=(',', ':'))
+    for f in sorted(fs + [f"{C}/h/{i}_{j}.bin.gz" for i, j in m['tiles'].get('h', [])]) + [C + '/height.bin.gz', C + '/shore.bin.gz', C + '/shapes.json', C + '/places.json'] + [f for f in [C + '/decks.json'] if os.path.exists(f)]: H.update(open(f, 'rb').read())
+    m['v'] = H.hexdigest()[:10]; m.update(dict(decks=1) if os.path.exists(C + '/decks.json') else {}); json.dump(m, open(C + '/meta.json', 'w'), separators=(',', ':'))
     for f in ('meta.json', 'places.json', 'shapes.json'): open(f'{C}/{f}.gz', 'wb').write(gzip.compress(open(f'{C}/{f}', 'rb').read(), 9, mtime=0))
     print('city version', m['v'])

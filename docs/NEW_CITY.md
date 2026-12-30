@@ -82,6 +82,7 @@ Three optional files make the bake better. Add them when you want to, and bake a
 |---|---|
 | `bake.json` → `"gtfs": [addresses]` | Transit lines drawn on the map, from each agency's static GTFS zip. Vehicles then follow them. |
 | `bake.json` → `"landmarks": [[regex, style, tint]]` | Materials for named buildings. Styles: wood, brick, brownstone, stone, concrete, glass, industrial, civic, structure, modern. |
+| `bake.json` → `"bridges": [...]` | The bridges people know by sight, drawn with their own towers, cables or arches. See "Bridges" below. Every other bridge gets a deck at a believable height and plain supports without being listed. |
 | `areas.geojson` | Named neighborhoods as polygons with a `name`. They label the map and mark where streets are lit and built up. `bake.json` → `"dense"` can limit that to some of them. Without the file, the 2.5 km about the centre is one area named after the city. |
 
 A place with an official 3D model or LiDAR can have its own recipe instead, as `cities/<id>/bake.sh`; Boston's is the example.
@@ -175,6 +176,23 @@ they found as an ArcGIS point layer, list it in `bake.json` as a survey:
 The bake takes the buildings found destroyed off the map, leaves a thin outline on the ground where each stood, and shows what was
 found on the card of every building inspected. The outlines come from OpenStreetMap as it was on the day in `before`, because newer
 maps may already have dropped the buildings. `tools/bake/surveys.py` explains each field.
+
+## 6c. Bridges (optional)
+
+Every bridge gets a deck that clears what it crosses, and columns where there is air below it. The ones people know by sight can be
+drawn as themselves. List them in `bake.json`:
+
+```json
+"bridges": [{
+  "name": "Colorado Street Bridge", "kind": "arch", "paint": "pale",
+  "ways": [[17043345]], "count": 11, "main": 71, "deck": 14.5
+}]
+```
+
+`ways` are the OpenStreetMap ways of the deck (the number in the address of a way on openstreetmap.org), one list for each carriageway.
+`kind` is `"suspension"`, `"stayed"` (cables straight from the towers), `"arches"` (beside and above the deck) or `"arch"` (below it).
+A bridge that is shut for repairs and tagged as under construction is drawn all the same, with no traffic, when it says `"closed": true`.
+The lengths are in metres, from a reference book or the owner of the bridge; `tools/bake/bridges.py` explains each field.
 
 ## 7. Words, pictures and tests
 

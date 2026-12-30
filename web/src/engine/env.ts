@@ -26,7 +26,8 @@ uniform float uSkyline,uEastSea,uFogDen,uHaze,uFocusDist,uNight,uLamps,uTime,uHo
 uniform vec2 uCloudOff,uWind; uniform vec4 uHeightBox,uWxBox; uniform float uWxOn,uThick; uniform sampler2D uWxT;
 uniform sampler2DShadow uShadowMap; uniform sampler2D uNoise,uHeight,uFine; uniform vec2 uFineOf[16],uFine0; uniform mat4 uShadowMat;
 // true where a 4 km far tile must give way to a loaded 1 km tile. Integer maths, because floating-point powers of two are not exact on every GPU.
-bool farMasked(vec2 L,float mask){ vec2 c=floor((vec2(L.x,-L.y)+2000.)/1000.); if(c.x<0.||c.x>3.||c.y<0.||c.y>3.) return false; int b=int(c.y)*4+int(c.x); return ((int(mask+.5)>>b)&1)==1; }
+// what reaches a little past its own square (the end of a road, half a building) goes with the part it reaches out from
+bool farMasked(vec2 L,float mask){ vec2 c=clamp(floor((vec2(L.x,-L.y)+2000.)/1000.),0.,3.); int b=int(c.y)*4+int(c.x); return ((int(mask+.5)>>b)&1)==1; }
 // the mirrored pass for water reflections keeps only what stands above the water
 #define REFLCLIP if(uRefl>.5&&vW.y<uTide+.05) discard;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}

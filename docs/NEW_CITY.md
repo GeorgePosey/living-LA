@@ -258,6 +258,7 @@ six in the last steps of its bake; copy and adapt its scripts.
 | Maps of the past | `past/maps.json` | Lists them in the time panel and relays their tiles from their makers | `cities/boston/bake/pastmaps.py` |
 | The city to come | `future/meta.json`, `future/mesh.bin.gz` | Shows approved and rising buildings from a switch in the time panel | `cities/boston/bake/future.py` |
 | Before, after and now | `change/meta.json`, `change/<tx>_<ty>.bin.gz` | Shows what has been rebuilt since a disaster, and adds the Analysis button at the lower right, whose list has this as its first module (named by `text.change` in `city.json`): the place before it, after it, and now | `cities/la/bake/change.py` |
+| Earthquakes | `quakes/meta.json`, `quakes/<id>.bin.gz` | Adds a module to Analysis (named by `text.quakes` in `city.json`): a slider of the recent earthquakes and how hard each shook every place, from the shaking maps of the USGS. What to list is in `cities/<id>/quakes.json` | `tools/bake/quakes.py`, which works for any place the USGS makes such maps for |
 | Tours | `tours/tours.json` | Lists them in the places panel; flies stop to stop with text, picture and narration | `cities/boston/bake/tours.py` (needs a free key) |
 | Years | `years/meta.json`, `years/<kind>/<tx>_<ty>.bin.gz` | A slider in the time panel shows the city as it stood in a year | `cities/boston/bake/years.ts` (needs the records) |
 

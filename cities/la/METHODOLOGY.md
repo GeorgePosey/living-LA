@@ -2,7 +2,11 @@
 
 This explains, in plain words, where the wildfire part of Living Los Angeles comes from: what stood before the Eaton and Palisades
 fires, what they destroyed, and what is being rebuilt. A short version is on the site: open **Analysis**, then **2025 Wildfires**,
-then **How we know**.
+then **Methodology**.
+
+**This is a best-effort analysis, not an official record.** It combines damage inspections, permits and maps from several public sources. We compared
+them with each other, looked at doubtful buildings on aerial photos and compared our totals with published ones. Some things are still unknown, and some
+of what the map shows may be wrong or out of date. What we know to be missing or uncertain is listed near the end.
 
 ## In one minute
 

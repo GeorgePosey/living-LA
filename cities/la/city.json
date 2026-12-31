@@ -83,6 +83,7 @@
       "name": "2025 Wildfires",
       "about": "Altadena and Pacific Palisades before the fires, right after them, and as they are being rebuilt now",
       "how": [
+        ["A best effort", "This is a best-effort analysis, not an official record. It combines damage inspections, permits and maps from several public sources. We compared them with each other, looked at doubtful buildings on aerial photos and compared our totals with published ones. Some things are still unknown, and some of what you see here may be wrong or out of date."],
         ["What stood here", "The outlines come from OpenStreetMap as it was on January 1, 2025, six days before the fires began. About 450 that it lacked come from today's map, and their cards say so."],
         ["What was lost", "CAL FIRE inspectors recorded the damage to about 30,000 buildings. Nearly every one they found destroyed, which means more than half of it was lost, is a dark outline here. We match an inspection to the building it was made in, or to the nearest one within 6 meters (20 feet)."],
         ["What survived", "Every other building is drawn as today's map has it, without its damage. Where inspectors looked at a building, what they found is usually on its card. Where one outline joins several buildings, the card counts each finding."],
@@ -99,7 +100,7 @@
         "text": [
           "Dark outlines in and around Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there and how rebuilding is going on that lot. {Click} a building still standing nearby to see what inspectors recorded, if they looked at it.",
           "Orange frames are under construction, and white buildings are finished. They are drawn on the old outlines, because the new plans are not public. Tan ground is land mapped as cleared or under construction. In the fire areas, most of it is lots where buildings were lost.",
-          "The Analysis panel shows the streets before the fires, right after them and now, and adds buildings that so far have only a permit. In all three, buildings that survived are drawn as they are today, without damage. How we know, at the foot of that panel, says where each fact comes from, what we checked one by one and what is still missing."
+          "The Analysis panel shows the streets before the fires, right after them and now, and adds buildings that so far have only a permit. In all three, buildings that survived are drawn as they are today, without damage. Methodology, at the foot of that panel, says where the data comes from, what we checked one by one and what is still missing."
         ]
       }
     ],

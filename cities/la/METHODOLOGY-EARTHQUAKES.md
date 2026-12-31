@@ -81,11 +81,11 @@ Nothing was moved to match these. Run `cities/la/bake/hindcast.py`. It counts bu
 - Complete damage for Northridge is 9,126, against 2,657 red tags.
 - **Some of that is the record.** Tags only arguably stand for heavy damage, and much of the damage of 1971 and 1987 was to old brick buildings that have since been torn down.
 
-So the page says that its numbers may be too high.
+So the page says that its numbers are estimates and can run high.
 
 ## Against the USGS's San Andreas study
 
-The ShakeOut study (USGS, 2008) looked at a magnitude 7.8 on the southern San Andreas, over eight counties: about 100,000 buildings with heavy or complete damage from shaking, 71% of them mobile homes, out of 4.9 million. Ours gives 18,357 on this map, most of which lies farther from the fault. The study has no count for each county, but in Los Angeles County it has 1,059 of the 1,782 deaths, 27,339 households put out by shaking and 94,000 by fire.
+The ShakeOut study (USGS, 2008) looked at a magnitude 7.8 on the southern San Andreas, over eight counties: about 100,000 buildings with heavy or complete damage from shaking, 71% of them mobile homes, out of 4.9 million. Our estimate is 18,357 on this map, most of which lies farther from the fault. The study has no count for each county, but in Los Angeles County it has 1,059 of the 1,782 deaths, 27,339 households put out by shaking and 94,000 by fire.
 
 - It used a computer model of the waves, in which some were funneled into the basin. The USGS scenario map used here is made with formulas and does not have that. A later study (Yeh and Olsen 2024) brings those waves down a great deal. A correction to it came out in August 2026, which we have not been able to read.
 - The USGS's present map of the same earthquake gives the basin about the same shaking as the map used here.
@@ -95,7 +95,7 @@ The ShakeOut study (USGS, 2008) looked at a magnitude 7.8 on the southern San An
 
 FEMA means the method for a city, a county or a region. It judges single buildings only for places like hospitals, or with an engineer's details of the building. So a building's color here is the odds for its kind in that place.
 
-The formula for shaking, as the page uses it, was run on the ten USGS scenarios. Between 84 and 94% of places are within half a level of the USGS map, 91% on average. It gives between 2% fewer and 19% more buildings with heavy or complete damage than the USGS maps do, 8% more on average.
+The formula for shaking, as the page uses it, was run on the ten USGS scenarios. Between 84 and 94% of places are within half a level of the USGS map, 91% on average. With it, the estimates of heavy or complete damage run from 2% lower to 19% higher than with the USGS maps, 8% higher on average.
 
 ## Left out
 

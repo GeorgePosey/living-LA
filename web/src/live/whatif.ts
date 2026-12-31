@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
+import { mercalli, shakes } from '../../../shared/ground.ts';
 import { harmAt, LEVELS } from '../../../shared/shaking.ts';
-import { away, blend, breaks, type Class, mercalli, odds, type Odds, place, type Plane, shake, spot, type Spot, unpack } from '../../../shared/whatif.ts';
+import { blend, breaks, type Class, odds, type Odds, place, type Plane, spot, type Spot, unpack } from '../../../shared/whatif.ts';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
 import { drawn } from './overlays.ts';
@@ -9,17 +10,17 @@ import type { Grid, Quake, Quakes } from './quakes.ts';
 
 /**
  * Earthquakes that have not happened, for a city that baked what it takes (tools/bake/whatif.py): scenarios of the USGS with
- * their own shaking maps, or a place on one of the main faults and a size, worked out here (shared/whatif.ts). Either way the damage is worked out here,
+ * their own shaking maps, or a place on one of the main faults and a size, worked out here (shared/ground.ts). Either way the damage is worked out here,
  * from how many buildings of which class stand in each cell of the grid. The one shown colors the map as a past one does.
  */
 type Line = [number, number][];
-/** One of the faults; m is the size of the scenario of the USGS for it. In the file its edges are lon and lat, here metres. */
-export interface Fault extends Plane { name: string; m: number }
+/** One of the faults; m is the size of the scenario of the USGS for it, rake which way it slips. In the file its edges are lon and lat, here metres. */
+export interface Fault extends Plane { name: string; m: number; rake: number }
 /** One of the USGS's own. It breaks the whole of its fault, which stands in the same place among the faults. */
 export interface Scenario { id: string; name: string; m: number; lon: number; lat: number; deep: number; v: string }
 /** A place on a fault. */
 export interface Hit { f: Fault; at: Spot }
-interface Meta { grid: Grid; types: string[]; names: string[]; classes: Class[]; m: Odds['m']; s: Odds['s']; l: Odds['l']; count: number; none: number; scenarios: Scenario[]; faults: { name: string; m: number; z: [number, number]; top: Line; low: Line }[]; v: string; kv: string }
+interface Meta { grid: Grid; types: string[]; names: string[]; classes: Class[]; m: Odds['m']; s: Odds['s']; l: Odds['l']; count: number; none: number; scenarios: Scenario[]; faults: { name: string; m: number; rake: number; z: [number, number]; top: Line; low: Line }[]; v: string; kv: string }
 /** What it would do: buildings by the shaking where they stand, whole numbers of the scale from 0; those with no, slight, moderate, heavy and complete damage; then by kind, and by town, how many with heavy damage or worse. */
 export interface Harm { felt: number[]; by: number[]; kinds: { name: string; n: number; heavy: number }[]; places: { name: string; n: number; heavy: number }[] }
 export interface Shown { q: Quake; scenario?: Scenario; fault: Fault; /** what of the fault breaks, and for one's own how long that is, km */ piece: Plane & { long?: number }; /** where one's own starts */ hit?: Hit; harm: Harm }
@@ -44,10 +45,10 @@ export class WhatIf {
   get limit() { const s = this.shown; return s && !s.scenario && !this.placing ? s.fault.m : TOP; }
   /** One of your own: the fault breaks to both sides of this place, as far as one of this size does. */
   async own(h: Hit, m = this.m) {
-    const n = ++this.asked, { g } = await this.ready(); if (n !== this.asked) return; this.aim(false); this.m = m = Math.min(m, h.f.m); const G = this.meta!.grid, piece = breaks(h.f, m, h.at), km = away(piece);
+    const n = ++this.asked, { g } = await this.ready(); if (n !== this.asked) return; this.aim(false); this.m = m = Math.min(m, h.f.m); const G = this.meta!.grid, piece = breaks(h.f, m, h.at), deep = h.f.z[0] + (h.f.z[1] - h.f.z[0]) * h.at.v, at = shakes(m, { ...piece, rake: h.f.rake, deep });
     this.mmi = new Int16Array(G.nx * G.ny); this.s = new Float32Array(G.nx * G.ny); this.l = new Float32Array(G.nx * G.ny);
-    for (let j = 0, k = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++, k++) { const s = shake(m, km(toX(G.w + i * G.d), -toZ(G.n - j * G.d)), Math.max(150, g[k])); this.mmi[k] = Math.round(mercalli(s.pga, s.pgv) * 100); this.s[k] = s.s; this.l[k] = s.l; }
-    this.put({ q: { id: 'own', m, lat: toLat(-h.at.n), lon: toLon(h.at.x), deep: h.f.z[0] + (h.f.z[1] - h.f.z[0]) * h.at.v, name: h.f.name } as Quake, fault: h.f, piece, hit: h, harm: this.harm(m) });
+    for (let j = 0, k = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++, k++) { const s = at(toX(G.w + i * G.d), -toZ(G.n - j * G.d), Math.max(150, g[k])); this.mmi[k] = Math.round(mercalli(m, s.pgv) * 100); this.s[k] = s.s; this.l[k] = s.l; }
+    this.put({ q: { id: 'own', m, lat: toLat(-h.at.n), lon: toLon(h.at.x), deep, name: h.f.name } as Quake, fault: h.f, piece, hit: h, harm: this.harm(m) });
   }
   /** Ask for a place: the ground above each fault is shown as a zone to click, in place of the colors of an earthquake. */
   aim(on: boolean) { if (this.placing === on) return; this.placing = on; this.quakes.mask(on ? (this.zones ??= this.paintZones()) : null); }

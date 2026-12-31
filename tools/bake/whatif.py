@@ -34,10 +34,10 @@ P = np.concatenate(P); assert i0 == len(of), 'types.npz is of another bake: run 
 x, n, t = np.r_[P[one, 0], d['x']], np.r_[P[one, 1], d['n']], np.r_[of[one], d['extra']]; none = int((t == 0).sum()); lon, lat = inv(x, n); c, r = np.round((lon - g['w']) / D).astype(int), np.round((g['n'] - lat) / D).astype(int); ok = (t > 0) & (c >= 0) & (c < NX) & (r >= 0) & (r < NY)
 W = 1 << 15; u, num = np.unique((r[ok] * NX + c[ok]) * W + t[ok].astype(int), return_counts=True); codec.write(f'{TO}/base.bin', {}, dict(g=vs.reshape(-1, 1), c=(u // W - 32768).astype('i2').reshape(-1, 1), t=(u % W).astype('i2').reshape(-1, 1), n=num.astype('i2').reshape(-1, 1)))
 def plane(e):
-    """A fault: the size of its scenario, how deep it reaches (km), and its upper and lower edge from end to end, point for point, [lon, lat]."""
+    """A fault: the size of its scenario, which way it slips (rake: 90 up the slope, 0 or 180 sideways), how deep it reaches (km), and its upper and lower edge from end to end, point for point, [lon, lat]."""
     P = [np.array(q)[:-1] for f in e['r']['features'] for poly in f['geometry']['coordinates'] for q in poly]; T, L = [P[0][0]], [P[0][-1]]
     for q in P: k = len(q) // 2; assert max(np.abs(q[0] - T[-1])[:2].max(), np.abs(q[-1] - L[-1])[:2].max()) < 2e-3, e['title']; T.append(q[k - 1]); L.append(q[k])
-    T, L = np.array(T), np.array(L); return dict(m=round(e['m'] + 1e-6, 1), z=[round(float(T[:, 2].min()), 1), round(float(L[:, 2].max()), 1)], top=np.round(T[:, :2], 4).tolist(), low=np.round(L[:, :2], 4).tolist())
+    T, L = np.array(T), np.array(L); return dict(m=round(e['m'] + 1e-6, 1), rake=e['r']['metadata']['rake'], z=[round(float(T[:, 2].min()), 1), round(float(L[:, 2].max()), 1)], top=np.round(T[:, :2], 4).tolist(), low=np.round(L[:, :2], 4).tolist())
 sc, F = [], []
 for i, name in SET['scenarios']:
     e = json.load(open(f'{G}/quakes/faults/{i}.json')); F.append(dict(name=name, **plane(e))); q = read(f'{G}/quakes/scen/{i}.xml'); a = np.stack((np.round(gaussian_filter(q('MMI'), .8, mode='nearest') * 100), np.round(q('PSA03') * 10), np.round(q('PSA10') * 10)), 2).astype('i2'); codec.write(f'{TO}/{i}.bin', {}, {k: a[:, :, j:j + 1].reshape(-1, 1) for j, k in enumerate('msl')})

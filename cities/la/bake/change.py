@@ -3,7 +3,7 @@
                                             <OUT>/change/meta.json and one <OUT>/change/<tx>_<ty>.bin.gz per kilometre
 Needs the baked city in <OUT>, <G>/survey from the bake, and <G>/survey/<id>-tags.json from before.py.
 
-  before    every building the inspectors found destroyed, as OpenStreetMap had it on the day before: outline, measured height, year
+  before    every building the inspectors found destroyed, and the few that a photo shows to be gone (checked.json), as OpenStreetMap had it on the day before: outline, measured height, year
   now       what is finished, under construction, or has its permit: from Los Angeles County's rebuilding records for the land it
             governs itself, and from the City of Los Angeles' permits and inspections in the city. The four smaller cities the
             fires reached (Malibu, Pasadena, Sierra Madre, Arcadia) publish no record by lot that could be found: what was lost
@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 import certifi, numpy as np, shapely
 from shapely import STRtree
 from shapely.geometry import Polygon
-import codec, surveys
+import codec, permits, surveys
 from forms import BMesh, obb, rnd01, shape
 from geo import CITY_DIR, TILE, fwd
 
@@ -32,7 +32,8 @@ G, OUT = sys.argv[1], sys.argv[2]; FRESH = '--fresh' in sys.argv; SRC = f'{G}/re
 log = lambda *a: print(time.strftime('%H:%M:%S'), *a, flush=True)
 FIRES = [dict(id='eaton', fire='Eaton', name='Altadena', county=('Unincorporated',), view=dict(x=11350, z=-15900, dist=2100, az=20, tilt=42)),
          dict(id='palisades', fire='Palisades', name='Pacific Palisades', county=('Unincorporated',), view=dict(x=-25490, z=330, dist=2100, az=20, tilt=42))]
-LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 9: 'no record found'}
+LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 8: 'condominiums', 9: 'no record found'}
+CHECKED = {c['permit']: c['lot'] for c in json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8'))['permits']}   # looked into one at a time; None is not a rebuilding
 SURVEYS = {s['id']: s for s in json.load(open(f'{CITY_DIR}/bake.json', encoding='utf8'))['surveys']}
 KINDS = {v: k for s in SURVEYS.values() for k, v in s.get('say', {}).items()}   # the inspectors' own word for a kind of building
 
@@ -47,11 +48,11 @@ def ask(url, **q):
         except OSError: pass
         time.sleep(1 + 2 * k)
     raise SystemExit('no answer from ' + url)
-def layer(name, fields, where):
+def layer(name, fields, where, base=B, key='OBJECTID'):
     f = f'{SRC}/{name}.json'
     if os.path.exists(f) and not FRESH: return json.load(open(f))
-    u = f'{B}{name}/FeatureServer/0'; n = ask(u + '/query', where=where, returnCountOnly='true')['count']; edited = ask(u)['editingInfo']['dataLastEditDate'] / 1000
-    page = lambda o: ask(u + '/query', where=where, outFields=fields, outSR=4326, geometryPrecision=7, orderByFields='OBJECTID', resultOffset=o, resultRecordCount=1000)['features']
+    u = f'{base}{name}/FeatureServer/0'; n = ask(u + '/query', where=where, returnCountOnly='true')['count']; edited = ask(u)['editingInfo']['dataLastEditDate'] / 1000
+    page = lambda o: ask(u + '/query', where=where, outFields=fields, outSR=4326, geometryPrecision=7, orderByFields=key, resultOffset=o, resultRecordCount=1000)['features']
     with ThreadPoolExecutor(5) as ex: got = [r for p in ex.map(page, range(0, n, 1000)) for r in p]
     assert len(got) == n, f'{name}: got {len(got)} of {n}'
     d = dict(edited=time.strftime('%Y-%m-%d', time.gmtime(edited)), rows=got); json.dump(d, open(f + '.part', 'w')); os.replace(f + '.part', f); log(name, n, 'rows, as of', d['edited']); return d
@@ -62,11 +63,11 @@ STAGE = {'Building Permits Issued': 1, 'Rebuild In Construction': 2, 'Constructi
 KIND = {'SFR': (0, 'House'), 'MFR': (0, 'Homes'), 'Non-Residential': (0, 'Building'), 'ADU': (1, 'Second home on the lot'), 'Accessory Structure': (2, 'Garage or other small building'), 'Miscellaneous': (2, 'Other small building')}
 NUM = {'ONE': 1, 'SINGLE': 1, '1': 1, 'TWO': 2, '2': 2, 'THREE': 3, '3': 3}
 def floors(t): m = re.search(r'\b(ONE|TWO|THREE|SINGLE|1|2|3)\)?[\s-]*(?:\(\d\)\s*)?-?\s*STOR(?:Y|IES)', t); return NUM[m[1]] if m else None
-def sqft(t): m = re.search(r'(\d{1,2},\d{3}|\d{3,5})\s*-?\s*(?:SF|SFD|SFR|SQ|S\.F)', t); return int(m[1].replace(',', '')) if m else None
 day = lambda ms: time.strftime('%Y-%m-%d', time.gmtime(ms / 1000)) if ms else None
 
 # ---------------------------------------------------------------- the city's: permits issued, applied for, and the inspectors' visits
-ZIPS = "zip_code in('90272','90049','90402','90290') and permit_group='Building' and permit_type='Bldg-New'"
+# A house that is put back on its old foundation is filed as an addition or an alteration; the description says that it is rebuilt.
+ZIPS = "zip_code in('90272','90049','90402','90290') and permit_group='Building' and (permit_type='Bldg-New' or (permit_type in('Bldg-Addition','Bldg-Alter/Repair') and upper(work_desc) like '%REBUIL%'))"
 def city(i, name, **q):
     f = f'{SRC}/{name}.json'
     if os.path.exists(f) and not FRESH: return json.load(open(f))
@@ -84,20 +85,47 @@ def city(i, name, **q):
     with ThreadPoolExecutor(5) as ex:
         for r in ex.map(lambda p: get({**p, '$limit': 50000}), ps): assert len(r) < 50000, name + ': more rows than were asked for'; got += r
     json.dump(got, open(f + '.part', 'w')); os.replace(f + '.part', f); log(name, len(got), 'rows'); return got
-ISSUED = city('pi9x-tg5x', 'city-issued', **{'$select': 'permit_nbr,apn,use_desc,issue_date,status_desc,cofo_date,status_date,square_footage,height,work_desc,refresh_time', '$where': ZIPS + " and issue_date>'2025-01-07'"})
-ASKED = city('gwh9-jnip', 'city-applied', **{'$select': 'permit_nbr,apn,use_desc,status_desc', '$where': ZIPS + " and submitted_date>'2025-01-07'"})
-_n = [c['permit_nbr'].replace('-', ' ') for c in ISSUED if c['apn'] in {r['attributes']['AIN'] for r in LOTS['rows']}]
-# a visit that found work to look at; not one that was only booked, cancelled, or made before the work
-WORK = "inspection_result in('Approved','Partial Approval','Conditional Approval','Corrections Issued','Partial Inspection','Completed') and inspection not in('Pre-Inspection','Public Counter','Special/Order Compliance','Inspection','Verify Sprinkler Sign Off')"
-SEEN = {r['permit'].replace(' ', '-') for r in city('9w5z-rg2h', 'city-visits', parts=[{'$select': 'permit,max(inspection_date) as last', '$group': 'permit', '$where': 'permit in(' + ','.join(f"'{p}'" for p in _n[k:k + 80]) + ') and ' + WORK} for k in range(0, len(_n), 80)])}
+COLS = 'permit_nbr,permit_type,apn,use_desc,issue_date,status_desc,cofo_date,status_date,square_footage,height,work_desc,lat,lon,refresh_time'
+ISSUED = city('pi9x-tg5x', 'la-issued', **{'$select': COLS, '$where': ZIPS + " and issue_date>'2025-01-07'"})
+ASKED = city('gwh9-jnip', 'la-applied', **{'$select': 'permit_nbr,permit_type,apn,use_desc,status_desc,work_desc,lat,lon', '$where': ZIPS + " and submitted_date>'2025-01-07'"})
+for c in ISSUED + ASKED: c['apn'] = CHECKED.get(c['permit_nbr'], c.get('apn') or ''); c['work_desc'] = c.get('work_desc') or ''; c['use_desc'] = c.get('use_desc') or ''
+ISSUED, ASKED = ([c for c in l if c['apn']] for l in (ISSUED, ASKED))
+# A change to a permit has a number of its own, 25010-30001-01631 to 25010-30000-01631. The two are one building, and it is finished
+# when the first is: a change that is closed says only that the change was looked at. The first may be from before the fire.
+AT = {r['attributes']['AIN'] for r in LOTS['rows']}; first = lambda n: f'{n[:7]}0000{n[11:]}'; ins = lambda l: 'permit_nbr in(' + ','.join(f"'{x}'" for x in l) + ')'
+FAMILY = collections.defaultdict(list)
+for c in ISSUED:
+    if c['apn'] in AT or '*' in c['apn']: FAMILY[first(c['permit_nbr'])].append(c)
+_b = sorted(k for k, v in FAMILY.items() if all(c['permit_nbr'] != k for c in v))
+BASE = {c['permit_nbr']: c for c in city('pi9x-tg5x', 'la-first', parts=[{'$select': COLS, '$where': ins(_b[k:k + 80])} for k in range(0, len(_b), 80)])}
+# a visit since the fire that found work to look at; not one that was only booked, cancelled, or made before the work
+_n = sorted({c['permit_nbr'].replace('-', ' ') for v in FAMILY.values() for c in v} | {k.replace('-', ' ') for k in FAMILY})
+WORK = "inspection_date>'2025-01-07' and inspection_result in('Approved','Partial Approval','Conditional Approval','Corrections Issued','Partial Inspection','Completed') and inspection not in('Pre-Inspection','Grading Pre-Inspection','Public Counter','Special/Order Compliance','Inspection','Verify Sprinkler Sign Off')"
+SEEN = {r['permit'].replace(' ', '-') for r in city('9w5z-rg2h', 'la-visits', parts=[{'$select': 'permit,max(inspection_date) as last', '$group': 'permit', '$where': 'permit in(' + ','.join(f"'{p}'" for p in _n[k:k + 80]) + ') and ' + WORK} for k in range(0, len(_n), 80)])}
 def city_kind(u):
     if re.search('Patio|Temporary|Shade|Fence', u): return None
     if re.search('Dwelling - Single|Duplex|Apartment|Condo|Townho', u): return 0, 'House' if 'Single' in u else 'Homes'
     if re.search('Accessory Dwelling|Living Quarters|Guest', u): return 1, 'Second home on the lot'
     if re.search('Garage|Carport|Recreation|Storage|Workshop|Cabana|Miscellaneous', u): return 2, 'Garage or other small building'
     return 0, 'Building'
-def city_stage(c): return 3 if re.match('CofO Issued|Permit Finaled', c['status_desc']) else None if re.match('Refund|.*Expired|.*Withdrawn|.*Revoked|.*Cancel', c['status_desc']) else 2 if c['permit_nbr'] in SEEN else 1
+DEAD = re.compile('Refund|.*Expired|.*Withdrawn|.*Revoke|.*Cancel'); DONE = re.compile('CofO Issued|CofO Corrected|CofC Issued|Permit Finaled')
+def city_building(n, v):
+    """One building of the city's, from its permit and the changes to it: its lot, stage, kind and what its card says; or None."""
+    v = sorted((c for c in v if not DEAD.match(c['status_desc'])), key=lambda c: c['permit_nbr']); b = next((c for c in v if c['permit_nbr'] == n), None) or BASE.get(n)
+    if not v: return None
+    c = b if b in v else next((c for c in v if c['permit_type'] == 'Bldg-New'), v[0]); new = c['permit_type'] == 'Bldg-New'; k = city_kind(c['use_desc'])
+    if k and not new: k = permits.built(c['work_desc'], k)
+    if not k: return None
+    done = b and DONE.match(b['status_desc']) and (b.get('cofo_date') or b['status_date'])[:10] > '2025-01-07'; s = 3 if done else 2 if any(x['permit_nbr'] in SEEN or DONE.match(x['status_desc']) for x in v) or n in SEEN else 1
+    h = num(c.get('height')) if new else None                                  # of an addition the figures are the part's, not the whole's
+    return dict(n=n, apn=c['apn'], at=(float(c['lon']), float(c['lat'])) if c.get('lat') else None, s=s, r=k[0], k=k[1], f=floors(c['work_desc'].upper()), a=round(num(c.get('square_footage')) or 0) or None if new else None, h=h * .3048 if h and 6 < h < 80 else None, src=1, i=min(x['issue_date'] for x in v)[:10], d=(b.get('cofo_date') or b['status_date'])[:10] if s == 3 else None)
 num = lambda v: float(v) if v and re.match(r'\d+(\.\d+)?$', str(v)) and float(v) > 0 else None
+
+CITY = [b for b in (city_building(n, v) for n, v in FAMILY.items()) if b]
+
+# ---------------------------------------------------------------- Pasadena's: a list of its own, which does not say whether work has begun
+PASADENA = layer('Eaton_Fire_Rebuild_Permits', 'ID,PARCEL_NUMBER,PERMIT_STATUS,WORK_CLASS,PERMIT_TYPE,DESCRIPTION', '1=1', 'https://services2.arcgis.com/zNjnZafDYCAJAbN0/arcgis/rest/services/', 'ID')
+PAS = {'Issued': 1, 'In Review': -1, 'Finaled': 3, 'Complete': 3}
 
 # ---------------------------------------------------------------- the ground, as the page has it
 META = json.load(open(f'{OUT}/meta.json')); _sq = {}
@@ -123,7 +151,7 @@ def standing(i):
     d = np.load(f, allow_pickle=True); return shapely.transform(shapely.from_wkb(d['g']), lambda c: np.column_stack(fwd(c[:, 0], c[:, 1]))), d['h']
 
 # ---------------------------------------------------------------- one fire at a time
-TILES = {}; AREAS = []
+TILES = {}; AREAS = []; AUDIT = {}
 def tile(c):
     k = (int(c.x // TILE), int(c.y // TILE))
     if k not in TILES:
@@ -134,6 +162,7 @@ def style(kind, h, area, r):
     if re.search('school|church|hospital|college', kind, re.I): return 7
     if re.search('commercial|mixed', kind, re.I): return 3 if r < .5 else 9
     return 6 if area > 900 and h < 11 else (0 if r < .88 else 3)
+def minor(kind): return kind is None or surveys.small(kind)   # an outbuilding, or a building nobody inspected
 def ring(p):
     """The outline in decimetres from the north-west corner of its box: a click is tested against it, because the box of a house that stands at an angle covers part of its neighbors."""
     x0, _, _, n1 = p.bounds; c = shapely.get_coordinates(p.exterior.simplify(.3))[:-1]; return np.round(np.column_stack([c[:, 0] - x0, n1 - c[:, 1]]) * 10).astype(int).ravel().tolist()
@@ -145,54 +174,88 @@ def put(which, p, h, sty, tint, stage, card, exact=True):
     x0, n0, x1, n1 = p.bounds; T['cards'].append(card); T['w' if which == 'was' else 'n'].append([round(x0, 1), round(-n1, 1), round(x1, 1), round(-n0, 1), round(z0, 1), round(z0 + h, 1), stage, len(T['cards']) - 1, *([ring(p)] if exact else [])]); return True
 
 for F in FIRES:
-    today = standing(F['id']); gone, _, lost, _ = surveys.match(G, [SURVEYS[F['id']]], today[0])
+    today = standing(F['id']); x, h = surveys.extra(G, [SURVEYS[F['id']]], today[0]); today = np.concatenate([today[0], x]), np.r_[today[1], [v or 0 for v in h]]
+    gone, _, lost, _ = surveys.match(G, [SURVEYS[F['id']]], today[0])
     tags = [(Polygon(np.column_stack(fwd(*np.array(c).T))), t) for c, t in json.load(open(f"{G}/survey/{F['id']}-tags.json"))]; tt = STRtree([p for p, _ in tags])
     own = STRtree(today[0])
     # where something of today's map still stands on an outline, a click is for what stands there
     up = [g for k, g in enumerate(today[0]) if k not in gone]; ut = STRtree(up); under = lambda q: sum(shapely.intersection(up[k], q).area for k in ut.query(q, predicate='intersects')) > .3 * q.area
     def said(q):
-        best = min((k for k in tt.query(q.centroid, predicate='dwithin', distance=3)), key=lambda k: abs(tags[k][0].area - q.area) + tags[k][0].centroid.distance(q.centroid), default=None); return tags[best][1] if best is not None else {}
+        """What the map of before says of this building: of the same outline, not of the one beside it."""
+        like = lambda k: tags[k][0].intersection(q).area / tags[k][0].union(q).area
+        best = max((k for k in tt.query(q, predicate='intersects')), key=like, default=None); return tags[best][1] if best is not None and like(best) > .5 else {}
     lots = [(shapely.make_valid(shapely.union_all([Polygon(np.column_stack(fwd(*np.array(r).T))) for r in f['geometry']['rings'] if len(r) > 3])), f['attributes']) for f in LOTS['rows'] if f['attributes']['FIRE_NAME'] == F['fire'] and f.get('geometry')]
     lt = STRtree([p for p, _ in lots]); on = collections.defaultdict(list); tall = 0; B_ = []
+    # condominiums: many lots on one piece of ground. The city files their permits by building, so they are told of by building
+    same = collections.defaultdict(list)
+    for p, a in lots: same[p.normalize().wkb].append(a)
+    CONDO = {a['AIN']: l[0]['AIN'] for l in same.values() if len(l) > 1 for a in l if a['LCITY'] == 'Los Angeles'}; key = lambda ain: CONDO.get(ain, ain)
     for q, what in lost:
         t = said(q); h = float(t['height']) if re.match(r'\d+(\.\d+)?$', t.get('height', '')) else None; known = h is not None; tall += known
         if not t: h = next((float(today[1][k]) for k in own.query(q.representative_point(), predicate='intersects') if today[1][k] > 2), None)
-        h = float(np.clip(h if h else 3.4 if q.area < 45 else 4.8, 2.6, 60)); y = t.get('start_date', '')[:4]; b = dict(p=q, h=h, known=known, what=what, kind=KINDS.get(what[3], what[3]), y=int(y) if y.isdigit() else None); B_.append(b)
-        hit = lt.query(q.representative_point(), predicate='intersects')
-        if len(hit): b['lot'] = lots[hit[0]][1]; on[b['lot']['AIN']].append(b)
-    # ---- how each lot is doing: the county's own word where it keeps one (a house or a second home makes a finished lot, a
-    # garage does not), and its list of permits where it has left the word out; the city's by its houses, then its second homes
-    by = collections.defaultdict(list); filed = {}; ours = {a['AIN'] for _, a in lots}; inla = {a['AIN'] for _, a in lots if a['LCITY'] == 'Los Angeles'}; asked = {c['apn'] for c in ASKED}
+        h = float(np.clip(h if h else 3.4 if q.area < 45 else 4.8, 2.6, 60)); y = t.get('start_date', '')[:4]; b = dict(p=q, h=h, known=known, what=what, kind=KINDS.get(what[3], what[3]), y=int(y) if y.isdigit() and not minor(KINDS.get(what[3], what[3])) else None); B_.append(b)
+        hit = lt.query(q, predicate='intersects')                               # the lot that holds the most of it
+        if len(hit): b['lot'] = lots[max(hit, key=lambda k: round(lots[k][0].intersection(q).area, 1))][1]; on[key(b['lot']['AIN'])].append(b)
+    # ---- how each lot is doing: the furthest its main building has come, in the county's list of lots or of permits, the City of
+    # Los Angeles' permits and visits, or Pasadena's list. A second home speaks for a lot without a main building, a garage does not
+    by = collections.defaultdict(list); filed = set(); who = {a['AIN']: a for _, a in lots}
     for c in CASES['rows']:
-        a = c['attributes']; s = STAGE.get(a['REBUILD_PROGRESS']); k = next((v for n, v in KIND.items() if (a['STRUCT_TYPE_DISP'] or '').startswith(n)), None)
-        if s or a['REBUILD_PROGRESS'] in PLANS: filed[a['MAIN_AIN']] = max(filed.get(a['MAIN_AIN'], -1), s or -1)
-        if s and k and a['MAIN_AIN'] in ours - inla: t = (a['DESCRIPTION'] or '').upper(); by[a['MAIN_AIN']].append(dict(s=s, r=k[0], k=k[1], f=floors(t), a=sqft(t), h=None, src=0, i=day(a['ISSUANCE_DATE']), d=day(a['COMPLETE_DATE']) if s == 3 else None))
-    for c in ISSUED:
-        s, k = city_stage(c), city_kind(c['use_desc'])
-        if s and k and c['apn'] in inla: h = num(c.get('height')); by[c['apn']].append(dict(s=s, r=k[0], k=k[1], f=floors(c['work_desc'].upper()), a=round(num(c.get('square_footage')) or 0) or None, h=h * .3048 if h and 6 < h < 80 else None, src=1, i=c['issue_date'][:10], d=(c.get('cofo_date') or c['status_date'])[:10] if s == 3 else None))
+        a = c['attributes']; ain = CHECKED.get(a['CASENUMBER'], a['MAIN_AIN']); s = STAGE.get(a['REBUILD_PROGRESS']); k = next((v for n, v in KIND.items() if (a['STRUCT_TYPE_DISP'] or '').startswith(n)), None)
+        if ain not in who or who[ain]['LCITY'] == 'Los Angeles': continue
+        if s or a['REBUILD_PROGRESS'] in PLANS: filed.add(ain)
+        k = k and permits.built(a['DESCRIPTION'], k)
+        if s and k: by[ain].append(dict(n=a['CASENUMBER'], s=s, r=k[0], k=k[1], f=floors((a['DESCRIPTION'] or '').upper()), a=permits.area(a['DESCRIPTION'], k[1]), h=None, src=0, i=day(a['ISSUANCE_DATE']), d=day(a['COMPLETE_DATE']) if s == 3 else None))
+    ground = {}
+    for p, a in lots: ground.setdefault(CONDO.get(a['AIN']), p)
+    ground.pop(None, None)
+    def whole(apn, at):
+        """The condominiums a permit for a whole building stands on: its lot number ends in stars, and its place is on their ground."""
+        if '*' not in apn or not at: return None
+        q = shapely.Point(*np.ravel(fwd(*at))); return next((k for k, p in ground.items() if k[:7] == apn[:7] and p.dwithin(q, 3)), None)
+    for c in CITY:
+        ain = whole(c['apn'], c['at']) or key(c['apn'])
+        if ain in who and who[ain]['LCITY'] == 'Los Angeles': by[ain].append(dict(c))
+    for c in ASKED:
+        ain = whole(c['apn'], c.get('lat') and (float(c['lon']), float(c['lat']))) or key(c['apn'])
+        if ain in who and who[ain]['LCITY'] == 'Los Angeles' and not DEAD.match(c['status_desc']): filed.add(ain)
+    for c in PASADENA['rows']:
+        a = c['attributes']; ain = re.sub(r'\D', '', a['PARCEL_NUMBER'] or ''); t = a['DESCRIPTION'] or ''; s = PAS.get(a['PERMIT_STATUS'], -1)
+        if ain not in who or who[ain]['LCITY'] != 'Pasadena' or permits.REPAIR.search(permits.clean(t)): continue
+        filed.add(ain); k = permits.built(t, (1, 'Second home on the lot') if 'ADU' in (a['WORK_CLASS'] or '') else (0, 'House') if '1 or 2' in (a['PERMIT_TYPE'] or '') else (0, 'Homes'))
+        if s > 0: by[ain].append(dict(n=None, s=s, r=k[0], k=k[1], f=floors(t.upper()), a=permits.area(t, k[1]), h=None, src=2, i=None, d=None))
+    def stage(ain):
+        """The furthest that a home, or another main building, has come; a garage alone counts where no more than such a building was lost."""
+        cs = by.get(ain, []); homes = [c for c in cs if c['r'] == 0] or [c for c in cs if c['r'] == 1]
+        if cs and not homes and any(not minor(b['kind']) for b in on.get(ain, [])): return 1
+        return max((c['s'] for c in homes or cs), default=-1 if ain in filed else 0)
     def lot(a):
-        ain = a['AIN']; cs = by.get(ain, [])
-        if a['LCITY'] in F['county']: w = a['REBUILD_PROGRESS']; return STAGE.get(w, -1) if w else filed.get(ain, 0)
-        if a['LCITY'] != 'Los Angeles': return 9
-        homes = [c for c in cs if c['r'] == 0] or [c for c in cs if c['r'] == 1]
-        # a garage alone says how the lot is doing only where no more than such a building was lost
-        if cs and not homes and any(not surveys.small(b['kind']) for b in on.get(ain, [])): return 1
-        return max((c['s'] for c in homes or cs), default=-1 if ain in asked else 0)
+        ain = a['AIN']; w = a['REBUILD_PROGRESS']; county = STAGE.get(w, -1) if w else 0
+        if ain in CONDO: return 8
+        if a['LCITY'] in F['county']: m = [c['s'] for c in by.get(ain, []) if c['r'] == 0]; return max([county or (stage(ain) if by.get(ain) else -1 if ain in filed else 0), *m])
+        if a['LCITY'] in ('Los Angeles', 'Pasadena'): s = stage(ain); return s or county
+        return county or 9
     def ahead(a):
         """Where a second home or a small building is further on than the main building: its stage, and the main building's."""
+        if a['AIN'] in CONDO: return dict(u=stage(CONDO[a['AIN']]))
         cs = by.get(a['AIN'], []); x, m = (max((c['s'] for c in cs if c['r'] == 0 or not main), default=0) for main in (False, True)); return dict(o=x, m=m) if x > m and lot(a) != 9 else {}
     for b in B_:
-        r = rnd01(b['p'].centroid.x, b['p'].centroid.y); put('was', b['p'], b['h'], style(b['what'][3] or '', b['h'], b['p'].area, r), 0, 0, {k: v for k, v in dict(k=b['what'][3], y=b['y'], h=b['known'] and round(b['h'], 1), t=len(b['what']) > 6 and 1, **(ahead(b['lot']) if b.get('lot') else {})).items() if v} | (dict(s=lot(b['lot'])) if b.get('lot') else {}) | (dict(c=b['lot']['LCITY']) if b.get('lot') and lot(b['lot']) == 9 else {}), not under(b['p']))
+        r = rnd01(b['p'].centroid.x, b['p'].centroid.y); card = dict(k=b['what'][3], y=b['y'], h=b['known'] and round(b['h'], 1), t=any(b['what'][6:7]) and 1, **(ahead(b['lot']) if b.get('lot') else {})); card = {k: v for k, v in card.items() if v}
+        # the city is named where its records are missing, or do not say whether work has begun
+        if b.get('lot'): n = lot(b['lot']); card |= dict(s=n) | (dict(c=b['lot']['LCITY']) if n == 9 or n == 1 and b['lot']['LCITY'] == 'Pasadena' else {})
+        put('was', b['p'], b['h'], style(b['what'][3] or '', b['h'], b['p'].area, r), 0, 0, card, not under(b['p']))
     log(F['id'], len(B_), 'buildings stood,', tall, 'with a measured height,', sum(b['y'] is not None for b in B_), 'with a year;', len(lots), 'lots lost one')
     # ---- now: each permit is given one of the outlines on its lot, the house the largest
     drawn, left, nowhere = collections.Counter(), collections.Counter(), 0
     for ain, cs in by.items():
-        free = sorted(on.get(ain, []), key=lambda b: -b['p'].area); nowhere += not free
+        free = sorted(on.get(ain, []), key=lambda b: (b['kind'] is None, minor(b['kind']), -b['p'].area)); nowhere += not free; homes = 0
         for c in sorted(cs, key=lambda c: (c['r'], -(c['a'] or 0), -c['s'])):
             need = c['a'] * .0929 / (c['f'] or 1) if c['a'] and c['a'] >= 50 else None
             if not free: left[c['k']] += 1; continue
-            b = free[0] if c['r'] == 0 or not need else min(free, key=lambda b: abs(np.log(b['p'].area / need)))
-            if c['r'] == 0 and b['p'].area < 45: left[c['k']] += 1; continue                       # a shed's outline is no place for a house
+            if ain in CONDO and c.get('at'): at = shapely.Point(*np.ravel(fwd(*c['at']))); b = min(free, key=lambda b: b['p'].distance(at))
+            else: b = free[0] if c['r'] == 0 or not need else min(free, key=lambda b: abs(np.log(b['p'].area / need)))
+            # a shed's outline is no place for a house, nor a garage's for the second house of a lot
+            if c['r'] == 0 and (b['p'].area < 45 or homes and minor(b['kind'])): left[c['k']] += 1; continue
+            homes += c['r'] == 0
             free.remove(b); p = b['p']
             # what cannot be so is left unsaid: a house of 2 sq ft, a permit from after the building was finished
             if c['a'] and c['a'] < 50: c['a'] = None
@@ -201,9 +264,9 @@ for F in FIRES:
             if c['r'] and need and p.area > 1.6 * need: k = (need / p.area) ** .5; p = shapely.affinity.scale(p, k, k, origin='centroid')
             h = c['h'] or {1: 4.8, 2: 7.8, 3: 10.8}.get(c['f']) or (min(b['h'], 8.5) if c['r'] == 0 else 4.2); r = rnd01(p.centroid.x, p.centroid.y)
             if put({3: 'done', 2: 'way', 1: 'may'}[c['s']], p, h, 0, 9 if c['s'] == 3 else 0, c['s'], {k: v for k, v in dict(k=c['k'], h=c['h'] and round(c['h'], 1), f=c['f'], a=c['a'], i=c['i'], d=c['d'], r=c['src']).items() if v}): drawn[c['s']] += 1
-    st = collections.Counter(lot(a) for _, a in lots)
+    st = collections.Counter(lot(a) for _, a in lots); AUDIT[F['id']] = dict(lots={a['AIN']: dict(city=a['LCITY'], word=a['REBUILD_PROGRESS'], s=lot(a), **ahead(a)) for _, a in lots}, by=by, condo=CONDO)
     log('  drawn: finished', drawn[3], 'under construction', drawn[2], 'permit issued', drawn[1], '| permits without a place', dict(left), '| lots without an outline', nowhere); log('  lots by stage', {LOT[k]: v for k, v in st.most_common()})
-    X = np.array([b['p'].bounds for b in B_]); AREAS.append(dict(id=F['id'], name=F['name'], event=SURVEYS[F['id']]['name'], view=F['view'], box=[round(X[:, 0].min() - 150), round(-X[:, 3].max() - 150), round(X[:, 2].max() + 150), round(-X[:, 1].min() + 150)], lots=dict(all=len(lots), done=st[3], rising=st[2], permit=st[1], plans=st[-1], none=st[0], unknown=st[9]), silent=sorted({a['LCITY'] for _, a in lots if lot(a) == 9})))
+    X = np.array([b['p'].bounds for b in B_]); AREAS.append(dict(id=F['id'], name=F['name'], event=SURVEYS[F['id']]['name'], view=F['view'], box=[round(X[:, 0].min() - 150), round(-X[:, 3].max() - 150), round(X[:, 2].max() + 150), round(-X[:, 1].min() + 150)], lots=dict(all=len(lots), done=st[3], rising=st[2], permit=st[1], plans=st[-1], none=st[0], condos=st[8], unknown=st[9]), silent=sorted({a['LCITY'] for _, a in lots if lot(a) == 9})))
 
 # a source that answers with half of what it had is a fault there, not news from here
 try: OLD = json.load(open(f'{OUT}/change/meta.json'))['areas']
@@ -214,9 +277,10 @@ for a in AREAS:
 NEW = f'{OUT}/change.new'; shutil.rmtree(NEW, ignore_errors=True); os.makedirs(NEW); H = hashlib.sha256(); size = 0
 for (tx, ty), T in sorted(TILES.items()):
     f = f'{NEW}/{tx}_{ty}.bin'; codec.write(f, dict(**(dict(y0=T['y0']) if T['y0'] else {}), was=T['w'], now=T['n'], cards=T['cards']), {**T['was'].secs(), **T['done'].secs('n'), **T['way'].secs('c'), **T['may'].secs('q')}); b = open(f + '.gz', 'rb').read(); H.update(b); size += len(b)
-M = dict(name='The 2025 fires', records=[dict(name='Los Angeles County permits', of=CASES['edited']), dict(name='City of Los Angeles permits and inspections', of=max(c['refresh_time'] for c in ISSUED)[:10])], areas=AREAS, tiles=sorted(TILES), credit='Buildings before the fires: OpenStreetMap on January 1, 2025')
+M = dict(name='The 2025 fires', records=[dict(name='Los Angeles County permits', of=CASES['edited']), dict(name='City of Los Angeles permits and inspections', of=max(c['refresh_time'] for c in ISSUED)[:10]), dict(name='City of Pasadena rebuilding permits', of=PASADENA['edited'], note='The list does not say whether work has begun.')], areas=AREAS, tiles=sorted(TILES), credit='Buildings before the fires: OpenStreetMap on January 1, 2025')
 M['v'] = hashlib.sha256(H.digest() + json.dumps(M).encode()).hexdigest()[:10]; json.dump(M, open(f'{NEW}/meta.json', 'w'), separators=(',', ':'))
 for a in AREAS:
     o = next((o['lots'] for o in OLD if o['id'] == a['id']), None); L = a['lots']
-    log(' ', a['name'] + ':', ', '.join(f"{w} {L[k]}" + (f" ({L[k] - o[k]:+d})" if o and L[k] != o[k] else '') for k, w in dict(done='finished', rising='under construction', permit='permit issued', plans='applied', none='no application', unknown='no record').items()))
+    log(' ', a['name'] + ':', ', '.join(f"{w} {L[k]}" + (f" ({L[k] - o.get(k, 0):+d})" if o and L[k] != o.get(k, 0) else '') for k, w in dict(done='finished', rising='under construction', permit='permit issued', plans='applied', none='no application', condos='condominiums', unknown='no record').items()))
 shutil.rmtree(f'{OUT}/change', ignore_errors=True); os.rename(NEW, f'{OUT}/change'); log('change layer', M['v'], len(TILES), 'tiles', f'{size / 1e6:.1f} MB')
+json.dump(AUDIT, open(f'{SRC}/audit.json', 'w'))   # every lot with what was made of it, for whoever checks this

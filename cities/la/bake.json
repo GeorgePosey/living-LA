@@ -16,6 +16,7 @@
     "https://passio3.com/montereyp/passioTransit/gtfs/google_transit.zip"
   ],
   "tallest": 340,
+  "checked": "bake/checked.json",
   "surveys": [
     {
       "id": "eaton",
@@ -43,7 +44,7 @@
         "Single Family Residence Multi Story": "Single-family home, two or more stories",
         "Multi Family Residence Single Story": "Multi-family home, one story",
         "Multi Family Residence Multi Story": "Multi-family home, two or more stories",
-        "Utility Misc Structure": "Garage, shed or other outbuilding",
+        "Utility Misc Structure": "Outbuilding or other structure",
         "Commercial Building Single Story": "Commercial building, one story",
         "Commercial Building Multi Story": "Commercial building, two or more stories",
         "Mixed Commercial/Residential": "Shops and homes",
@@ -79,7 +80,7 @@
         "Single Family Residence Multi Story": "Single-family home, two or more stories",
         "Multi Family Residence Single Story": "Multi-family home, one story",
         "Multi Family Residence Multi Story": "Multi-family home, two or more stories",
-        "Utility Misc Structure": "Garage, shed or other outbuilding",
+        "Utility Misc Structure": "Outbuilding or other structure",
         "Commercial Building Single Story": "Commercial building, one story",
         "Commercial Building Multi Story": "Commercial building, two or more stories",
         "Mixed Commercial/Residential": "Shops and homes",

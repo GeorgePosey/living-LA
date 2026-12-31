@@ -51,8 +51,8 @@
     "openPhone": { "x": -1561, "z": 874, "dist": 8600, "az": 45, "tilt": 14 }
   },
   "finds": [
-    { "name": "Eaton Fire, Altadena", "kind": "January 2025", "also": ["Altadena fire", "Fires, Eaton", "2025 fires, Eaton"], "view": { "x": 10990, "z": -15420, "dist": 5200, "az": 20, "tilt": 46 } },
-    { "name": "Palisades Fire, Pacific Palisades", "kind": "January 2025", "also": ["Pacific Palisades fire", "Fires, Palisades", "2025 fires, Palisades"], "view": { "x": -25490, "z": 330, "dist": 5200, "az": 20, "tilt": 46 } }
+    { "name": "Eaton Fire, Altadena", "kind": "January 2025", "also": ["Altadena fire", "Fires, Eaton", "2025 fires, Eaton", "Wildfire, Altadena"], "view": { "x": 10990, "z": -15420, "dist": 5200, "az": 20, "tilt": 46 } },
+    { "name": "Palisades Fire, Pacific Palisades", "kind": "January 2025", "also": ["Pacific Palisades fire", "Fires, Palisades", "2025 fires, Palisades", "Wildfire, Palisades"], "view": { "x": -25490, "z": 330, "dist": 5200, "az": 20, "tilt": 46 } }
   ],
   "places": [
     ["Downtown", { "x": 0, "z": 0, "dist": 4500, "az": 20, "tilt": 36 }],
@@ -76,25 +76,33 @@
   "text": {
     "welcome": [
       "Every bus, ship and plane here is real and moving now. {Click} one to ride along.",
-      "In Altadena and Pacific Palisades, dark outlines mark buildings lost in the January 2025 fires. Orange frames are being rebuilt and white buildings are finished. Open Analysis to see the streets before the fires."
+      "In Altadena and Pacific Palisades, dark outlines mark where buildings stood before the January 2025 fires. Orange frames are being rebuilt and white buildings are finished. Open Analysis to see the streets before the fires."
     ],
     "moving": "The buses, ships and planes are real and moving where they were last reported, a few seconds behind.",
     "change": {
       "name": "2025 Wildfires",
       "about": "Altadena and Pacific Palisades before the fires, right after them, and as they are being rebuilt now",
+      "how": [
+        ["What stood here", "The outlines come from OpenStreetMap as it was on January 1, 2025, six days before the fires began."],
+        ["What was lost", "CAL FIRE inspectors recorded the damage to about 30,000 buildings. Nearly every one they found destroyed, which means more than half of it was lost, is a dark outline here. We match an inspection to the building it was made in, or to the nearest one within 6 meters (20 feet)."],
+        ["What survived", "Every other building is drawn as today's map has it, without its damage. Where inspectors looked at a building, what they found is usually on its card."],
+        ["What is being rebuilt", "Each lot shows the furthest step in the official records of LA County, the City of Los Angeles or the City of Pasadena. Finished means the building passed its final approval. Under construction means the county lists it that way, or a city inspector has been to see the work. No application found means there is none in these records. It does not mean that nobody plans to rebuild."],
+        ["What we checked one by one", "The records left 215 buildings in doubt, so an AI model looked at each one on aerial photos from April 2026. A building that is gone in the photo, but that no inspector recorded as destroyed, is marked No longer standing. We do not call it Destroyed, because a photo cannot show why it is gone. In a test on 96 buildings with a clear record, the model's reading matched the record for 93."],
+        ["What is missing", "About 3 in 100 destroyed buildings have no outline, and about 200 homes and other main buildings that survived are not drawn, because the maps we use do not have them. We found no official lot-by-lot record for Malibu, Sierra Madre and Arcadia. New buildings are drawn on the old outlines, because the plans are not public. Records can also be late or wrong."]
+      ],
       "stops": { "before": ["Before", "Jan 1, 2025"], "after": ["Aftermath", "Early 2025"], "now": ["Now"] }
     },
     "about": [
       {
         "title": "2025 Wildfires",
         "text": [
-          "Dark outlines in and around Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there and how rebuilding is going on that lot. {Click} a building still standing nearby to see what inspectors recorded.",
-          "Tan ground is land mapped as cleared or under construction. In the fire areas, most of it is lots where buildings were lost.",
-          "Orange frames are under construction, and white buildings are finished. They are drawn on the old outlines, because the new plans are not public. The Analysis panel shows the streets before the fires, right after them and now, and adds homes that have a permit but no recorded work yet. In all three, buildings that survived are drawn as they are today, without damage. What inspectors found is on the card of each one they looked at.",
-          "The damage records are CAL FIRE inspections, last updated in June 2025. The rebuilding records are LA County and City of LA permits, and the Analysis panel gives their dates. No records lot by lot were found for Malibu, Pasadena, Sierra Madre and Arcadia, so new homes there are not shown. About 3 in 100 lost buildings have no outline, because no footprint of their own was on record. About 240 homes and other main buildings that survived are not drawn, because today's map does not have them."
+          "Dark outlines in and around Altadena and Pacific Palisades show where buildings stood before the Eaton and Palisades fires of January 2025. {Click} an outline to see what stood there and how rebuilding is going on that lot. {Click} a building still standing nearby to see what inspectors recorded, if they looked at it.",
+          "Orange frames are under construction, and white buildings are finished. They are drawn on the old outlines, because the new plans are not public. Tan ground is land mapped as cleared or under construction. In the fire areas, most of it is lots where buildings were lost.",
+          "The Analysis panel shows the streets before the fires, right after them and now, and adds buildings that have a permit but no recorded work yet. In all three, buildings that survived are drawn as they are today, without damage. How we know, at the foot of that panel, says where each fact comes from, what we checked one by one and what is still missing."
         ]
       }
     ],
+    "credits": ["Map: © ", ["OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"], " and Overture Maps Foundation. Fire damage: ", ["California Department of Forestry and Fire Protection (CAL FIRE)", "https://www.fire.ca.gov/"], ", damage inspections of 2025. Rebuilding: ", ["County of Los Angeles", "https://recovery.lacounty.gov/"], ", ", ["City of Pasadena", "https://www.cityofpasadena.net/"], " and ", ["City of Los Angeles, Department of Building and Safety", "https://data.lacity.org/d/pi9x-tg5x"], ", whose permits are used under ", ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"], " and were sorted and simplified for this map. Aerial photos looked at to check single buildings, not shown here: Esri, Vantor, Earthstar Geographics, and the GIS User Community."],
     "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
   }
 }

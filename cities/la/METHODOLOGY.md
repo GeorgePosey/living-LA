@@ -82,10 +82,10 @@ has been repaired. Each lot shows **the furthest step on record for it**:
 - Several houses can also stand on one ordinary lot. A visit to one of them makes the whole lot "Under construction", and the map picks an outline for each permit by its size. So a card can show the permit of the house next to it.
 - **Malibu, Sierra Madre and Arcadia**: we found no official list of rebuilding permits, and say so on the card.
 - What a permit is for is read from its own description. The floor area comes from there too, or from the city's own field for it. Where that is unclear, the card leaves it out. Some projects repeat one text on every permit, for the house, the garage and the second home. There the agency's own field says which building a permit is for.
-- **When the field is the same on all of them** (91 lots), neither the text nor the field says which permit is for the house. We take the one filed first. Where
+- **When the field is the same on all of them** (98 lots), neither the text nor the field says which permit is for the house. We take the one filed first. Where
   the field does tell them apart, the first is the house in 109 of 113 projects, so this can be wrong for a few lots. No house is called finished for this
   reason alone.
-- 14 floor areas are set by hand. In most of these the text gives the size of the house that burned before the size of the new one, or only one floor of it.
+- 15 floor areas are set by hand. In most of these the text gives the size of the house that burned before the size of the new one, or only one floor of it.
 - Where a building already had a permit from before the fire, the card says "Permit changed", with the date of the first change to it after the fire, and no floor area.
 
 ### 4. What we checked one by one

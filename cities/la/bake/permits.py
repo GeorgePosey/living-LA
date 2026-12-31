@@ -67,7 +67,7 @@ def split(text, field, n, taken=()):
     names several houses. "taken" are the ranks that permits with the same text have by their type."""
     t = clean(text); ks = []
     for a, _, r, k in named(t):
-        if k == 'Homes' or re.search(r'\bSB[- ]?9|\bUNITS?\b', t): return None
+        if k == 'Homes' or re.search(r'\bSB[- ]?9|(?<!DWELLING )\bUNITS?\b', t): return None
         if r and re.search(r'\bATTACHED\b[^.;,]{0,40}$', t[:a]): continue               # it is part of the house
         if r not in [x for x, _ in ks]: ks.append((r, k))
     home = next((k for k in ks if k[0] == 0), None); rest = [k for k in ks if k[0] and k[0] not in taken] or [k for k in ks if k[0]]

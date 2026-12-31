@@ -77,6 +77,7 @@
     {"permit": "UNC-BLDR260709006756", "lot": "5833027007", "kind": "Second home on the lot", "why": "a second home of 605 sq ft, filed as a house; the house has a permit of its own", "on": "2026-12-30"}
   ],
   "areas": [
+    {"permit": "CREB2026000254", "lot": "5839007011", "area": 1655, "why": "442 is the attached garage; the house is 1,655", "on": "2026-12-30"},
     {"permit": "CREB2025000717", "lot": "5846016037", "area": 3055, "why": "2,812 is the house that burned; the new one is to be 3,055", "on": "2026-12-30"},
     {"permit": "CREB2026000340", "lot": "5842003027", "area": 1475, "why": "1,275 is the house that burned; the proposed one is 1,475", "on": "2026-12-30"},
     {"permit": "CREB2026000488", "lot": "5841008010", "area": 1797, "why": "1,597 is the house that burned; the proposed one is 1,797", "on": "2026-12-30"},

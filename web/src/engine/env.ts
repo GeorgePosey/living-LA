@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEVELS } from '../../../shared/shaking.ts';
+import { HARM, LEVELS } from '../../../shared/shaking.ts';
 
 /** Uniforms shared by reference across every material in the city. */
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
@@ -17,13 +17,13 @@ export const U = {
   /* weather that differs across a large map (web/src/live/localweather.ts): cloud, snow lying, wet ground and falling rain or snow in the four channels, over a box of the map; off, the four single values above hold everywhere. uThick is how far cloud dims the sun where the view is. */
   uWxT: { value: null as THREE.Texture | null }, uWxBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uWxOn: f(0), uThick: f(0), /* rain or snow falling everywhere, where one reading holds for the whole map */ uFall: f(0),
   /* an earthquake laid over the map (web/src/live/quakes.ts): its shaking on the Modified Mercalli scale over a box of the map, how far it is faded in, and where it began (x, z), how far it has spread, how bright its front is */
-  uQk: { value: null as THREE.Texture | null }, uQkBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uQkAt: { value: new THREE.Vector4() }, uQkOn: f(0),
+  uQk: { value: null as THREE.Texture | null }, uQkBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uQkAt: { value: new THREE.Vector4() }, uQkOn: f(0), uQkHarm: f(0),
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
   uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };
 
 /** the colors of the scale, as light */
-const QK = LEVELS.map((l) => new THREE.Color().setStyle(l.css, THREE.SRGBColorSpace)).map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(',')})`);
+const glsl = (L: string[]) => L.map((s) => new THREE.Color().setStyle(s, THREE.SRGBColorSpace)).map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(',')})`), QK = glsl(LEVELS.map((l) => l.css)), QH = glsl(HARM);
 
 export const COMMON_FRAG = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler2DShadow;
@@ -70,11 +70,14 @@ vec3 lit(vec3 alb, vec3 N, vec3 wp, float ao){
   vec3 moon=vec3(.10,.14,.24)*uMoon*max(dot(N,uMoonDir),0.);
   return alb*(uSunCol*ndl*sh+(amb+moon)*ao+uFlash*vec3(1.6,1.7,2.1));
 }
-uniform sampler2D uQk; uniform vec4 uQkBox,uQkAt; uniform float uQkOn; const vec3 QK[${QK.length}]=vec3[${QK.length}](${QK.join(',')});
+uniform sampler2D uQk; uniform vec4 uQkBox,uQkAt; uniform float uQkOn,uQkHarm; float own=0.; // a building's own place on the damage colors, for one that has it; below 0, no record
+ const vec3 QH[${QH.length}]=vec3[${QH.length}](${QH.join(',')}); const vec3 QK[${QK.length}]=vec3[${QK.length}](${QK.join(',')});
 // what an earthquake did to a place: the color of its shaking, a line where one level ends and the next begins, and the front of the waves
 vec3 shaken(vec3 c, vec3 wp, vec3 cam){
-  float r=distance(wp.xz,uQkAt.xy), px=uPx*distance(wp,cam), m=clamp(textureLod(uQk,(wp.xz-uQkBox.xy)/uQkBox.zw,0.).r,1.,${QK.length - 0.01}), l=dot(c,vec3(.25,.6,.15)), d=fract(m+.55); // the maps come in tenths: a line at .45 has none of them lying on it
-  int i=int(m)-1; vec3 t=mix(QK[i],QK[i+1],fract(m)); float w=max(900.,px*3.), k=(r-uQkAt.z)/w, on=uQkOn*smoothstep(0.,-1.,k);
+  if(uQkHarm>.5&&own<0.) return c; float r=distance(wp.xz,uQkAt.xy), px=uPx*distance(wp,cam), has; vec2 q=textureLod(uQk,(wp.xz-uQkBox.xy)/uQkBox.zw,0.).rg; has=smoothstep(.1,.75,q.g); float m=clamp(q.r,1.,${QK.length - 0.01}), l=dot(c,vec3(.25,.6,.15)), d=fract(m+.55); if(uQkHarm>.5&&own>0.) m=min(own,${(QK.length-.01).toFixed(2)}); // the maps come in tenths: a line at .45 has none of them lying on it
+  int i=int(m)-1; vec3 t=uQkHarm>.5?mix(QH[i],QH[i+1],fract(m)):mix(QK[i],QK[i+1],fract(m)); float w=max(900.,px*3.), k=(r-uQkAt.z)/w, on=uQkOn*smoothstep(0.,-1.,k);
+  // damage: the worst are the darkest, so they are laid on more plainly; close by, each building tells its own and the ground steps back
+  if(uQkHarm>.5) return mix(c,t*(l*1.15+.16+.05*uNight)*mix(1.,own>0.?1.25:2.1-uNight,smoothstep(5.5,9.5,m)),on*(own>0.?.88:has*mix(.12,.82,smoothstep(1.3,4.,px)))*smoothstep(1.2,2.4,m))+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
   c=mix(c,t*(l*1.25+.02+.05*uNight),on*mix(.6,.82,smoothstep(1.,14.,px))*smoothstep(1.5,2.6,m)); c=mix(c,(t*.5+.5)*(l+.35),on*.6*smoothstep(1.6,.6,min(d,1.-d)/max(fwidth(m),1e-5))*smoothstep(12.,40.,px)*step(1.6,m));
   return c+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
 }

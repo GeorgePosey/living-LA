@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { COMMON_FRAG, COMMON_VERT, U } from './env.ts';
 
 const VERT = COMMON_VERT + /* glsl */ `
-attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; uniform float uYear,uGrow,uPx; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; varying vec3 vC; varying vec2 vO;
+attribute vec4 pos4; attribute vec4 attr; attribute vec4 yr4; attribute float own; varying float vOwn; uniform float uYear,uGrow,uPx; varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; varying vec3 vC; varying vec2 vO;
 // yr4 holds the year a building was built, low byte then high; a tile without it reads as zero, which always shows
-void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.9375; vL=vP.xz; vH=pos4.w*4095.875; vA=floor(attr*255.+.5);
+void main(){ vOwn=own; vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.9375; vL=vP.xz; vH=pos4.w*4095.875; vA=floor(attr*255.+.5);
   // style and tint share a byte, and the last one is the point the windows are counted from (wallStart in codec.ts)
   vO=vec2(mod(vA.w,16.),floor(vA.w/16.))*64.; vA.w=floor(vA.x/16.); vA.x-=vA.w*16.;
   // a cable of a bridge is a line with a radius: it is drawn as wide as it is, or as a pixel, until it is too fine to see
@@ -14,7 +14,7 @@ void main(){ vec4 w=modelMatrix*vec4(pos4.xyz,1.); vW=w.xyz; vP=pos4.xyz*2047.93
 
 // styles: 0 wood 1 brick 2 brownstone 3 stone 4 concrete 5 glass 6 industrial 7 civic 8 structure 9 modern
 const FRAG = COMMON_FRAG + /* glsl */ `
-varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; varying vec3 vC; varying vec2 vO; uniform float uMode,uMaskLo;
+varying vec3 vW; varying vec3 vP; varying float vH; varying vec4 vA; varying vec2 vL; varying vec3 vC; varying vec2 vO; varying float vOwn; uniform float uMode,uMaskLo;
 vec3 pick(vec3 a,vec3 b,vec3 c,vec3 d,float r){return r<.25?a:r<.5?b:r<.75?c:d;}
 void main(){
   REFLCLIP
@@ -23,7 +23,7 @@ void main(){
   float gone=smoothstep(.5*uSkyline,uSkyline,distance(vW,cameraPosition)); if(uMode>1.5&&gone>0.&&vA.y/255.+vA.z*.004*(1.-gone)<gone) discard;
   ${'' /* from the camera, not from the tile's middle: the smaller the numbers, the steadier the direction */}
   vec3 N=normalize(cross(dFdx(vC),dFdy(vC))); vec3 V=normalize(cameraPosition-vW); if(dot(N,V)<0.) N=-N;
-  int st=int(vA.x+.5); float r=floor(vA.y+.5)/255., H=floor(vA.z+.5); int tint=int(vA.w+.5); if(tint>12){ tint-=3; N=normalize(vec3(uSunDir.x,.9,uSunDir.z)); } ${'' /* a cable is too thin to have sides: it is lit all round */} float r2=fract(r*7.31+.13), r3=fract(r*17.7+.41); float px=max(length(dFdx(vP)),length(dFdy(vP)));
+  own=vOwn; int st=int(vA.x+.5); float r=floor(vA.y+.5)/255., H=floor(vA.z+.5); int tint=int(vA.w+.5); if(tint>12){ tint-=3; N=normalize(vec3(uSunDir.x,.9,uSunDir.z)); } ${'' /* a cable is too thin to have sides: it is lit all round */} float r2=fract(r*7.31+.13), r3=fract(r*17.7+.41); float px=max(length(dFdx(vP)),length(dFdy(vP)));
   vec3 wall,roof; float fh=3.3, ww=2.6, wf=.46, wfh=.5; float glass=0.;
   if(st==0){ wall=pick(vec3(.72,.69,.60),vec3(.62,.64,.60),vec3(.76,.72,.65),vec3(.50,.55,.57),r); wall=mix(wall,pick(vec3(.62,.47,.36),vec3(.66,.60,.42),vec3(.44,.50,.43),vec3(.80,.79,.75),r2),step(.55,r3)); roof=pick(vec3(.30,.28,.27),vec3(.37,.33,.30),vec3(.34,.35,.36),vec3(.42,.34,.29),r2); fh=2.9; ww=2.9; wf=.3; wfh=.42; }
   else if(st==1){ wall=pick(vec3(.43,.235,.18),vec3(.50,.295,.225),vec3(.39,.225,.18),vec3(.54,.37,.29),r); roof=pick(vec3(.34,.32,.31),vec3(.46,.44,.42),vec3(.28,.27,.27),vec3(.52,.50,.47),r2); fh=3.2; ww=2.3; wf=.38; wfh=.52; }

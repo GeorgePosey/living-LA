@@ -1,3 +1,4 @@
+import { whose } from './whose.ts';
 import * as THREE from 'three';
 import { U } from './env.ts';
 import { FARTHEST } from './camera.ts';
@@ -140,8 +141,8 @@ export class City {
       if (s.wp) { const o = new THREE.Mesh(geom(s.wp, s.wa, s.wi, R / k, mid / k), this.mats.waterFar); masked(o, 'gmask'); add(o, 4); }
       if (s.op) { const o = new THREE.Mesh(geom(s.op, s.oa, s.oi, R / k, mid / k), this.mats.farov); masked(o, 'gmask'); add(o, 1); }
     } else if (t.kind === 'b' && !s.p) { t.info = s.info.slice(); t.names = head.names; // nothing stands here, but what stood can still be picked
-    } else if (t.kind === 'b' || t.kind === 'm') {
-      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, mid), this.mats.bld); add(o, 7, true); if (t.kind === 'b' && s.info) { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t);
+    } else if (t.kind === 'b' || t.kind === 'm') { if (t.kind === 'b' && s.info) (t as any).whose = whose(s.p, s.a, s.info);
+      const o = new THREE.Mesh(geom(s.p, s.a, s.i, R + 200, mid), this.mats.bld); add(o, 7, true); if (t.kind === 'b' && s.info) { t.info = s.info.slice(); t.names = head.names; } (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t); if (this.own) void this.painted(t);
     } else if (t.kind === 'l') { const o = new THREE.Mesh(geom(s.p, s.a, s.i, R, mid), this.mats.bldFar); masked(o, 'bmask'); add(o, 7, true); (t as any).bmesh = o; (t as any).dated = false; if (this.yearOn) void this.dated(t); }
     else if (t.kind === 'x') add(new THREE.Mesh(geom(s.xp, s.xa, s.xi, R + 200, mid), this.mats.trace), 3); // outlines where buildings stood
     else if (t.kind === 't') {
@@ -274,6 +275,16 @@ export class City {
       for (let i = 0; i + 1 < runs.length && v < n; i += 2) { const y = runs[i + 1], end = Math.min(n, v + runs[i]); if (y) for (; v < end; v++) { a[v * 4] = y & 255; a[v * 4 + 1] = y >> 8; } else v = end; }
       if ((t as any).bmesh === m) m.geometry.setAttribute('yr4', once(new THREE.BufferAttribute(a, 4, true)));
     } catch { (t as any).dated = false; }
+  }
+  /** The boxes of a tile's buildings, as it lists them. */
+  boxes(key: string) { return this.tiles.get('b' + key)?.info; }
+  /** Give each building near enough to be drawn by itself a number of its own, which the shader takes as its color (env.ts): asked for by tile, in the order of its buildings. */
+  private own: ((key: string) => Promise<Float32Array | null>) | null = null;
+  paint(f: ((key: string) => Promise<Float32Array | null>) | null) { this.own = f; if (f) for (const t of this.tiles.values()) if (t.kind === 'b' && (t as any).bmesh) void this.painted(t); }
+  private async painted(t: Tile) {
+    const m = (t as any).bmesh as THREE.Mesh, W = (t as any).whose as Uint16Array | undefined, f = this.own!; if (!W) return; const v = await f(`${t.tx}_${t.ty}`); if (!v || this.own !== f || (t as any).bmesh !== m) return;
+    const a = new Float32Array(m.geometry.getAttribute('pos4').count); let at = 0; for (let i = 0; i < W.length; i += 2) { a.fill(W[i + 1] ? v[W[i + 1] - 1] : -1, at, at + W[i]); at += W[i]; }
+    m.geometry.setAttribute('own', once(new THREE.BufferAttribute(a, 1)));
   }
   /** real: told which box a ray meets, from where to where, and says how far off it meets the building itself, or Infinity if it goes past */
   pick(ray: THREE.Ray, real?: (box: [number, number, number, number], ray: THREE.Ray, lo: number, hi: number) => number): { id: string; name: string; x: number; z: number; base: number; top: number; box: [number, number, number, number]; point: THREE.Vector3 } | null {

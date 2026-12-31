@@ -18,9 +18,9 @@ ssh "$H" "cd $D && docker compose $PROFILE build"
 if ! ssh "$H" "cd $D && [ -f web/public/city/meta.json ] && grep -q '\"v\":\"$(echo "$CITY_FILE" | sed 's/.*-\(.*\)\.tar/\1/')\"' web/public/city/meta.json"; then
   echo "sending the city ($CITY_FILE)"; ssh "$H" "mkdir -p $D/release"; rsync -P "release/$CITY_FILE" "$H:$D/release/"; ssh "$H" "cd $D && sh tools/get-city.sh release/$CITY_FILE && rm -f release/$CITY_FILE"
 fi
-# Building records (r/), overlays (o/), the list of past maps (past/), the city to come (future/), what is being rebuilt (change/) and past earthquakes (quakes/) are small layers beside the tiles (a
+# Building records (r/), overlays (o/), the list of past maps (past/), the city to come (future/), what is being rebuilt (change/) past earthquakes (quakes/) and possible ones (whatif/) are small layers beside the tiles (a
 # city may have none). They are sent whenever they differ; the server reads its files once, so if only they changed it is restarted to see them.
-NEW=; for k in r o past future years tours change quakes; do [ ! -f "$TILES/$k/meta.json" ] && [ ! -f "$TILES/$k/maps.json" ] && [ ! -f "$TILES/$k/tours.json" ] || NEW=$NEW$(rsync -ai --no-owner --no-group --delete "$TILES/$k/" "$H:$D/web/public/city/$k/"); done
+NEW=; for k in r o past future years tours change quakes whatif; do [ ! -f "$TILES/$k/meta.json" ] && [ ! -f "$TILES/$k/maps.json" ] && [ ! -f "$TILES/$k/tours.json" ] || NEW=$NEW$(rsync -ai --no-owner --no-group --delete "$TILES/$k/" "$H:$D/web/public/city/$k/"); done
 WAS=$(ssh "$H" "cd $D && docker compose ps -q app 2>/dev/null" || true)
 ssh "$H" "cd $D && docker compose $PROFILE up -d --remove-orphans && docker image prune -f >/dev/null"
 [ -z "$NEW" ] || { echo "sent the layers beside the tiles"; [ "$WAS" != "$(ssh "$H" "cd $D && docker compose ps -q app")" ] || ssh "$H" "cd $D && docker compose restart app"; }

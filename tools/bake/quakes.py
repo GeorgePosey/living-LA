@@ -50,7 +50,7 @@ def buildings():
     m = json.load(open(f'{OUT}/meta.json')); P = []
     def one(t):
         h, s = codec.read(f'{OUT}/b/{t[0]}_{t[1]}.bin.gz'); i = s.get('info')
-        if i is not None: x, n = (i[:, 0] + i[:, 2]) / 8. + t[0] * 1000, (i[:, 1] + i[:, 3]) / 8. + t[1] * 1000; P.append(np.column_stack((x, n)))
+        if i is not None: x, n = (i[:, 0] + i[:, 2]) / 8. + t[0] * 1000 + 500, (i[:, 1] + i[:, 3]) / 8. + t[1] * 1000 + 500; P.append(np.column_stack((x, n)))
     with cf.ThreadPoolExecutor(8) as ex: list(ex.map(one, m['tiles']['b']))
     lon, lat = inv(*np.concatenate(P).T); return np.array([GN - lat / D, lon / D - GW])
 def far(lat, lon): r = np.radians; return 6371 * 2 * np.arcsin(np.sqrt(np.sin(r(lat - LAT0) / 2) ** 2 + np.cos(r(lat)) * np.cos(r(LAT0)) * np.sin(r(lon - LON0) / 2) ** 2))

@@ -90,7 +90,7 @@
   "status": "integrated",
   "tested": {
    "at": "2026-12-31",
-   "result": "see cities/la/registry/_status.json"
+   "result": "HTTP 200, 210 places in one request, no gaps"
   },
   "limitations": "A weather model's forecast, good to a few days and rough past that. Says nothing of how fast the rain falls within the hour.",
   "adapter": "server/src/adapters/env/_weathermap.ts"
@@ -114,7 +114,7 @@
   "status": "integrated",
   "tested": {
    "at": "2026-12-31",
-   "result": "see cities/la/registry/_status.json"
+   "result": "HTTP 200, 105 alerts for California, 42 of them about floods, during a storm"
   },
   "limitations": "Named by area as the service words it; San Bernardino County reaches far past this map.",
   "adapter": "server/src/adapters/env/_warnings.ts"

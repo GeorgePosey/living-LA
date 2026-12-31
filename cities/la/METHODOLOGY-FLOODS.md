@@ -1,0 +1,106 @@
+# How the flood pages work
+
+Best effort, not a forecast of flooding and not an official map. For safety, go by the National Weather Service. For insurance, go by FEMA's official maps.
+
+## In short
+
+1. **How much rain.** A forecast for the next seven days, or an amount you choose.
+2. **How rare that is at each place.** NOAA's tables.
+3. **Which flood goes with it.** A study by the University of California, Irvine, worked out two floods for the Los Angeles basin: one with a 5% chance in any year (1-in-20) and one with a 1% chance (1-in-100). Where the rain is as rare as the first, we show the first. Where it is as rare as the second or rarer, we show the second.
+4. **What it does to buildings.** FEMA's damage curves, from Hazus 7.0.
+
+**Step 3 is partly our own link,** and the weakest part of the chain. The study's flood from rain is driven by the same NOAA tables, so there it holds. Its floods from rivers and from the sea are not driven by rain, see "What is ours".
+
+## The rain
+
+- **Forecast:** Open-Meteo, which combines weather models of the US and other weather services. About 200 places on this map, 9 km (6 miles) apart, every three hours, filled in between. The colors go by the wettest 24 hours of the next seven days, starting now, so rain that has already fallen is not in them.
+- **What if:** the same amount everywhere. In a real storm the mountains get several times as much as the coast.
+- **How rare:** NOAA Atlas 14, volume 6, rain of 24 hours, for once in 2, 5, 10, 25, 50, 100, 200, 500 and 1,000 years, in cells of about 0.8 km (half a mile). Between two of those we go by the logarithm of the years. These tables are averages: a 5% chance in any year is once in 19.5 years on average, and a 1% chance once in 99.5.
+- **What it takes here:** over the buildings of the study, a 1-in-20 day is 5.3 inches in the middle case (4.2 to 8.4 for most) and a 1-in-100 day 7.2 inches (5.7 to 12).
+- **Warnings:** the National Weather Service's, every two minutes, as it words them.
+
+## The water
+
+The depths are from Schubert, Mach and Sanders (2024), [National-Scale Flood Hazard Data Unfit for Urban Risk Management](https://doi.org/10.1029/2024EF004549), Earth's Future 12. The model behind them is described in Sanders and others (2022), [Large and inequitable flood risks in Los Angeles, California](https://doi.org/10.1038/s41893-022-00977-7), Nature Sustainability. The files are on [Zenodo](https://zenodo.org/records/12684707), in the public domain. What the papers and the notes with the files say:
+
+- **It is the highest of three floods,** each worked out by itself:
+  - *from rain:* the 24-hour rain of NOAA Atlas 14 for that chance, falling at an even rate for 24 hours. A real storm has harder bursts.
+  - *from rivers:* the flow at 51 gauges that has that chance.
+  - *from the sea:* the storm tide at the Los Angeles gauge that has that chance, held for 12 hours. Waves are left out, so the open coast, Malibu for one, may be worse.
+
+  The file does not say which of the three a lot's depth is.
+- **Deep water is mainly from rivers.** The authors write that water over 3 cm is mainly from rain, and water over 1 m mainly from rivers that rise over their levees and flood walls. The file agrees: storm drains change only the flood from rain, and 87% of the people with over 1 m in the 1-in-100 flood have the same depth with and without them. 70,600 of those 93,800 people are in Long Beach.
+- **Those river floods are uncertain.** They hang on how high the river would rise and on the exact height of each levee (the heights they had are typically off by 19 cm). The study assumes that no levee or dam breaks and that no debris blocks a channel, which could make it worse.
+- **It is the average over a lot.** Not the depth at the door, and not in the street. Streets have no depth in the file.
+- **It is the middle estimate.** For the 1-in-100 flood without storm drains, between 197,000 and 874,000 people could have more than a foot of water, with 425,000 in the middle. No such range is printed for the version with drains, which we show.
+- **No rain soaks into the ground** in the model, because the great floods here came after weeks of rain.
+- **Storm drains:** we use the version with them. The places of 153,280 street drains are the County's. How much each one takes in is set so that in the 1-in-20 flood at least 90% of the flooding stays within the curbs, which is what the County designs for. What goes down a drain is not added to the rivers. Without them the authors say the flood from rain may be too high in some places.
+- **How it was checked:** by comparison with other local models and with people who know the area. The authors write that "the degree of validation could be improved".
+- The model has the ground in squares of 3 meters (10 feet).
+- The file does not name the unit of depth. In meters it adds up to what the paper reports, see below.
+- Depths under 3 cm (about an inch) count as dry. It is the lowest depth the authors report on.
+
+**With drains or without makes a big difference.** People with more than a foot of water:
+
+| Flood | Without storm drains | With them (shown here) |
+| --- | --- | --- |
+| 1-in-100 | 425,086 ($55.8 billion of property) | 288,884 ($35.3 billion) |
+| 1-in-20 | | 91,494 ($18.7 billion) |
+
+The paper prints 425,000 people and $56 billion for the first, so we read the file the way its authors do.
+
+**Oddities in the file:** 60 lots have no depth, 34 have a number that is not a lot number, and 91 numbers are used more than once. With drains, 22 lots have a deeper 1-in-20 flood than 1-in-100. We left them as they are. Of its 1,767,464 lots, 1,756,508 (99.4%) are still on the county's list and are on this map, with 9.19 of its 9.25 million people.
+
+**Where there is no study:** Santa Clarita (43 lots), Palmdale (1), Lancaster, most of Malibu, and all of Orange, Ventura, San Bernardino, Riverside and Kern counties. Those areas get stripes and no numbers. FEMA has no depths for them in a form that would match, so nothing was filled in.
+
+## The damage
+
+FEMA's Hazus 7.0, technical manual for floods, step by step:
+
+| Step | What FEMA does | Here |
+| --- | --- | --- |
+| Buildings | The National Structure Inventory | The same, in every county: 2,002,351 of its buildings stand on a lot of the study |
+| Use, floors, foundation | From the inventory; for California also the foundation (page 5-24) | The same. The inventory estimates many of these |
+| Height of the ground floor | By foundation, and by whether the building is from before the place joined the flood insurance program (inventory manual, table 5-13) | The same: 1 foot on a slab, 3 or 4 over a crawlspace, 4 with a basement, 5 or 6 on piers, 7 or 8 on piles. The year each city joined is from FEMA's own list. 23% of the buildings are from after it |
+| Depth at the building | Water at the building, less the height of the ground floor | The average depth on its lot, less the height of the ground floor |
+| Curve | By use, floors and basement, with one set for river floods and others for the coast (table 5-2) | The set for rivers, everywhere: the study does not say which kind of flood it is. Near the beach the coastal curves would give more damage |
+| Result | Share of the cost to repair or replace the building. Over 50% is "substantial damage" | The same ranges |
+
+- FEMA says the method is meant for many buildings together. For one building it can be far off (page 5-2, footnote 1), and it says to read counts of damaged buildings with care (page 5-22, footnote 7).
+- FEMA's program changes the use of some dormitories and the like before it picks a curve. The manual does not say how, so we do not.
+- **Not counted:** what is inside a building, days out of use, and force from fast water.
+
+| Buildings with damage, whole study area | 1-in-20 flood | 1-in-100 flood |
+| --- | --- | --- |
+| 1 to 10% | 62,827 | 80,453 |
+| 11 to 20% | 9,731 | 23,384 |
+| 21 to 30% | 1,727 | 8,976 |
+| 31 to 50% | 870 | 7,962 |
+| Over 50% | 324 | 3,670 |
+
+We found no published count of damaged buildings from a flood here to hold these against.
+
+## FEMA's flood zones
+
+The white outline is FEMA's Special Flood Hazard Area, a 1% chance or more in any year, from its National Flood Hazard Layer: 990 square kilometers on this map. Zones that touch are drawn as one, and the line is smoothed by up to 5 meters. FEMA's maps leave out rain that cannot drain away, and show most areas behind levees as having a lower risk. The study counts both.
+
+## What is ours
+
+- **The link from rain to flood.** For the flood from rain it is the study's own: the same NOAA tables, at the same place. For rivers and the sea it is a shortcut of ours. A river floods from rain over its whole basin, and the sea from a storm tide, not from rain over one lot. So a wet Long Beach can show a river flood that only rain over the whole basin would bring. A real flood also depends on how fast the rain falls and on what the dams let out.
+- **Nothing between the two floods.** Rain between 1-in-20 and 1-in-100 shows the smaller one. Rain rarer than 1-in-100 shows the 1-in-100 flood, and the real one could be worse. For rain more common than 1-in-20 the study has no flood, though streets can still flood.
+- **Which lot a building is on,** and which record of the inventory belongs to which building on the map: the nearest record on the same lot. 2,680,652 of the map's 3,755,714 buildings are on a lot of the study, and 2,624,421 of those have a record.
+- **The edge of the area the study covers:** its lots, with the streets, parks and rivers between them.
+- **Two of FEMA's ranges,** 31 to 40% and 41 to 50%, share a color.
+
+## Left out
+
+Mudflows and debris below burned hills, dams that fail, damage inside buildings, flooded streets and freeways, rising seas.
+
+## Rebuild it
+
+```
+CITY=la PYTHONPATH=tools/bake python cities/la/bake/nsi.py .geo      # National Structure Inventory
+CITY=la PYTHONPATH=tools/bake python cities/la/bake/depths.py .geo   # needs the two tables from Zenodo in .geo/flood
+CITY=la PYTHONPATH=tools/bake python cities/la/bake/zones.py .geo    # FEMA's zones and the year each city joined
+CITY=la PYTHONPATH=tools/bake python tools/bake/flood.py .geo .geo/analysis/city   # needs NOAA's grids in .geo/flood/noaa
+```

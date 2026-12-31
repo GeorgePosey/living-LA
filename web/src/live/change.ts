@@ -14,7 +14,7 @@ export const STOPS = ['before', 'after', 'now'] as const;
 export type Stop = (typeof STOPS)[number];
 export interface ChangeArea { id: string; name: string; /** what happened there, as the table of lots is headed */ event?: string; view: { x: number; z: number; dist: number; az: number; tilt: number }; /** x0, z0, x1, z1 */ box: [number, number, number, number]; /** lots that lost a building, by how far along they are; "unknown" where no record is published, which is so in the cities named in "silent" */ silent: string[]; lots: { all: number; done: number; rising: number; permit: number; plans: number; none: number; /** lots that share one piece of land, condominiums mostly: their permits are filed by building */ condos?: number; unknown: number } }
 /** what is said of one building: kind, year built, height in metres, floors, floor area in sq ft, permit issued, finished, which of the records says so; of one that was lost, how its lot is doing (3 finished, 2 under construction, 1 permit issued, -1 applied, 0 no application found, 8 one of several on the same land, 9 no record), for one of several the furthest stage of any building there, the stage a second home or small building has reached where the main building is not as far, and the main building's own, the city without a record or whose record does not say whether work has begun, and 1 if the outline is from today's map */
-export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; u?: number; o?: number; m?: number; c?: string; t?: 1 }
+export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; u?: number; o?: number; m?: number; c?: string; t?: 1; /** the permit is from before the fire: i is the date of the first change to it since */ e?: 1 }
 /** x0, z0, x1, z1, base, top, stage (0 stood before, 1 permit issued, 2 under construction, 3 finished), card, outline (x, z, x, z... in decimetres from x0, z0) */
 export type Box = [number, number, number, number, number, number, number, number, number[]?];
 interface Meta { v: string; name: string; records: { name: string; of: string; /** what a permit in it leaves open */ note?: string }[]; credit: string; areas: ChangeArea[]; tiles: [number, number][] }
@@ -29,7 +29,7 @@ export function lotSays(c: ChangeCard | null): string | null {
   if (!c || c.s === undefined) return null; if (c.s === 9) return `No official list of rebuilding permits found for ${c.c}`;
   if (c.s === 8) return `Several homes share this land. ${c.u ? `${SHARED[c.u]}, but it may not be this one` : 'No application for a new building found there'}`;
   if (c.s === 1 && c.c && !c.o) return `Permit issued. ${c.c}’s list does not say whether work has begun`;
-  return c.o ? [c.m ? LOT[c.m] : null, SMALL[c.o]].filter(Boolean).join('. ') : LOT[c.s] ?? null;
+  return c.o ? [c.m ? (c.m < 0 ? 'Applied for the main building, no permit yet' : LOT[c.m]) : null, SMALL[c.o]].filter(Boolean).join('. ') : LOT[c.s] ?? null;
 }
 
 // What is not there yet is drawn as what it is: open framing for a house going up, a clear volume for one that has only its permit.

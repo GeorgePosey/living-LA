@@ -182,7 +182,7 @@ export class City {
     this.frame++;
     const end = performance.now() + budgetMs; while (this.ready.length && performance.now() < end) this.ready.shift()!();
     const pxScale = Math.tan((cam.fov * Math.PI) / 360) * 2, q = this.quality, sph = new THREE.Sphere();
-    const NEAR_G = (3300 * q) / pxScale, FULL = (2100 * q) / pxScale, MID = (6400 * q) / pxScale, TREE = (2700 * q) / pxScale, TREE1 = (1000 * q) / pxScale; let water = false; this.homes = MID;
+    const NEAR_G = (3300 * q) / pxScale, FULL = (2100 * q) / pxScale, MID = (6400 * q) / pxScale, TREE = (2700 * q) / pxScale, TREE1 = (1000 * q) / pxScale; let water = false; this.homes = MID; U.uFull.value = FULL;
     for (const t of this.tiles.values()) if (t.state === 2) for (const o of t.objs) o.visible = false;
     const gmask = new Map<string, number>(), bmask = new Map<string, number>(); this.casters.length = 0; this.lights.length = 0;
     const cp = cam.position; let miss = 0;

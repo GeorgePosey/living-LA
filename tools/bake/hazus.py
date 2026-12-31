@@ -7,14 +7,14 @@ a ShakeMap of the USGS has it, which FEMA says to use.
 Bend and strength meet where the building, which gives way and so takes energy out of the shaking, needs just this shaking to come
 this far. That point is the lesser of two: one for s, one for l. So each is worked out once along all bends (reach). Both are the
 middle of what is likely.
-How far buildings stray from it, the spread: the manual prints one for each type (harm, the last four) that also holds how unsure the
-shaking is. For a map of the USGS FEMA's program takes smaller ones, which are in the program and not in the manual (5.4.2.3; user guide
-7.1.2.1, 10.3.2). SPREAD is what the manual gives for the damage alone, the same for all types (5.4.3). With it wood buildings come out
-within a tenth of what the program gave the State of California for the same two earthquakes (cities/la/bake/hindcast.py); with
-the printed ones, ten times as many."""
+How far buildings stray from it, the spread: what the manual prints for each type and level of damage (harm, the last four). It also
+holds how unsure the shaking is, so it is the one for an earthquake that has not happened (user guide 7.1.2.1: "original baseline
+values for use with typical scenario earthquakes"). FEMA's program has smaller ones as well, for USGS maps of earthquakes that did
+happen, whose shaking was recorded (5.4.2.3); those are not in the manual, so they are not here either, and what this gives for a
+past earthquake (cities/la/bake/hindcast.py) runs high."""
 import json, os, numpy as np
 from scipy.special import ndtr, ndtri
-T = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/hazus.json', encoding='utf8')); D = np.geomspace(.005, 400, 1400); SPREAD = .4  # inches; standard deviations of the logarithm
+T = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/hazus.json', encoding='utf8')); D = np.geomspace(.005, 400, 1400)  # inches
 LONG = lambda M: 0 if M <= 5.5 else 1 if M < 7.5 else 2  # how long it lasts wears a building down: short, middling, long
 def reach(t, code, long, M):
     """The shaking at 0.3 and at 1 s that bends type t by each D."""
@@ -29,7 +29,7 @@ def reach(t, code, long, M):
 def odds(type, s, l, M):
     """The odds of slight, moderate, heavy and complete damage or worse, in an earthquake of magnitude M."""
     t, code = type.split('.'); h = np.array(T['types'][t]['harm'][code]); q = lambda x, a: np.interp(np.log(np.maximum(x, 1e-6)), np.log(a) + np.arange(len(a)) * 1e-12, np.log(D)); n = reach(t, code, LONG(M), M)
-    p = ndtr((np.minimum(q(s, n[0]), q(l, n[1]))[..., None] - np.log(h[:4])) / SPREAD); return p
+    p = ndtr((np.minimum(q(s, n[0]), q(l, n[1]))[..., None] - np.log(h[:4])) / h[4:]); return p
 if __name__ == '__main__':
     # that table supposes a strong earthquake on firm soil: 2.5 times the jolt at 0.3 s and about 1.5 times at 1 s
     x = np.geomspace(.02, 8, 200); R = []

@@ -8,6 +8,8 @@ import { type Hit, type Shown, slants, type WhatIf } from '../live/whatif.ts';
 import { h } from './dom.ts';
 
 const WORDS = CITY.text?.quakes?.whatif;
+/** What the numbers do not hold, and how far off they may be. */
+const SURE = ['Not counted: fires, and tall buildings swaying in long, slow shaking.', WORDS?.note].filter(Boolean).join(' ');
 /** How the name of a kind ends where no record says what the buildings are made of. */
 const UNSURE = 'material not on record';
 /** A number no finer than it is known: two digits, or one below 100. */
@@ -61,13 +63,13 @@ export class WhatIfPane {
       ...(harm ? [
         h('div', { class: 'ramp' }, h('p', { class: 'quiet' }, 'The share of buildings that would have heavy damage or worse. Zoom in and each building shows this for its kind, not for that exact building. Those under 0.1%, or without a record, keep their usual color.'), h('div', {}, ...HARM.map((b) => h('span', {}, h('i', { style: `background:${b.css}` }), b.name)))), where,
         h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, ...['Damage', 'Buildings'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...DAMAGE.map((d, i) => h('tr', {}, h('th', { scope: 'row' }, d.name, h('small', {}, d.is)), h('td', {}, rough(by[4 - i])))))),
-        h('p', { class: 'quiet' }, `Estimates for ${rough(this.w.meta!.count)} buildings. The real numbers could be less than half of these, or double.`),
+        h('p', { class: 'quiet' }, `Estimates for ${rough(this.w.meta!.count)} buildings. ${SURE}`),
         odds(worst.slice(0, 6), 'Kinds most at risk'), worst.length > 6 ? h('p', { class: 'quiet' }, `Least at risk: ${((t) => t[0].toLowerCase() + t.slice(1))(worst.at(-1)![0])}, ${percent(worst.at(-1)![1])}.`) : null,
         towns.length ? odds(towns.map((p) => [p.name, p.heavy / p.n]), 'Areas most at risk') : null,
       ] : [
         shakeTable(felt), where,
         h('p', {}, `${many === 'Few' ? 'Few' : `About ${many}`} buildings would have heavy damage or worse. `, h('button', { class: 'qgo', onclick: () => this.w.setView('damage') }, 'See the damage')),
-        h('p', { class: 'quiet' }, `The real number could be less than half of this, or double. The table counts the ${rough(this.w.meta!.count)} buildings we have records for.`),
+        h('p', { class: 'quiet' }, `${SURE} The table counts the ${rough(this.w.meta!.count)} buildings we have records for.`),
       ]),
     ].filter(Boolean) as Node[]));
   }

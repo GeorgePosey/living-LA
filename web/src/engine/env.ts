@@ -17,7 +17,7 @@ export const U = {
   /* weather that differs across a large map (web/src/live/localweather.ts): cloud, snow lying, wet ground and falling rain or snow in the four channels, over a box of the map; off, the four single values above hold everywhere. uThick is how far cloud dims the sun where the view is. */
   uWxT: { value: null as THREE.Texture | null }, uWxBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uWxOn: f(0), uThick: f(0), /* rain or snow falling everywhere, where one reading holds for the whole map */ uFall: f(0),
   /* an earthquake laid over the map (web/src/live/quakes.ts): its shaking on the Modified Mercalli scale over a box of the map, how far it is faded in, what it is (0 shaking, 1 damage, 2 zones to click), and where it began (x, z), how far it has spread, how bright its front is */
-  uQk: { value: null as THREE.Texture | null }, uQkBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uQkAt: { value: new THREE.Vector4() }, uQkOn: f(0), uQkHarm: f(0),
+  uQk: { value: null as THREE.Texture | null }, uQkBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uQkAt: { value: new THREE.Vector4() }, uQkOn: f(0), uQkHarm: f(0), /** how near buildings are drawn one by one, metres (tiles.ts) */ uFull: f(2100),
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
   uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };
@@ -70,7 +70,7 @@ vec3 lit(vec3 alb, vec3 N, vec3 wp, float ao){
   vec3 moon=vec3(.10,.14,.24)*uMoon*max(dot(N,uMoonDir),0.);
   return alb*(uSunCol*ndl*sh+(amb+moon)*ao+uFlash*vec3(1.6,1.7,2.1));
 }
-uniform highp sampler2D uQk; uniform vec4 uQkBox,uQkAt; uniform float uQkOn,uQkHarm; float own=0., wet=0.; // a building's own place on the damage colors, for one that has it; below 0, no record. And water, which takes no color
+uniform highp sampler2D uQk; uniform vec4 uQkBox,uQkAt; uniform float uQkOn,uQkHarm,uFull; float own=0., wet=0.; // a building's own place on the damage colors, for one that has it; below 0, no record. And water, which takes no color
  const vec3 QH[${QH.length}]=vec3[${QH.length}](${QH.join(',')}); const vec3 QK[${QK.length}]=vec3[${QK.length}](${QK.join(',')});
 // the maps of an earthquake between their cells, in full: a graphics card's own way has steps too coarse for an even line
 vec2 qk(vec3 wp){ ivec2 z=textureSize(uQk,0); vec2 p=(wp.xz-uQkBox.xy)/uQkBox.zw*vec2(z)-.5, f=fract(p); ivec2 a=ivec2(floor(p)), o=ivec2(0), e=z-1; return mix(mix(texelFetch(uQk,clamp(a,o,e),0).rg,texelFetch(uQk,clamp(a+ivec2(1,0),o,e),0).rg,f.x),mix(texelFetch(uQk,clamp(a+ivec2(0,1),o,e),0).rg,texelFetch(uQk,clamp(a+1,o,e),0).rg,f.x),f.y); }
@@ -81,8 +81,8 @@ vec3 shaken(vec3 c, vec3 wp, vec3 cam){
   if(uQkHarm>.5&&own<0.) return c; float r=distance(wp.xz,uQkAt.xy), px=uPx*distance(wp,cam), has; vec2 q=qk(wp); has=smoothstep(.1,.75,q.g); float m=clamp(q.r,1.,${QK.length - 0.01}), l=dot(c,vec3(.25,.6,.15)), d=fract(m+.5); if(uQkHarm>.5&&own>0.) m=min(own,${(QK.length-.01).toFixed(2)});
   // one color to a level, or to a band of the damage, so that neighbors do not run together
   float e=clamp(fwidth(m),.05,.45), n=uQkHarm>.5?m-.5:max(m,1.); int i=int(min(n,${(QK.length-.01).toFixed(2)})); float s=smoothstep(.5-e,.5+e,fract(n)); vec3 t=uQkHarm<.5?mix(QK[i-1],QK[i],s):own>0.?QH[int(m)]:mix(QH[i],QH[i+1],s); float w=max(900.,px*3.), k=(r-uQkAt.z)/w, on=uQkOn*smoothstep(0.,-1.,k);
-  // damage: the worst are the darkest, so they are laid on more plainly; close by, each building tells its own and the ground steps back
-  if(uQkHarm>.5) return mix(c,t*(l*1.15+.16+.05*uNight)*mix(own>0.?1.22:1.,own>0.?1.25+1.1*uNight:2.1-uNight,smoothstep(4.5,6.5,m)),on*(own>0.?.9*step(2.,m):(1.-wet)*has*mix(.12-.1*uNight,.82,smoothstep(1.3,4.,px))*smoothstep(2.-e,2.+e,m)))+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
+  // damage: the worst are the darkest, so they are laid on more plainly; close by, where each building has its own (uFull), the ground steps back
+  if(uQkHarm>.5) return mix(c,t*(l*1.15+.16+.05*uNight)*mix(own>0.?1.22:1.,own>0.?1.25+1.1*uNight:2.1-uNight,smoothstep(4.5,6.5,m)),on*(own>0.?.9*step(2.,m):(1.-wet)*has*mix(.12-.1*uNight,mix(.82,.95,smoothstep(6.-e,6.+e,m)),smoothstep(uFull*.6,uFull+700.,distance(wp,cam)))*smoothstep(2.-e,2.+e,m)))+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
   on*=1.-wet; c=mix(c,t*(l*1.2+.12+.03*uNight)*mix(1.45,.62,smoothstep(5.6,9.2,m)),on*mix(.74,.94,smoothstep(1.,14.,px))*smoothstep(1.5,2.6,m)); c=mix(c,t*(l*.5),on*.5*smoothstep(1.6,.6,min(d,1.-d)/max(fwidth(m),1e-5))*smoothstep(12.,40.,px)*step(1.6,m));
   return c+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
 }

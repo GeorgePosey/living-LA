@@ -77,6 +77,12 @@ has been repaired. Each lot shows **the furthest step on record for it**:
   building is further than that word, the permit counts.
 - In the two cities the main building counts first. A second home counts only where there is no permit for a main building. A garage alone never puts a lot further than "Permit issued" where a house was lost.
 - About 250 lots are counted for a second home or a garage because nothing further is on record for a main house. Their cards say so. 29 of them are among the finished ones. Where the main building has its own application (27 lots), the card says that too.
+- **The table in the Analysis panel counts homes** once there is a permit, as the county and the news do, and lots where there is none yet.
+  A house and a second home on one lot are two homes. A duplex or an apartment building is one, because the permits do not reliably say how many homes
+  are in it. The 133 lots whose permits are all for a garage or another building that is not a home are named below the table. Homes on shared
+  lots count as homes too, so the parts of the table do not add up to the number of lots.
+- **Other totals can differ from ours.** Some count permits, or repairs, garages and lots that lost no building. And homes are finished every week,
+  so two totals can only be compared for the same day.
 - The city gives each change to a permit a number of its own, sometimes from another office. We read all of them as one building.
 - **Shared lots** (849) are homes that stand on the same piece of land: condominiums mostly, and a mobile home park of 29. A permit there can be for one building or for many, and the records do not always say which. The card gives the furthest step of any building on that land and says that it may be another one.
 - Several houses can also stand on one ordinary lot. A visit to one of them makes the whole lot "Under construction", and the map picks an outline for each permit by its size. So a card can show the permit of the house next to it.

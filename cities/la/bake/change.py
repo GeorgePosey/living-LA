@@ -365,7 +365,9 @@ for F in FIRES:
     log('  drawn: finished', drawn[3], 'under construction', drawn[2], 'permit issued', drawn[1], '| permits without a place', dict(left), '| lots without an outline', nowhere); log('  lots by stage', {LOT[k]: v for k, v in st.most_common()})
     chief = lambda a: ahead(a).get('m', lot(a)); hand = sorted({(c['apn'], c['permit_nbr']) for c in UNREAD if c['apn'] in who and c['apn'] not in CONDO and not DEAD.match(c['status_desc']) and chief(who[c['apn']]) in ((0, -1) if 'issue_date' in c else (0,))})
     if hand: log('  marked as wildfire projects and not read as a rebuilding; look at them by hand (checked.json):', hand)
-    X = np.array([b['p'].bounds for b in B_]); AREAS.append(dict(id=F['id'], name=F['name'], event=SURVEYS[F['id']]['name'], view=F['view'], box=[round(X[:, 0].min() - 150), round(-X[:, 3].max() - 150), round(X[:, 2].max() + 150), round(-X[:, 1].min() + 150)], lots=dict(all=len(lots), done=st[3], rising=st[2], permit=st[1], plans=st[-1], none=st[0], condos=st[8], unknown=st[9]), silent=sorted({a['LCITY'] for _, a in lots if lot(a) == 9})))
+    # the table counts homes once there is a permit, as the county and the news do; a lot whose permits are all for a garage or a shop has none to count
+    HOME = ('House', 'Homes', 'Second home on the lot'); hs = collections.Counter(c['s'] for cs in by.values() for c in cs if c['k'] in HOME); other = sum(lot(a) in (1, 2, 3) and not any(c['k'] in HOME for c in by.get(a['AIN'], [])) for _, a in lots)
+    X = np.array([b['p'].bounds for b in B_]); AREAS.append(dict(id=F['id'], name=F['name'], event=SURVEYS[F['id']]['name'], view=F['view'], box=[round(X[:, 0].min() - 150), round(-X[:, 3].max() - 150), round(X[:, 2].max() + 150), round(-X[:, 1].min() + 150)], lots=dict(all=len(lots), done=st[3], rising=st[2], permit=st[1], plans=st[-1], none=st[0], condos=st[8], unknown=st[9]), homes=dict(done=hs[3], rising=hs[2], permit=hs[1]), other=other, silent=sorted({a['LCITY'] for _, a in lots if lot(a) == 9})))
 
 # a source that answers with half of what it had is a fault there, not news from here
 try: OLD = json.load(open(f'{OUT}/change/meta.json'))['areas']
@@ -380,6 +382,6 @@ M = dict(name='The 2025 fires', records=[dict(name='Los Angeles County permits',
 M['v'] = hashlib.sha256(H.digest() + json.dumps(M).encode()).hexdigest()[:10]; json.dump(M, open(f'{NEW}/meta.json', 'w'), separators=(',', ':'))
 for a in AREAS:
     o = next((o['lots'] for o in OLD if o['id'] == a['id']), None); L = a['lots']
-    log(' ', a['name'] + ':', ', '.join(f"{w} {L[k]}" + (f" ({L[k] - o.get(k, 0):+d})" if o and L[k] != o.get(k, 0) else '') for k, w in dict(done='finished', rising='under construction', permit='permit issued', plans='applied', none='no application', condos='condominiums', unknown='no record').items()))
+    log(' ', a['name'] + ':', ', '.join(f"{w} {L[k]}" + (f" ({L[k] - o.get(k, 0):+d})" if o and L[k] != o.get(k, 0) else '') for k, w in dict(done='finished', rising='under construction', permit='permit issued', plans='applied', none='no application', condos='condominiums', unknown='no record').items()), '| homes:', ', '.join(f'{w} {a["homes"][k]}' for k, w in dict(done='finished', rising='under construction', permit='permit issued').items()), '| lots with a permit for no home', a['other'])
 shutil.rmtree(f'{OUT}/change', ignore_errors=True); os.rename(NEW, f'{OUT}/change'); log('change layer', M['v'], len(TILES), 'tiles', f'{size / 1e6:.1f} MB')
 json.dump(AUDIT, open(f'{SRC}/audit.json', 'w'))   # every lot with what was made of it, for whoever checks this

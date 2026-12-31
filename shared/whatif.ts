@@ -67,17 +67,23 @@ export const away = (f: Plane) => (x: number, n: number) => {
 };
 /** The share of a normal distribution below z. */
 export function below(z: number) { const t = 1 / (1 + 0.2316419 * Math.abs(z)), p = 0.3989422804 * Math.exp((-z * z) / 2) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - p : p; }
-/** The odds of every type of building, as tools/bake/whatif.py wrote them: z, and the steps of s and of l (from, to, how many). */
-export interface Odds { z: Int16Array; s: [number, number, number]; l: [number, number, number] }
+/** The odds of every type of building, as tools/bake/whatif.py wrote them: z, for each of the magnitudes m, and the steps of s and of l (from, to, how many). */
+export interface Odds { z: Int16Array; m: number[]; s: [number, number, number]; l: [number, number, number] }
 /** Shaking lasts longer in a bigger earthquake, and wears a building down: short, middling, long. */
 const lasts = (M: number) => (M <= 5.5 ? 0 : M < 7.5 ? 1 : 2);
+/** In the file each magnitude of a type is kept as the difference from the one before it: add them up, in place. */
+export function unpack(T: Odds): Odds { const { z, m } = T, n = 4 * T.s[2] * T.l[2]; for (let a = 0; a < z.length; a += n * m.length) for (let k = a + n; k < a + n * m.length; k++) z[k] += z[k - n]; return T; }
+/** The two magnitudes of the table that shake for as long as M does and lie to both sides of it, and how far it is from the first to the second. */
+export function between(m: number[], M: number): [number, number, number] {
+  let a = -1, b = -1; m.forEach((v, i) => { if (lasts(v) !== lasts(M)) return; if (v <= M && (a < 0 || v > m[a])) a = i; if (v >= M && (b < 0 || v < m[b])) b = i; }); if (a < 0) a = b; if (b < 0) b = a; return [a, b, a === b ? 0 : (M - m[a]) / (m[b] - m[a])];
+}
 /** Where s and l lie among the steps, for odds(). */
 export function place(T: Odds, s: number, l: number): [number, number, number, number] {
   const f = (v: number, [a, b, n]: [number, number, number]) => Math.min(n - 1.0001, Math.max(0, (Math.log(Math.max(v, 1e-6) / a) / Math.log(b / a)) * (n - 1))), i = f(s, T.s), j = f(l, T.l); return [i | 0, j | 0, i % 1, j % 1];
 }
 /** The odds of slight, moderate, heavy and complete damage or worse, for a building of type t (from 1) in an earthquake of magnitude M. */
 export function odds(T: Odds, t: number, M: number, [i, j, a, b]: readonly [number, number, number, number]): [number, number, number, number] {
-  const ns = T.s[2], nl = T.l[2], at = (d: number) => { const k = ((((t - 1) * 3 + lasts(M)) * 4 + d) * ns + i) * nl + j, z = T.z; return below(((z[k] * (1 - b) + z[k + 1] * b) * (1 - a) + (z[k + nl] * (1 - b) + z[k + nl + 1] * b) * a) / 1000); }; return [at(0), at(1), at(2), at(3)];
+  const ns = T.s[2], nl = T.l[2], z = T.z, [u, v, w] = between(T.m, M), one = (q: number, d: number) => { const k = ((((t - 1) * T.m.length + q) * 4 + d) * ns + i) * nl + j; return (z[k] * (1 - b) + z[k + 1] * b) * (1 - a) + (z[k + nl] * (1 - b) + z[k + nl + 1] * b) * a; }, at = (d: number) => below((w ? one(u, d) * (1 - w) + one(v, d) * w : one(u, d)) / 1000); return [at(0), at(1), at(2), at(3)];
 }
 
 /** What a building may be: where its name stands among the names, then a type and its share, and so on. */

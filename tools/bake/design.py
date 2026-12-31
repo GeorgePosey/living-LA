@@ -2,7 +2,7 @@
 (earthquake.usgs.gov/ws/designmaps), which FEMA's study of building codes used too ("Building Codes Save", 2020, appendix F).
   design.py <G>    writes <G>/quakes/design.json: a grid (w, n, d, nx, ny), and for each edition s and l: for the two older ones the
                    mapped shaking at 0.2 s and 1 s on rock (Ss, S1), for the newest what to design for on the ground there (SDS, SD1), in g
-asce7-05: codes of 2006 and 2009; asce7-10: 2012 and 2015; nehrp-2020: the newest."""
+asce7-05: codes of 2006 and 2009, for what was built from 2009 to 2014; asce7-10: 2012 and 2015, for 2015 to 2020 (FEMA's table C-9); nehrp-2020: the newest."""
 import glob, json, os, re, ssl, sys, time, urllib.request, certifi, numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from scipy.ndimage import map_coordinates

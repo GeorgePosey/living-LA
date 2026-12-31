@@ -1,4 +1,4 @@
-"""The what-if damage tried on earthquakes that happened, and on scenarios the State ran through FEMA's own Hazus: what ours gives,
+"""The what-if damage tried on earthquakes that happened, and on scenarios the State ran through FEMA's own Hazus: our estimates,
 next to what was reported or what FEMA's program gave (METHODOLOGY-EARTHQUAKES.md).
   hindcast.py <G> [id ...]    reads <G>/quakes: stock.npz, types.npz, lacity.json, and raw/<id>.grid.xml, the USGS map of an earthquake, or
                               scen/<id>.xml, of a scenario

@@ -106,6 +106,50 @@
         ]
       }
     },
+    "floods": {
+     "name": "Floods",
+     "about": "How rare the coming rain is, and what heavy rain could flood",
+     "water": "These are estimates, not predictions, from a flood study by the University of California, Irvine. Each depth is the average over a lot, not the depth at the door, and the study does not show the water in the streets. Water under 1 inch is not counted.",
+     "damage": "These are estimates, not predictions. They use FEMA’s flood damage method and the depths from a study by the University of California, Irvine. FEMA says its method is more reliable for many buildings together than for a single one. Not counted: what is inside the buildings, and water that moves fast or carries mud.",
+     "how": [
+      [
+       "A best effort",
+       "This is a best-effort estimate of what heavy rain could flood, not a prediction and not an official map. For your own safety go by the National Weather Service. To find out whether you need flood insurance, go by FEMA’s official maps.\n\nIt joins four public sources: the rain forecast, NOAA’s tables of how rare heavy rain is, a flood study by the University of California, Irvine, and FEMA’s flood damage method, called Hazus. The makers of the study and FEMA did not check what we did with their work."
+      ],
+      [
+       "The rain",
+       "The forecast comes from Open-Meteo, which combines weather models of the US and other weather services. We ask it for about 200 places on this map every three hours and fill in the ground between them. Forecasts of heavy rain can be far off, more so after the first two or three days. The colors go by the wettest 24 hours of the next 7 days at each place.\n\nHow rare that is comes from NOAA Atlas 14, the tables engineers use. “Every 100 years” is an average over a very long time. It means a 1% chance in any one year, and it can happen two years in a row. Under What if, the same amount falls everywhere. In a real storm the mountains get several times as much as the coast."
+      ],
+      [
+       "The water",
+       "The depths are from a study by Jochen Schubert, Katharine Mach and Brett Sanders, published in the journal Earth’s Future in 2024. They modeled the whole Los Angeles basin in squares of 3 meters (10 feet) and published the average depth on about 1.8 million lots. We use their version that counts storm drains.\n\nThey worked out two floods: one with a 5% chance of happening in any year (1-in-20) and one with a 1% chance (1-in-100). We show the first where the rain is as rare as that, and the second where it is rarer still. This link between the rain and the flood is ours. A real flood also depends on how fast the rain falls, how wet the ground already is, and what the dams and the sea are doing. For more common rain the study has no flood, and for rarer rain than 1-in-100 the real one could be worse than what you see."
+      ],
+      [
+       "What the depths mean",
+       "Each depth is the highest of three floods: from rain that cannot drain away, from rivers, and from the sea. The published data does not say which of the three it is. It is the middle estimate, and the range around it is large: for the 1-in-100 flood, without storm drains, the authors estimate that between 197,000 and 874,000 people could have more than 1 foot of water, with 425,000 in the middle.\n\nThe study assumes that no rain soaks into the ground. It could only be checked in a general way, because there are few measurements of past floods here, and its authors say that better checks are needed. Flood models are least certain for a single property."
+      ],
+      [
+       "Where no study was made",
+       "The study covers the Los Angeles basin and the San Fernando and San Gabriel valleys. It does not cover Santa Clarita, the Antelope Valley, most of Malibu, or Orange, Ventura and San Bernardino counties. Those areas have stripes in the Water and Damage views. We did not fill them in from another source. The rain and FEMA’s flood zones cover the whole map."
+      ],
+      [
+       "Damage",
+       "We use the damage curves FEMA prints in its manual (Hazus 7.0). They go by what a building is used for, how many floors it has, whether it has a basement, and how deep the water stands above its ground floor. FEMA prints curves for river floods and for the coast. We use the ones for rivers everywhere, because the study does not say which kind of flood it is.\n\nThe use, the floors and the foundation of each building come from the National Structure Inventory of the US Army Corps of Engineers, which estimates many of them. How high the ground floor stands comes from FEMA’s table for each kind of foundation, before and after a city joined the national flood insurance program. The colors show the share of what it would cost to replace the building. FEMA calls over 50% substantial damage. In a high-risk flood zone, such a building usually has to be brought up to today’s flood rules."
+      ],
+      [
+       "What we count",
+       "We count each building in the National Structure Inventory that stands on a lot of the study, about 2 million. The people are the study’s own estimate for each lot, from the 2020 Census. As a check, we added up its people and property on lots with more than 1 foot of water, without storm drains. That came to 425,000 people and $56 billion, the same as the study reports."
+      ],
+      [
+       "FEMA’s flood zones",
+       "The white outline is the area where FEMA’s official maps expect a flood with a 1% chance or more in any year. The study finds many more people at risk than live in these zones, mostly from rain that cannot drain away, which FEMA’s maps leave out."
+      ],
+      [
+       "What is left out",
+       "Mud and debris that flow off burned hills, dams that fail, water that moves fast enough to knock a building down, flooded streets and freeways, damage to what is inside a building, and rising seas. After the 2025 fires, mudflows are a real danger below the burned hills, even in ordinary rain."
+      ]
+     ]
+    },
     "change": {
       "name": "2025 Wildfires",
       "about": "Altadena and Pacific Palisades before the fires, right after them, and as they are being rebuilt now",

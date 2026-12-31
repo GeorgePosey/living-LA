@@ -70,5 +70,53 @@
   },
   "limitations": "Reads echoes, not drops: a beam can pass over low drizzle, so a station's own report of rain counts beside it.",
   "adapter": "server/src/adapters/env/_weathermap.ts"
+ },
+ {
+  "id": "rain-ahead",
+  "name": "Rain expected in the next 7 days at about 200 places across the map",
+  "provider": "Open-Meteo",
+  "category": "weather",
+  "docs": "https://open-meteo.com/en/docs",
+  "endpoint": "https://api.open-meteo.com/v1/forecast",
+  "dataType": "JSON, model",
+  "coverage": "The whole map, a point about every 9 km",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "10,000 calls a day, each place counting as one; asked every 3 hours, about 1,700",
+  "updateFrequency": "hourly",
+  "observedLatency": "0.3 s",
+  "license": "CC BY 4.0, non-commercial free tier",
+  "class": "forecast",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-31",
+   "result": "see cities/la/registry/_status.json"
+  },
+  "limitations": "A weather model's forecast, good to a few days and rough past that. Says nothing of how fast the rain falls within the hour.",
+  "adapter": "server/src/adapters/env/_weathermap.ts"
+ },
+ {
+  "id": "flood-warnings",
+  "name": "Flood warnings, watches and advisories in force",
+  "provider": "NOAA/NWS",
+  "category": "weather",
+  "docs": "https://www.weather.gov/documentation/services-web-api",
+  "endpoint": "https://api.weather.gov/alerts/active?area=CA",
+  "dataType": "GeoJSON",
+  "coverage": "Los Angeles, Orange, Ventura and San Bernardino counties",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; asked every 2 minutes",
+  "updateFrequency": "at once",
+  "observedLatency": "0.3 s",
+  "license": "US public domain",
+  "class": "real-time",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-31",
+   "result": "see cities/la/registry/_status.json"
+  },
+  "limitations": "Named by area as the service words it; San Bernardino County reaches far past this map.",
+  "adapter": "server/src/adapters/env/_warnings.ts"
  }
 ]

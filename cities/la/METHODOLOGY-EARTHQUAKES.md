@@ -12,9 +12,13 @@ Best effort, not a forecast. Nothing here says whether one building is safe.
 
 ## What if
 
-1. **Shaking.** The ten USGS scenarios use the USGS's own maps, for the whole fault breaking. One of your own uses the formula of Boore, Stewart, Seyhan and Atkinson (2014), with the USGS's map of how soft the ground is.
+1. **Shaking.** The ten USGS scenarios use the USGS's own maps, for the whole fault breaking. One of your own is worked out the way the USGS works out its scenarios (`shared/ground.ts`), with the USGS's newer map of how soft the ground is.
+   - **The formulas:** four published in 2014, each counting the same: Abrahamson, Silva and Kamai; Boore, Stewart, Seyhan and Atkinson; Campbell and Bozorgnia; Chiou and Youngs. They go by the magnitude, how far the place is from the break, how deep and how steep the fault is, which way it slips, whether the place is above the slant, and the ground. They are for the average direction. The USGS maps show the stronger of two, so the USGS multiplies by 1.1 for peak acceleration and speed, 1.14 at 0.3 seconds and 1.2 at 1 second (Beyer and Bommer 2006), and so do we.
+   - **The scale of 1 to 10:** by the peak speed of the ground and the magnitude (Worden and others 2012), as on the USGS scenario maps.
+   - **Checked:** on eleven USGS scenario maps, at 1,728 places, with the ground at each place worked back from the maps themselves, what is left over is about 2%. With Boore's formula alone it is 7%. No number here is ours.
+   - **What still differs from the USGS maps:** they use an older map of the ground, which is softer in the hills. Terms for deep basins are left at what the formulas expect for the ground, as in the USGS scenarios.
    - **Where it can start:** on 13 faults, the ten of the scenarios plus Northridge, San Gabriel and Malibu Coast. Their shapes, with slant and depth, are the ones the USGS uses for its scenarios. The zone on the map is the ground above the fault and 1.6 km (a mile) around it. The magnitude stops at that of the USGS scenario.
-   - **What breaks:** a piece 10^(0.59 M − 2.44) km long and 10^(0.32 M − 1.01) km wide down the slope (Wells and Coppersmith 1994), around the place picked, and never more than the fault itself. The formula goes by the distance to the ground above that piece.
+   - **What breaks:** a piece 10^(0.59 M − 2.44) km long and 10^(0.32 M − 1.01) km wide down the slope (Wells and Coppersmith 1994), around the place picked, and never more than the fault itself. The formulas go by the distance to that piece.
    - **What this leaves out:** smaller faults, and faults nobody knows about yet. Northridge in 1994 was on one of those.
    - **Where a scenario starts:** where the USGS puts it, mostly halfway along the fault and about 60% of the way down. Most faults here slant, so the star can lie up to 8 km (5 miles) from the fault's upper edge.
 2. **Buildings.** Sorted the way FEMA sorts California's (`cities/la/bake/kinds.py`, table below). One for each property in Los Angeles County, the largest; elsewhere, every building of the national inventory. About 4,000 properties have no usable record and are left out.
@@ -23,7 +27,6 @@ Best effort, not a forecast. Nothing here says whether one building is safe.
    - The shaking comes in as two numbers: how the ground moves at 0.3 seconds, which is what bends low buildings, and at 1 second, for taller ones. Longer shaking in a bigger earthquake wears a building down more.
    - Where the two meet is how far that type bends. FEMA's tables say how far is slight, moderate, heavy and complete damage. The odds spread out around that, as widely as FEMA prints for each type.
    - The USGS maps go in as published, which is how FEMA says to use the method.
-   - For a place of your own, the shaking comes from the formula. Near a fault the USGS scenario maps come out stronger than it, by 31% at 0.3 seconds and 45% at 1 second over twelve of them. Part of that is that the maps show the stronger of two directions. So the formula is raised by that much, to agree with the named faults. The two numbers are ours, not the paper's or FEMA's. `tools/dev/own-vs-usgs.ts` finds 32% and 44% on the ten scenarios.
    - The odds are worked out beforehand for six magnitudes from 5 to 7.8, and the page goes evenly between those that shake for as long.
 
 4. **Colors.** Five flat bands, by the share of buildings with heavy or complete damage: under 1%, 1 to 2%, 3 to 9%, 10 to 29%, and 30% or more. From above it is the share of all buildings in an area of about a kilometer (0.6 miles); close by, the share for that type of building in that place. Under 0.1%, or without a record, there is no color. The bands begin where rounding brings the next whole percent, so the color and the number on the card always agree.
@@ -38,7 +41,7 @@ Best effort, not a forecast. Nothing here says whether one building is safe.
 | Height | A building counts as tall only if a second source says so. Otherwise it is low | The same: measured from the air, and 4 to 7 floors need a record that agrees |
 | Code it was built to | By year: before 1941 none, 1941 to 1975 moderate, 1976 to 1996 high. Wood houses before 1941 count as moderate. From 1997, by what the code of the time asked for at that place, its soil and, from 2000 to 2008, its distance to a fault | The same rules, with the USGS design maps. Which faults count as near, and as the fastest, is our reading of the code of 1997 |
 | Hospitals, schools, emergency services | A stronger grade from 1976 | The same |
-| Shaking | A USGS ShakeMap is "strongly recommended". For a place of one's own the program has formulas from 2008 | USGS maps for the named faults. For a place of your own, the 2014 edition of one of those formulas, raised to agree with the USGS maps |
+| Shaking | A USGS ShakeMap is "strongly recommended". For a place of one's own the program has formulas from 2008 | USGS maps for the named faults. For a place of your own, the 2014 editions of those formulas, put together the way the USGS does for its scenarios |
 | Damage | Strength against shaking, by its tables | The same tables, step by step |
 | Spread of the odds | Two sets. The one in the manual is for "typical scenario earthquakes" and is "highly recommended" (user guidance 7.1.2.1). A smaller one, only in the program, is for USGS maps "for actual earthquakes", whose shaking was recorded (technical manual 5.4.2.3) | The one in the manual, type by type: these earthquakes have not happened |
 | Ground that sinks or slides | Optional, needs extra maps | Left out, as in the State's own runs |
@@ -70,7 +73,7 @@ The state geological survey ran FEMA's program, Hazus 6.1, on 87 USGS scenarios.
 | **All** | **73,652** | **160,556** | **155,394** | **300,344** |
 
 - **Ours are about twice the State's, and nearly all of that is wood: ten and eight times as many.** The State's runs cover 9 and 13 counties, with 6.6 million buildings in the first. This map has 2.6 million, so if everything else were the same ours would be lower.
-- **The reason is the spread.** The State loaded each scenario as a "user-defined hazard", and FEMA's program uses its smaller set for any ShakeMap that is loaded, for a scenario as well (user guidance 10.3.2). FEMA does not print that set. So its own program, on the same USGS maps, would show under half of what this page does. With a spread of 0.4 for all types, our wood comes out within 15% of the State's in both.
+- **The reason is the spread.** The State loaded each scenario as a "user-defined hazard", and FEMA's program uses its smaller set for any ShakeMap that is loaded, for a scenario as well (user guidance 10.3.2). FEMA does not print that set. So its own program, on the same USGS maps, would show much less damage than this page does. With a spread of 0.4 for all types, our wood comes out within 15% of the State's in both.
 - Steel, concrete, old brick and mobile homes come out lower than the State's. We count the largest building of a property, the State counts them all, and our records hold fewer of these. A mobile home park is one property, so in Los Angeles County it counts as one building.
 
 ## Tried on real earthquakes
@@ -107,7 +110,9 @@ The ShakeOut study (USGS, 2008) looked at a magnitude 7.8 on the southern San An
 
 FEMA means the method for a city, a county or a region. It judges single buildings only for places like hospitals, or with an engineer's details of the building. So a building's color here is the odds for its kind in that place.
 
-The formula for shaking, as the page uses it, was run on the ten USGS scenarios. Between 90 and 94% of the built-up land is within half a level of the USGS map. With it, the estimates of heavy or complete damage run from 1% lower to 19% higher than with the USGS maps, 10% higher on average (`tools/dev/own-vs-usgs.ts`). A small difference can still move many buildings over the line between two levels: for Puente Hills the formula has 370,000 buildings just inside "violent" where the USGS map has nearly all of them just below it, in "severe". The damage for that one is the same within 1%.
+The shaking as the page works it out for your own earthquake was compared with the ten USGS scenarios, each fault breaking as a whole (`tools/dev/own-vs-usgs.ts`). 96% of the buildings, and 88 to 91% of the built-up land, are within half a level of the USGS map. The estimates of heavy or complete damage are 2 to 12% lower than with the USGS maps, 7% on average. We leave that gap as it is. It comes mostly from the ground: the USGS's newer map has firmer ground in and near the hills than the one its scenarios were made with.
+
+Until December 31, 2026 the page used Boore's formula alone and raised it by 31% and 45% to agree with the USGS maps. Those two numbers were ours, and they are gone.
 
 ## Left out
 
@@ -120,5 +125,7 @@ FEMA's method: [earthquake technical manual, Hazus 6.1](https://www.fema.gov/sit
 The San Andreas study: [The ShakeOut Scenario, USGS Open-File Report 2008-1150](https://nehrpsearch.nist.gov/static/files/USGS/PB2008110436.pdf) (damage: tables 4-10 and 4-11; households: table 6-8), and [Yeh and Olsen 2024](https://doi.org/10.1785/0220240242), with its [correction of 2026](https://doi.org/10.1785/0220260265).
 
 The State's runs: [report on the 87 scenarios](https://www.caloes.ca.gov/wp-content/uploads/Earthquake-Tsunami-Volcano/Hazus/HAZUS-Scenario-Loss-Estimation-Final-Report.pdf), [Puente Hills](https://www.caloes.ca.gov/wp-content/uploads/Earthquake-Tsunami-Volcano/Hazus/Puente-Hills_combined.pdf), [Compton](https://www.caloes.ca.gov/wp-content/uploads/Earthquake-Tsunami-Volcano/Hazards/Compton/Compton_RPT_global-summary-report.pdf).
+
+The shaking of your own earthquake: Abrahamson, Silva and Kamai ([2014](https://doi.org/10.1193/070913EQS198M)), Boore and others ([2014](https://doi.org/10.1193/070113EQS184M)), Campbell and Bozorgnia ([2014](https://doi.org/10.1193/062913EQS175M)), Chiou and Youngs ([2014](https://doi.org/10.1193/072813EQS219M)), with the numbers as kept in [pygmm](https://github.com/arkottke/pygmm); Beyer and Bommer ([2006](https://doi.org/10.1785/0120050210)) and Worden and others ([2012](https://doi.org/10.1785/0120110156)), as in the USGS's own [ShakeMap program](https://usgs.github.io/shakelib/).
 
 USGS ShakeMap, BSSC 2014 scenarios and design maps; Los Angeles County Assessor parcels; National Structure Inventory; the City's outline from the US Census. Tags of 1994: [NISTIR 5396](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf) for the City of Los Angeles, and the state emergency office's count in [Kircher 2003](https://www.conservation.ca.gov/cgs/documents/program-smi/seminar/smip03/Paper5_Kircher.pdf); 1971: [National Bureau of Standards, Building Science Series 40](https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience40.pdf), table 1.4; 1987: [USGS](https://web.archive.org/web/20080916024702/http://earthquake.usgs.gov/regional/states/events/1987_10_01.php).

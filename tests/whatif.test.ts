@@ -1,18 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { HARM, harmAt, percent } from '../shared/shaking.ts';
-import { away, below, between, blend, breakLength, breaks, mercalli, odds, type Odds, place, type Plane, shake, spot, unpack } from '../shared/whatif.ts';
+import { around, mercalli, shaker, shakes } from '../shared/ground.ts';
+import { below, between, blend, breakLength, breaks, odds, type Odds, place, type Plane, spot, unpack } from '../shared/whatif.ts';
 
-const REF = [[5, 3, 300, 0.188602, 7.73129, 0.313879, 0.0731808], [6, 10, 250, 0.247796, 19.8506, 0.691146, 0.302761], [6.7, 0, 400, 0.527393, 56.5121, 1.53454, 0.750487], [7.1, 20, 760, 0.150159, 13.1836, 0.381483, 0.148003], [7.8, 50, 200, 0.163711, 23.0647, 0.448738, 0.290345], [7.8, 5, 1400, 0.271573, 30.94, 0.653546, 0.336322]];
+// magnitude, rake, depth of the start, of the upper edge, dip, width; how far from the ground above, from the break, across, and the ground there (m/s); then g, cm/s, g at 0.3 s and at 1 s.
+// Worked out in Python with formulas checked against pygmm's own code, which reproduce eleven scenario maps of the USGS
+const REF = [
+  [5.2, 180, 9, 6, 90, 8, 4, 7.2, 0, 300, 0.223234, 12.0397, 0.435399, 0.109713],
+  [6.3, 0, 8, 2, 90, 14, 12, 12.166, 0, 240, 0.249855, 26.8121, 0.651494, 0.324007],
+  [7.8, 180, 9, 0, 90, 15.1, 50, 50, 0, 200, 0.168724, 26.4086, 0.447276, 0.293196],
+  [7.1, 90, 10.1, 5.8, 25.9, 16.5, 0, 9, 6, 280, 0.580849, 70.8582, 1.42634, 0.880972],
+  [7.1, 90, 10.1, 5.8, 25.9, 16.5, 9, 14, -9, 520, 0.333639, 31.9534, 0.758527, 0.307934],
+  [7.1, 90, 10.1, 5.8, 25.9, 16.5, 14, 22, 30, 360, 0.300383, 29.6725, 0.741187, 0.341629],
+  [6.7, 30, 11, 1.7, 70, 16.6, 0, 2.4, 1.5, 900, 0.543185, 40.8246, 0.983205, 0.335582],
+  [6.1, 90, 7, 3, 53, 10, 3, 8, 9, 760, 0.323935, 18.9067, 0.61835, 0.174478],
+  [7.2, 90, 9, 1.4, 53, 16, 85, 86, 40, 1400, 0.0364131, 3.00546, 0.057707, 0.0239304]];
+const SCALE = [[7.08, 4.9, 4.69], [7.08, 10.93, 5.79], [7.08, 31.25, 7.23], [7.08, 76.97, 8.47], [7.8, 7.7, 5.27], [7.8, 19.31, 6.53], [7.8, 45.26, 7.7], [7.8, 103.16, 8.83]];
+// 40 km from west to east with a bend at 20, sloping north from 2 to 12 km deep over 10 km of ground; and one that goes straight down
+const SLOPE: Plane = { top: [[0, 0], [20000, 0], [40000, 4000]], low: [[0, 10000], [20000, 10000], [40000, 14000]], z: [2, 12] }, WALL: Plane = { top: [[0, 0], [30000, 0]], low: [[0, 0], [30000, 0]], z: [0, 15] };
 
 describe('an earthquake that has not happened', () => {
-  // REF: magnitude, km, m/s, g, cm/s, g at 0.3 s and at 1 s, worked out in Python with the coefficients as published, which twelve USGS scenario maps were compared with
-  it('shakes the ground as the published formula has it', () => {
-    for (const [M, km, v, pga, pgv, short, long] of REF) { const s = shake(M, km, v); expect(s.pga / pga).toBeCloseTo(1, 3); expect(s.pgv / pgv).toBeCloseTo(1, 3); expect(s.s / short).toBeCloseTo(1, 3); expect(s.l / long).toBeCloseTo(1, 3); }
+  it('shakes the ground as the four published formulas have it', () => {
+    for (const [M, rake, deep, top, dip, wide, jb, rup, x, v, ...want] of REF) { const s = shaker(M, { rake, deep, z: [top, top + 1], dip, wide })(jb, rup, x, v); [s.pga, s.pgv, s.s, s.l].forEach((q, i) => expect(q / want[i]).toBeCloseTo(1, 4)); }
   });
-  it('shakes harder closer, on soft ground and when it is bigger', () => {
-    expect(shake(7, 5, 300).pgv).toBeGreaterThan(shake(7, 20, 300).pgv); expect(shake(7, 20, 250).pgv).toBeGreaterThan(shake(7, 20, 700).pgv); expect(shake(7.5, 20, 300).pgv).toBeGreaterThan(shake(6.5, 20, 300).pgv);
+  it('shakes harder closer, on soft ground, when it is bigger, and above a fault that slants', () => {
+    const at = (M: number, km: number, v: number) => shakes(M, { ...WALL, rake: 180, deep: 9 })(15000, km * 1000, v).pgv; expect(at(7, 5, 300)).toBeGreaterThan(at(7, 20, 300)); expect(at(7, 20, 250)).toBeGreaterThan(at(7, 20, 700)); expect(at(7.5, 20, 300)).toBeGreaterThan(at(6.5, 20, 300));
+    const s = shakes(7, { ...SLOPE, rake: 90, deep: 8 }); expect(s(10000, 3000, 400).s).toBeGreaterThan(1.2 * s(10000, -3000, 400).s);  // both 3.6 km from the break
   });
-  it('puts it on the scale people know', () => { expect(mercalli(0, 0)).toBe(1); expect(mercalli(3, 400)).toBe(10); const s = shake(7.1, 0, 300), m = mercalli(s.pga, s.pgv); expect(m).toBeGreaterThan(8); expect(m).toBeLessThan(9.5); });
+  it('puts it on the scale people know, as the maps of the USGS do', () => {
+    expect(mercalli(6, 0)).toBe(1); expect(mercalli(6, 4000)).toBe(10);
+    // speed and level at places on the USGS map of Puente Hills (7.08) and of San Andreas (7.8)
+    for (const [M, pgv, level] of SCALE) expect(Math.abs(mercalli(M, pgv) - level)).toBeLessThan(0.02);
+  });
   it('looks up the odds of damage, which fall with each worse level and rise with the shaking and with how long it lasts', () => {
     // two types, three lengths, four levels: standard deviations that grow evenly with the logarithm of the shaking, so between the steps they are known too
     const S: Odds['s'] = [0.1, 1, 5], L: Odds['l'] = [0.1, 10, 9], score = (t: number, d: number, lv: number, s: number, l: number) => t + 0.3 * d - 0.5 * lv + 0.6 * Math.log(s) + 0.4 * Math.log(l), z: number[] = [], step = ([a, b, n]: number[], i: number) => a * (b / a) ** (i / (n - 1));
@@ -27,8 +46,6 @@ describe('an earthquake that has not happened', () => {
     const T = unpack({ z: Int16Array.from([...Array(16).fill(-1000), ...Array(16).fill(2000)]), m: [5.5, 5], s: [0.1, 1, 2], l: [0.1, 1, 2] }); expect([...T.z.slice(16)]).toEqual(Array(16).fill(1000)); expect(odds(T, 1, 5.25, place(T, 0.3, 0.3))[2]).toBeCloseTo(0.5, 6); expect(odds(T, 1, 5, place(T, 0.3, 0.3))[2]).toBeCloseTo(below(1), 6);
   });
   it('breaks longer faults for bigger ones', () => { expect(breakLength(6)).toBeCloseTo(12.6, 1); expect(breakLength(7.5)).toBeGreaterThan(90); });
-  // 40 km from west to east with a bend at 20, sloping north from 2 to 12 km deep over 10 km of ground; and one that goes straight down
-  const SLOPE: Plane = { top: [[0, 0], [20000, 0], [40000, 4000]], low: [[0, 10000], [20000, 10000], [40000, 14000]], z: [2, 12] }, WALL: Plane = { top: [[0, 0], [30000, 0]], low: [[0, 0], [30000, 0]], z: [0, 15] };
   it('finds the place on a fault that is nearest to a click', () => {
     let q = spot(SLOPE, 10000, 5000); expect([q.s, q.d, q.x, q.n].map(Math.round)).toEqual([10000, 0, 10000, 5000]); expect(q.v).toBeCloseTo(0.5, 6);
     q = spot(SLOPE, 5000, -3000); expect([q.s, q.v, q.d, q.x, q.n].map((v) => Math.round(v))).toEqual([5000, 0, 3000, 5000, 0]); q = spot(SLOPE, 30000, 7000); expect(q.d).toBe(0); expect(q.v).toBeCloseTo(0.5, 6); expect(q.x).toBeCloseTo(30000, 3);
@@ -38,8 +55,11 @@ describe('an earthquake that has not happened', () => {
     let r = breaks(SLOPE, 5.5, spot(SLOPE, 10000, 5000)); expect(r.long).toBeCloseTo(breakLength(5.5), 6); expect((r.top[0][0] + r.top[1][0]) / 2).toBeCloseTo(10000, 3); expect((r.top[0][1] + r.low[0][1]) / 2).toBeCloseTo(5000, 3); expect(r.z[0]).toBeGreaterThan(2);
     r = breaks(SLOPE, 6.3, spot(SLOPE, 1000, 0)); expect(r.top[0][0]).toBeCloseTo(0, 6); expect(r.z[0]).toBeCloseTo(2, 6); r = breaks(SLOPE, 7.8, spot(SLOPE, 10000, 5000)); expect(r.top.map((p) => p.map(Math.round))).toEqual(SLOPE.top); expect(r.low.map((p) => p.map(Math.round))).toEqual(SLOPE.low); expect(r.z).toEqual([2, 12]);
   });
-  it('measures how far a place is from the ground above the break', () => {
-    const d = away(SLOPE); expect(d(10000, 5000)).toBe(0); expect(d(30000, 7000)).toBe(0); expect(d(10000, -4000)).toBeCloseTo(4, 6); expect(d(10000, 13000)).toBeCloseTo(3, 6); expect(d(-3000, -4000)).toBeCloseTo(5, 6); const w = away(WALL); expect(w(10000, 2500)).toBeCloseTo(2.5, 6); expect(w(10000, 0)).toBeCloseTo(0, 6);
+  it('measures how far a place is from what breaks', () => {
+    const f = around(SLOPE), d = (x: number, n: number) => ({ ...f.at(x, n) }); expect(f.dip).toBeCloseTo(45, 0); expect(d(10000, 5000).jb).toBe(0); expect(d(30000, 7000).jb).toBe(0); expect(d(10000, -4000).jb).toBeCloseTo(4, 6); expect(d(10000, 13000).jb).toBeCloseTo(3, 6); expect(d(-3000, -4000).jb).toBeCloseTo(5, 6);
+    expect(d(10000, -4000).rup).toBeCloseTo(Math.hypot(4, 2), 6); expect(d(10000, 5000).rup).toBeCloseTo(7 * Math.SQRT1_2, 6); expect(d(10000, 5000).x).toBeGreaterThan(3); expect(d(10000, -4000).x).toBeLessThan(-3);
+    const back = around({ top: [...SLOPE.top].reverse(), low: [...SLOPE.low].reverse(), z: SLOPE.z }).at(10000, 5000); expect(back.x).toBeCloseTo(d(10000, 5000).x, 6);
+    const w = around(WALL); expect(w.dip).toBe(90); expect({ ...w.at(10000, 2500) }).toEqual({ jb: 2.5, rup: 2.5, x: 0 }); expect(w.at(33000, -4000).jb).toBeCloseTo(5, 6);
   });
   it('mixes the odds of the types a building may be', () => { const P = [[], [0.5, 0.2, 0.1, 0], [1, 0.8, 0.4, 0.2]]; blend([7, 1, 0.75, 2, 0.25], (t) => P[t]).forEach((v, i) => expect(v).toBeCloseTo([0.625, 0.35, 0.175, 0.05][i], 9)); expect(blend([0, 2, 1], (t) => P[t])).toEqual(P[2]); });
   it('gives a share the band its rounded percent names', () => {

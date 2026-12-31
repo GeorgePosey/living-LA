@@ -155,7 +155,7 @@ def nearest(pt, geoms):
 def match(G, surveys, geoms):
     """For the city's own footprints: (set of those that are gone, {footprint: what was found}, outlines to draw).
     An outline is (polygon, finding). A finding is [event, when, what, kind, 1 if gone]. Two more may follow: how many main
-    buildings were inspected in this one shape, by finding, where some of them stood and some did not, [[what, how many], ...]
+    buildings were inspected in this one shape, by finding, where it was not the same for all of them, [[what, how many], ...]
     or 0; 1 (or 0) for an outline taken from today's map because the old one had none; and when the photo was taken that shows
     it gone, where that is what is known: the finding is then None, or what was found while it still stood.
     What inspectors found standing is not taken off. A house keeps its footprint from the point of a shed beside it, and a
@@ -206,7 +206,7 @@ def match(G, surveys, geoms):
         def mix(ins):
             """What was found at each main building in one shape, where it was not the same for all: the gravest last."""
             c = collections.Counter(int(a) for a in ins if big[a])
-            if len({bool(dead[a]) for a in c}) < 2: return None
+            if len({pts[a][2] for a in c}) < 2: return None
             return [[w.get(f, f), n] for f, n in sorted(collections.Counter(pts[a][2] for a in c).items(), key=lambda t: 1e3 if t[0] in g_ else num(t[0]))]
         PT = STRtree(pt)
         for q, a in whole:
@@ -234,7 +234,10 @@ def match(G, surveys, geoms):
         shared = [b for b in stays if down[b] and up[b]]; PTS = {b: PT.query(geoms[b], predicate='intersects') for b in shared}
         for b in shared:
             if b not in found: found[b] = say(max((a for a in PTS[b] if big[a] and not dead[a]), key=lambda a: rank[a])); n += 1
-            found[b].append(mix(PTS[b]))
+        # a shape that joins buildings with different findings gives the count of each, not the gravest for all of them
+        for b in sorted({int(b) for b in by3 if b not in gone} | set(shared)):
+            ins = PTS[b] if b in PTS else PT.query(geoms[b], predicate='intersects'); m = mix(ins)
+            if m: found[b][3] = '; '.join(sorted({w.get(kinds[a], kinds[a]) for a in ins if big[a]})); found[b].append(m)
         # inspections of destroyed buildings whose place has an outline: its own, or one it stands in or beside
         T = STRtree([q for q, _ in shapes] + [geoms[b] for b in shared]) if shapes or shared else None; D = np.where(dead)[0]
         hit = set(T.query(shapely.points(P[D]), predicate='dwithin', distance=NEAR)[0].tolist()) if T is not None else set()

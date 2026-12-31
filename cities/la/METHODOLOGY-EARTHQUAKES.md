@@ -25,6 +25,8 @@ Best effort, not a forecast. Nothing here says whether one building is safe.
    - The USGS maps go in as published, which is how FEMA says to use the method.
    - For a place of your own, the shaking comes from the formula. Near a fault the USGS scenario maps come out stronger than it, by 31% at 0.3 seconds and 45% at 1 second over twelve of them. Part of that is that the maps show the stronger of two directions. So the formula is raised by that much, to agree with the named faults.
 
+4. **Colors.** Five flat bands, by the share of buildings with heavy or complete damage: under 1%, 1 to 2%, 3 to 9%, 10 to 29%, and 30% or more. From above it is the share of all buildings in an area of about a kilometer (0.6 miles); close by, the share for that type of building in that place. Under 0.1%, or without a record, there is no color. The bands begin where rounding brings the next whole percent, so the color and the number on the card always agree.
+
 ## FEMA's recipe, step by step
 
 | Step | What FEMA does | Here |

@@ -8,8 +8,10 @@ import { type Hit, type Shown, slants, type WhatIf } from '../live/whatif.ts';
 import { h } from './dom.ts';
 
 const WORDS = CITY.text?.quakes?.whatif;
-/** What the numbers do not hold, and how far off they may be. */
-const SURE = ['Not counted: fires, and tall buildings swaying in long, slow shaking.', WORDS?.note].filter(Boolean).join(' ');
+/** What the numbers are, how far off they may be and what they do not hold. */
+const sure = (n: string) => h('p', { class: 'quiet' }, `These are estimates for ${n} buildings, not predictions. ${WORDS?.note ?? 'They are based on FEMA’s method and its odds for scenario earthquakes.'} Not counted: fires, and tall buildings swaying in long, slow shaking.`);
+/** Over the numbers of buildings that are worked out and not counted. */
+const GUESS = 'Buildings (estimated)';
 /** How the name of a kind ends where no record says what the buildings are made of. */
 const UNSURE = 'material not on record';
 /** A number no finer than it is known: two digits, or one below 100. */
@@ -18,7 +20,7 @@ const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 /** How many buildings, in round numbers. */
 export const about = (n: number) => { const s = n < 1000 ? 10 : 10 ** (Math.floor(Math.log10(n)) - 1), v = Math.round(n / s) * s; return n < 10 ? String(Math.round(n)) : v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v.toLocaleString(LOCALE); };
 /** The colors of the shaking, what the USGS expects at each and how many buildings stand there. by: buildings by whole numbers of the scale from 0. */
-export const shakeTable = (by: number[]) => h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, ...['Shaking', 'Damage to expect', 'Buildings'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...LEVELS.map((l, k) => ({ l, n: k === 1 ? 0 : (by[k + 1] ?? 0) + (k === 2 ? by[2] ?? 0 : 0) })).filter((q) => q.n >= 0.5).reverse().map(({ l, n }) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${l.css}` }), l.name), h('td', {}, l.harm), h('td', {}, about(n))))));
+export const shakeTable = (by: number[], count = 'Buildings') => h('table', { class: 'chg qt qtb' }, h('thead', {}, h('tr', {}, ...['Shaking', 'Damage to expect', count].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...LEVELS.map((l, k) => ({ l, n: k === 1 ? 0 : (by[k + 1] ?? 0) + (k === 2 ? by[2] ?? 0 : 0) })).filter((q) => q.n >= 0.5).reverse().map(({ l, n }) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${l.css}` }), l.name), h('td', {}, l.harm), h('td', {}, about(n))))));
 const dist = (km: number) => { const n = Math.max(1, Math.round(METRIC ? km : km / 1.609344)); return `${n} ${METRIC ? 'km' : n === 1 ? 'mile' : 'miles'}`; };
 /** The color of a share; under the first band none. */
 export const harmCss = (share: number) => HARM[Math.floor(harmAt(share)) - 2]?.css ?? 'transparent';
@@ -61,17 +63,17 @@ export class WhatIfPane {
       h('h3', { class: 'qh' }, `${s.fault.name}, magnitude ${s.q.m.toFixed(1)}`, h('small', {}, own ? 'Your own earthquake on this fault' : 'A USGS shaking scenario. It has not happened.')),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Color the map by' }, view('shaking', 'Shaking'), view('damage', 'Damage')),
       ...(harm ? [
-        h('div', { class: 'ramp' }, h('p', { class: 'quiet' }, 'The share of buildings that would have heavy damage or worse. Zoom in and each building shows this for its kind, not for that exact building. Those under 0.1%, or without a record, keep their usual color.'), h('div', {}, ...HARM.map((b) => h('span', {}, h('i', { style: `background:${b.css}` }), b.name)))), where,
-        h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, ...['Damage', 'Buildings'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...DAMAGE.map((d, i) => h('tr', {}, h('th', { scope: 'row' }, d.name, h('small', {}, d.is)), h('td', {}, rough(by[4 - i])))))),
-        h('p', { class: 'quiet' }, `Estimates for ${rough(this.w.meta!.count)} buildings. ${SURE}`),
+        h('div', { class: 'ramp' }, h('p', { class: 'quiet' }, 'The estimated share of buildings with heavy damage or worse. Zoom in and each building shows this for its kind, not for that exact building. Those under 0.1%, or without a record, keep their usual color.'), h('div', {}, ...HARM.map((b) => h('span', {}, h('i', { style: `background:${b.css}` }), b.name)))), where,
+        h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, ...['Damage', GUESS].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...DAMAGE.map((d, i) => h('tr', {}, h('th', { scope: 'row' }, d.name, h('small', {}, d.is)), h('td', {}, rough(by[4 - i])))))),
+        sure(rough(this.w.meta!.count)),
         odds(worst.slice(0, 6), 'Kinds most at risk'), worst.length > 6 ? h('p', { class: 'quiet' }, `Least at risk: ${((t) => t[0].toLowerCase() + t.slice(1))(worst.at(-1)![0])}, ${percent(worst.at(-1)![1])}.`) : null,
         towns.length ? odds(towns.map((p) => [p.name, p.heavy / p.n]), 'Areas most at risk') : null,
       ] : [
-        shakeTable(felt), where,
-        h('p', {}, `${many === 'Few' ? 'Few' : `About ${many}`} buildings would have heavy damage or worse. `, h('button', { class: 'qgo', onclick: () => this.w.setView('damage') }, 'See the damage')),
-        h('p', { class: 'quiet' }, `${SURE} The table counts the ${rough(this.w.meta!.count)} buildings we have records for.`),
+        shakeTable(felt, GUESS), where,
+        h('p', {}, `${many === 'Few' ? 'Few' : `An estimated ${many}`} buildings could have heavy damage or worse. `, h('button', { class: 'qgo', onclick: () => this.w.setView('damage') }, 'See the damage')),
+        sure(rough(this.w.meta!.count)),
       ]),
     ].filter(Boolean) as Node[]));
   }
-  how(): Node[] { return WORDS?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...WORDS.how.flatMap(([t, p]) => [h('h3', {}, t), h('p', {}, p)]))] : []; }
+  how(): Node[] { return WORDS?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...WORDS.how.flatMap(([t, p]) => [h('h3', {}, t), ...p.split('\n\n').map((q) => h('p', {}, q))]))] : []; }
 }

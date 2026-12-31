@@ -81,6 +81,18 @@
     "moving": "The buses, ships and planes are real and moving where they were last reported, a few seconds behind.",
     "sky": "The sun and the weather follow the real ones.",
     "keys": "Press / to search, M for ambient mode.",
+    "quakes": {
+      "name": "Earthquakes",
+      "about": "How hard each recent earthquake shook the county, and what it damaged",
+      "how": [
+        ["A best effort", "This is a best-effort analysis, not an official record. The shaking and most of the facts come from the US Geological Survey (USGS)."],
+        ["Which earthquakes", "The slider has every earthquake of magnitude 4 or more in the past five years that began within 100 miles of downtown Los Angeles and could be felt somewhere on this map. Aftershocks count too. Four bigger ones from before are listed below it."],
+        ["Shaking", "The colors are the ShakeMaps of the USGS. Instruments measure the shaking where they stand, and a model fills in the ground between them. One building can have shaken harder or less than the color shows."],
+        ["Damage", "The table says what damage the USGS expects at each level of shaking. It does not say which buildings were damaged, because there is no public list of them. Where we found a published report, we sum it up and link to it. Where we did not, we give the USGS rating."],
+        ["Buildings", "We count the buildings on this map by the shaking at the middle of each one."],
+        ["How it is drawn", "The ring shows the shaking spreading from where the earthquake began, about six times faster than it really does. The sky is drawn clear so that clouds do not hide the colors."]
+      ]
+    },
     "change": {
       "name": "2025 Wildfires",
       "about": "Altadena and Pacific Palisades before the fires, right after them, and as they are being rebuilt now",

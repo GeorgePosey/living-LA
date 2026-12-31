@@ -1,0 +1,19 @@
+{
+  "least": 4, "years": 5, "km": 161, "here": 3,
+  "past": [
+    { "id": "ci3359741", "name": "Long Beach", "near": "offshore, near Newport Beach" },
+    { "id": "ci3347678", "name": "San Fernando", "near": "in the San Gabriel Mountains, near Sylmar" },
+    { "id": "ci731691", "name": "Whittier Narrows", "near": "near Rosemead" },
+    { "id": "ci3144585", "name": "Northridge", "near": "in the San Fernando Valley, near Reseda" }
+  ],
+  "notes": {
+    "ci3359741": { "t": "115 people were killed. Weak brick buildings from Los Angeles south to Laguna Beach were badly damaged, worst in Compton and Long Beach. Many were schools, and California began to regulate how schools are built.", "by": ["USGS", "https://earthquake.usgs.gov/earthquakes/eventpage/ci3359741/impact"] },
+    "ci3347678": { "t": "65 people were killed, 49 of them when old buildings at the Veterans Administration hospital collapsed, and more than 2,000 were injured. The new Olive View hospital was destroyed and freeway overpasses fell.", "by": ["USGS", "https://earthquake.usgs.gov/earthquakes/eventpage/ci3347678/impact"] },
+    "ci731691": { "t": "Eight people were killed and several hundred injured. More than 10,400 buildings were damaged, worst in the old center of Whittier.", "by": ["USGS", "https://earthquake.usgs.gov/earthquakes/eventpage/ci731691/impact"] },
+    "ci3144585": { "t": "60 people were killed, more than 7,000 injured and 20,000 left homeless. More than 40,000 buildings were damaged and parts of four freeways fell.", "by": ["USGS", "https://earthquake.usgs.gov/earthquakes/eventpage/ci3144585/impact"] },
+    "ci41581136": { "t": "Nobody was reported hurt. In Manhattan Beach, inspectors put yellow tags (limited use) on 12 buildings and a red tag (keep out) on one, most for damaged brick chimneys. The red tag has since been lifted.", "by": ["Easy Reader, December 2, 2026", "https://easyreadernews.com/apocalypse-beach-quakes-rattle-but-dont-break-the-south-bay"] },
+    "ci40699207": { "t": "No major damage or injuries were reported. A sprinkler pipe broke at Pasadena City Hall.", "by": ["ABC7, August 13, 2024", "https://abc7.com/post/44-magnitude-earthquake-hits-highland-park-area-usgs-says/15177949/"] },
+    "ci40731623": { "t": "The Los Angeles Fire Department found no significant damage or injuries in the city.", "by": ["LAFD, September 12, 2024", "https://lafd.org/alert/complete-earthquake-mode-09122024-inc0313"] },
+    "ci40664632": { "t": "There were no immediate reports of major damage or injuries.", "by": ["AP, February 9, 2024", "https://www.pbs.org/newshour/nation/a-4-6-magnitude-earthquake-shakes-greater-los-angeles-no-reports-of-major-damage"] }
+  }
+}

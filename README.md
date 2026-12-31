@@ -64,7 +64,8 @@ npm run build
 npm start                # http://localhost:8787
 ```
 
-No keys are needed. `npm run dev` gives hot reload on port 5173.
+No keys are needed. `npm run dev` gives hot reload on port 5173. It answers this computer only; `LAN=1 npm run dev` also lets other
+devices on your network in, to try it on a phone.
 
 **Rebuild the city yourself** instead of downloading it: `npm run bake`. For Boston it fetches OpenStreetMap, Overture, the City's 3D
 scene layer and USGS LiDAR (about 3 GB), and takes about 15 minutes and 10 GB of memory. Needs [uv](https://docs.astral.sh/uv/).

@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { cpSync, createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { join, normalize, resolve } from 'node:path';
+import { join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITY, ENGINE } from '../shared/city.ts';
 const root = fileURLToPath(new URL('.', import.meta.url)), repo = join(root, '..');
@@ -10,6 +10,9 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // a plain horizon for a city that has not drawn its own skyline for the loading screen
 const BOOT = '<svg viewBox="0 0 560 150" aria-hidden="true"><path class="ghost" pathLength="1" d="M0 128H560"/><path class="ink" pathLength="1" d="M0 128H560"/><path class="sea" d="M40 138q14-5 28 0t28 0M150 141q14-5 28 0t28 0 28 0M300 138q14-5 28 0t28 0M420 141q14-5 28 0t28 0 28 0"/></svg>';
 const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.json': 'application/json', '.ico': 'image/x-icon', '.txt': 'text/plain' };
+
+/** The file a request names inside a folder, or null when it points anywhere else: "../" must never reach .env or the rest of the project. */
+const within = (dir: string, url = '') => { let rel; try { rel = decodeURIComponent(url.split('?')[0]); } catch { return null; } const p = resolve(dir, '.' + normalize('/' + rel)); return p.startsWith(dir + sep) && !rel.split(/[/\\]/).includes('..') && !rel.includes('\0') ? p : null; };
 
 /** The city in use (CITY, boston when unset): its facts inlined for the browser, its words in the page, its own static files served and shipped. */
 const city: Plugin = {
@@ -27,16 +30,16 @@ const city: Plugin = {
   configureServer(s) {
     // the baked tiles, kept gzipped on disk
     s.middlewares.use('/city', (req, res, next) => {
-      const p = join(tiles, (req.url ?? '').split('?')[0]);
-      const z = p + '.gz';
-      if (existsSync(z)) { res.setHeader('content-encoding', 'gzip'); res.setHeader('content-type', 'application/octet-stream'); createReadStream(z).pipe(res); }
+      const p = within(tiles, req.url), z = p + '.gz';
+      if (!p) { res.statusCode = 404; res.end(); }
+      else if (existsSync(z)) { res.setHeader('content-encoding', 'gzip'); res.setHeader('content-type', 'application/octet-stream'); createReadStream(z).pipe(res); }
       else if (existsSync(p) && p.includes('.')) { res.setHeader('content-type', p.endsWith('.json') ? 'application/json' : 'application/octet-stream'); createReadStream(p).pipe(res); }
       else { res.statusCode = 404; res.end(); }
     });
     // the city's own pictures and film
     s.middlewares.use((req, res, next) => {
-      const rel = normalize(decodeURIComponent((req.url ?? '').split('?')[0])).replace(/^([/\\])+/, ''), p = join(cityStatic, rel);
-      if (!rel || rel.includes('..') || !p.startsWith(cityStatic) || !existsSync(p) || !statSync(p).isFile()) return next();
+      const p = within(cityStatic, req.url);
+      if (!p || !existsSync(p) || !statSync(p).isFile()) return next();
       const ext = /\.[a-z0-9]+$/i.exec(p)?.[0].toLowerCase() ?? ''; res.setHeader('content-type', MIME[ext] ?? 'application/octet-stream'); createReadStream(p).pipe(res);
     });
   },
@@ -47,6 +50,7 @@ export default defineConfig({
   root,
   publicDir: join(root, 'static'),
   build: { outDir: out, emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 1200 },
-  server: { port: 5173, host: true, proxy: { '/api': 'http://localhost:8787' } },
+  // this computer only; LAN=1 also lets other devices on the network in, to try it on a phone
+  server: { port: 5173, host: process.env.LAN === '1', proxy: { '/api': 'http://localhost:8787' } },
   plugins: [city],
 });

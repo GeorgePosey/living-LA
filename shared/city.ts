@@ -90,7 +90,7 @@ export interface City {
     /** sections of About on this place alone: a heading and its paragraphs, with "{Click}" as above */
     about?: { title: string; text: string[] }[];
     /** What Analysis calls the before-and-after layer (docs/NEW_CITY.md), a line on what it shows, and the word and the date for each of its three stops. "Now" takes its date from the records. */
-    change?: { name: string; about?: string; stops?: { before?: [string, string?]; after?: [string, string?]; now?: [string, string?] }; /** a sentence more at the stop right after */ after?: string; /** "How we know", at the foot of the panel: headings, each with a paragraph */ how?: [string, string][] };
+    change?: { name: string; about?: string; stops?: { before?: [string, string?]; after?: [string, string?]; now?: [string, string?] }; /** a sentence more at the stop right after */ after?: string; /** "Methodology", at the foot of the panel: headings, each with a paragraph */ how?: [string, string][] };
   };
   /** where the code is, for the About panel */
   repo?: string;

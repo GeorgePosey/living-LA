@@ -311,7 +311,7 @@ export class App {
     const inp = h('input', { type: 'range', min: '0', max: '2', step: '1', value: String(STOPS.indexOf(c.stop)), 'aria-label': 'Before the fires, right after them, or now', oninput: (e: Event) => this.setStop(STOPS[+(e.target as HTMLInputElement).value]) });
     this.drawer.replaceChildren(...this.moduleHead(this.words?.name ?? m.name), h('p', { class: 'goes' }, 'Go to ', ...m.areas.map((a) => h('button', { onclick: () => this.goChange(a) }, a.name))),
       h('div', { class: 'stops' }, inp, h('div', {}, ...STOPS.map((s) => h('button', { 'data-s': s, onclick: () => this.setStop(s) }, this.stopName[s], this.stopDate(s) ? h('small', {}, this.stopDate(s)) : null)))), this.changeEl,
-      ...(this.words?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'How we know'), ...this.words.how.flatMap(([t, p]) => [h('h3', {}, t), h('p', {}, p)]))] : [])); this.drawChange();
+      ...(this.words?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...this.words.how.flatMap(([t, p]) => [h('h3', {}, t), h('p', {}, p)]))] : [])); this.drawChange();
   }
   private drawChange() {
     const c = this.hooks.change!, m = c.meta!, n = (v: number) => v.toLocaleString(LOCALE), sum = (k: keyof typeof m.areas[0]['lots']) => m.areas.reduce((s, a) => s + (a.lots[k] ?? 0), 0), two = m.areas.length > 1, silent = [...new Set(m.areas.flatMap((a) => a.silent))].sort();

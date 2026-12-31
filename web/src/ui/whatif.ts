@@ -48,7 +48,7 @@ export class WhatIfPane {
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Color the map by' }, view('shaking', 'Shaking'), view('damage', 'Damage')),
       this.w.view === 'damage' ? h('div', { class: 'ramp' }, h('p', { class: 'quiet' }, 'Buildings with heavy damage or worse. Zoom in to see each one’s own odds. Those without a record keep their usual color.'), h('div', {}, ...STEPS.map(([p, t]) => h('span', {}, h('i', { style: `background:${harmCss(p)}` }), t)))) : null,
       h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, ...['Damage', 'Buildings'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...DAMAGE.map((d, i) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${d.css}` }), d.name, h('small', {}, d.is)), h('td', {}, rough(by[4 - i])))))),
-      h('p', { class: 'quiet' }, `Estimates for ${rough(this.w.meta!.count)} buildings. The real numbers could be half or double.`),
+      h('p', { class: 'quiet' }, `Estimates for ${rough(this.w.meta!.count)} buildings. The real numbers could easily be half or double.`),
       odds(worst.slice(0, 6).map(([t, [n, b]]) => [t, b / n]), 'Kinds most at risk'), worst.length > 6 ? h('p', { class: 'quiet' }, `Least at risk: ${((t) => t[0].toLowerCase() + t.slice(1))(worst.at(-1)![0])}, ${oneIn(worst.at(-1)![1][1] / worst.at(-1)![1][0]).toLowerCase()}.`) : null,
       ...(soft.length === 2 && WORDS?.soft ? [h('h3', {}, 'Soft-story apartments'), h('p', { class: 'quiet' }, WORDS.soft), odds(soft.map((k) => [k.type.endsWith('.PC') ? 'Not yet strengthened' : 'Strengthened', k.heavy / k.n]).reverse() as [string, number][], 'In this earthquake')] : []),
       towns.length ? odds(towns.map((p) => [p.name, p.heavy / p.n]), 'Areas most at risk') : null,

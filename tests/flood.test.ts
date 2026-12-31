@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, yearsOf } from '../shared/flood.ts';
+import { floodWarnings } from '../server/src/adapters/env/_warnings.ts';
+import { wettest } from '../server/src/adapters/env/_weathermap.ts';
+import { CENTER } from '../shared/model.ts';
+
+const Y = [2, 5, 10, 25, 50, 100, 200, 500, 1000], R = [600, 850, 1050, 1330, 1550, 1780, 2020, 2350, 2620], FL = [{ years: 19.5 }, { years: 99.5 }];
+
+describe('how rare a day of rain is', () => {
+  it('goes by the table of the place, and by the logarithm of the years between its entries', () => {
+    expect(yearsOf(599, R, Y)).toBe(0); expect(yearsOf(600, R, Y)).toBeCloseTo(2, 6); expect(yearsOf(1780, R, Y)).toBeCloseTo(100, 6); expect(yearsOf(9999, R, Y)).toBe(1000);
+    expect(yearsOf(1665, R, Y)).toBeCloseTo(Math.sqrt(50 * 100), 4); expect(yearsOf(NaN, R, Y)).toBe(0);
+    for (const y of [2, 7, 19.5, 99.5, 640]) expect(yearsOf(rainOf(y, R, Y), R, Y)).toBeCloseTo(y, 6);
+    // the second place of a longer list
+    expect(yearsOf(1780, [...R.map((v) => v * 2), ...R], Y, 9)).toBeCloseTo(100, 6);
+  });
+  it('changes color exactly where one of the study floods begins', () => {
+    expect(FL.map((f) => bandOf(f.years, RARE))).toEqual([4, 6]);
+    for (const f of FL) { const k = bandOf(f.years, RARE), mm = rainOf(f.years, R, Y); expect(Math.floor(rareAt(mm + 0.01, R, Y))).toBe(k); expect(Math.floor(rareAt(mm - 0.01, R, Y))).toBe(k - 1); }
+    let last = -1; for (let mm = 0; mm < 3000; mm += 5) { const v = rareAt(mm, R, Y); expect(v).toBeGreaterThanOrEqual(last); expect(v).toBeLessThan(7); last = v; }
+  });
+  it('shows a flood only where the rain is at least as rare', () => { expect([0, 1, 3.99, 4, 5.99, 6, 6.9].map((v) => floodAt(v, FL))).toEqual([-1, -1, -1, 0, 0, 1, 1]); });
+  it('sorts depths and damage into the bands of the keys', () => {
+    expect([0, 0.029, 0.03, 0.1, 0.3, 1, 5].map((v) => bandOf(v, DEEP))).toEqual([0, 0, 1, 2, 3, 4, 4]); expect([0, 1, 10, 11, 20, 21, 30, 31, 50, 51].map((v) => bandOf(v, HURT))).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 5, 5]);
+  });
+});
+
+describe('the rain ahead', () => {
+  it('finds the wettest 24 hours, across midnight and over gaps', () => {
+    const h = Array<number | null>(72).fill(0); h.fill(2, 20, 40); h[30] = null; expect(wettest(h)).toEqual({ mm: 38, at: 16 }); expect(wettest(Array(10).fill(1))).toEqual({ mm: 10, at: 0 }); expect(wettest([])).toEqual({ mm: 0, at: 0 });
+  });
+  it('lies between the points of the forecast, and holds at the edge of the map', () => {
+    const f = { w: -119, e: -118, s: 34, n: 35, nx: 2, ny: 2, peak: [0, 10, 20, 30] } as any; expect(aheadAt(f, -118.5, 34.5)).toBeCloseTo(15); expect(aheadAt(f, -118, 34)).toBeCloseTo(10); expect(aheadAt(f, -119, 35)).toBeCloseTo(20); expect(aheadAt(f, -100, 80)).toBeCloseTo(30);
+  });
+});
+
+describe('warnings of the National Weather Service', () => {
+  const now = Date.UTC(2026, 11, 31, 20), box = { west: -119, east: -117.6, south: 33.7, north: 34.8 }, area = { CAZ1: 'Beaches', CAZ2: 'Valleys', CAZ3: 'Foothills', CAZ4: 'Mountains', CAZ5: 'Desert' }, at = (h: number) => new Date(now + h * 3600e3).toISOString();
+  const a = (p: object, geometry: object | null = null) => ({ properties: { status: 'Actual', messageType: 'Alert', event: 'Flood Watch', geocode: { UGC: ['CAZ1'] }, areaDesc: 'x', onset: at(-1), ends: at(9), ...p }, geometry }), get = (...f: object[]) => floodWarnings({ features: f }, area, box, now), sq = (x: number, y: number, r: number) => ({ type: 'Polygon', coordinates: [[[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]] });
+  it('takes those about floods for the areas of the map, and nothing that is over, a test or called off', () => {
+    expect(get(a({})).map((w) => [w.event, w.where, w.rank])).toEqual([['Flood Watch', 'Beaches', 2]]);
+    expect(get(a({ event: 'Wind Advisory' }), a({ geocode: { UGC: ['CAZ999'] } }), a({ ends: at(-0.1) }), a({ status: 'Test' }), a({ messageType: 'Cancel' }))).toEqual([]);
+    expect(floodWarnings({}, area, box, now)).toEqual([]); expect(floodWarnings(null, area, box, now)).toEqual([]);
+  });
+  it('makes one line of the same thing for the same time, the gravest first', () => {
+    expect(get(a({}), a({ geocode: { UGC: ['CAZ2', 'CAZ1'] } }), a({ event: 'Flash Flood Warning', geocode: { UGC: ['CAZ3'] } })).map((w) => `${w.event}: ${w.where}`)).toEqual(['Flash Flood Warning: Foothills', 'Flood Watch: Beaches and Valleys']);
+    expect(get(a({ geocode: { UGC: Object.keys(area) } }))[0].where).toBe('Beaches, Valleys and 3 more areas'); expect(get(a({}), a({ ends: at(12) }))).toHaveLength(2);
+  });
+  it('goes by the outline where there is one', () => {
+    const o = { event: 'Flash Flood Warning', geocode: { UGC: ['CAC037'] }, areaDesc: 'Los Angeles, CA; Ventura, CA' };
+    expect(get(a(o, sq(-118.3, 34.2, 0.1)))[0].where).toBe('part of Los Angeles County and part of Ventura County');
+    expect(get(a(o, sq(-118.3, 34.2, 5)))).toHaveLength(1); // the map lies inside it
+    expect(get(a(o, sq(-121, 36, 0.3)))).toEqual([]);
+  });
+});
+
+describe('floods over the map', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  /** Two cells of rain side by side, the first with half as much rain needed; each with buildings in every band. */
+  async function make() {
+    const G = { w: CENTER.lon, n: CENTER.lat, d: 0.01, nx: 2, ny: 2 }, r = Int16Array.from([...R.map((v) => v / 2), ...R, ...R.map((v) => v / 2), ...R]), rep = (one: number[], two: number[]) => Int32Array.from([...one, ...two, ...one, ...two]);
+    const base = { c: Int32Array.of(0, 1), b: rep([90, 4, 3, 2, 1], [80, 8, 6, 4, 2]), p: rep([900, 40, 30, 20, 10], [800, 80, 60, 40, 20]), d: rep([95, 2, 1, 1, 1, 0], [85, 5, 4, 3, 2, 1]) };
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ grid: G, years: Y, floods: [{ name: 'a', chance: 0.05, years: 19.5 }, { name: 'b', chance: 0.01, years: 99.5 }], far: { x: 0, z: 0, w: 8, h: 8, m: 30 }, names: ['', 'House'], v: '1' }) })); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const { Flood } = await import('../web/src/live/flood.ts'), masks: any[] = [], en = { onFrame: [], city: { decode: async (f: string) => ({ s: f.includes('rain') ? { r } : base }), paint() {} } }, q = { mask: (...m: any[]) => masks.push(m), show: async () => {} }, F = new Flood(en as any, q as any); await F.load(); return { F, masks };
+  }
+  it('counts each place by its own rain: more floods where less is needed, and everyone is counted once', async () => {
+    const { F } = await make(), mid = (rainOf(99.5, R, Y) / 10) * 0.6; // rarer than 1 in 100 in the first cell, more common than 1 in 20 in the second
+    await F.show({ kind: 'rain', mm: mid }); const S = F.sum!; expect(S.reach.reduce((a, b) => a + b)).toBe(200); expect(S.deep.reduce((a, b) => a + b)).toBe(200); expect(S.people.reduce((a, b) => a + b)).toBe(2000); expect(S.hurt.reduce((a, b) => a + b)).toBe(200);
+    expect(S.reach).toEqual([100, 0, 100]); expect(S.deep).toEqual([180, 8, 6, 4, 2]); expect(S.hurt).toEqual([185, 5, 4, 3, 2, 1]);
+    await F.show({ kind: 'rain', mm: 10 }); expect(F.sum!.reach).toEqual([200, 0, 0]); expect(F.sum!.deep).toEqual([200, 0, 0, 0, 0]);
+  });
+  it('shows a whole flood of the study everywhere, whatever the rain', async () => {
+    const { F } = await make(); await F.show({ kind: 'study', flood: 0 }); expect(F.sum!.reach).toEqual([0, 200, 0]); expect(F.sum!.deep).toEqual([180, 8, 6, 4, 2]); await F.show({ kind: 'study', flood: 1 }); expect(F.sum!.deep).toEqual([160, 16, 12, 8, 4]);
+  });
+  it('leaves nothing behind when it is put away', async () => {
+    const { F, masks } = await make(); await F.show({ kind: 'rain', mm: 100 }); expect(masks.at(-1)[0]).toBeTruthy(); await F.show(null); expect(masks.at(-1)[0]).toBeNull(); expect(F.sum).toBeNull(); expect(F.on).toBe(false); expect(F.at(0, 0)).toBeNull();
+  });
+});

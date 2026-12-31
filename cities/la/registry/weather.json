@@ -86,7 +86,7 @@
   "updateFrequency": "hourly",
   "observedLatency": "0.3 s",
   "license": "CC BY 4.0, non-commercial free tier",
-  "class": "forecast",
+  "class": "near-real-time",
   "status": "integrated",
   "tested": {
    "at": "2026-12-31",
@@ -110,7 +110,7 @@
   "updateFrequency": "at once",
   "observedLatency": "0.3 s",
   "license": "US public domain",
-  "class": "real-time",
+  "class": "live",
   "status": "integrated",
   "tested": {
    "at": "2026-12-31",

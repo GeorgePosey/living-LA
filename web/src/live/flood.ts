@@ -109,6 +109,6 @@ export class Flood {
   zones = false; private line: THREE.Group | null = null; private lining = false;
   async outline(on: boolean) {
     this.zones = on; if (this.line) { this.line.visible = on; return; } if (!on || this.lining) return; this.lining = true;
-    try { const { x, n, k } = await this.get('zones'), L: number[][] = []; for (let i = 0, a = 0; i < k.length; a += k[i++]) { const l: number[] = []; for (let q = a; q < a + k[i]; q++) l.push(x[q] | 0, n[q] | 0); /* the reader knows whole numbers of four bytes without a sign only */ L.push(l); } this.line = drawn(L, [], '#ffffff', (a, b) => this.en.city.height(a, b), isPhone() ? [[2, 0.95]] : [[3.6, 0.6, '#1b1030'], [1.6, 0.98]], 150); this.line.visible = this.zones; this.en.scene.add(this.line); } catch (e) { console.warn("flood zones", e); this.zones = false; for (const f of this.onShow) f(); } this.lining = false;
+    try { const { x, n, k } = await this.get('zones'), L: number[][] = []; for (let i = 0, a = 0; i < k.length; a += k[i++]) { const l: number[] = []; for (let q = a; q < a + k[i]; q++) l.push(x[q] | 0, n[q] | 0); /* the reader knows whole numbers of four bytes without a sign only */ L.push(l); } this.line = drawn(L, [], '#ffffff', (a, b) => this.en.city.height(a, b), isPhone() ? [[2, 0.95]] : [[3.6, 0.6, '#1b1030'], [1.6, 0.98]], 150); this.line.visible = this.zones; this.en.scene.add(this.line); } catch (e) { console.warn('flood zones', e); this.zones = false; for (const f of this.onShow) f(); } this.lining = false;
   }
 }

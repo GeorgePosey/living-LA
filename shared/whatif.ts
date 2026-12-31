@@ -37,6 +37,13 @@ export function odds(T: Odds, t: number, M: number, [i, j, a, b]: readonly [numb
   const ns = T.s[2], nl = T.l[2], at = (d: number) => { const k = ((((t - 1) * 3 + lasts(M)) * 4 + d) * ns + i) * nl + j, z = T.z; return below(((z[k] * (1 - b) + z[k + 1] * b) * (1 - a) + (z[k + nl] * (1 - b) + z[k + nl + 1] * b) * a) / 1000); }; return [at(0), at(1), at(2), at(3)];
 }
 
+/** What a building may be: where its name stands among the names, then a type and its share, and so on. */
+export type Class = readonly number[];
+/** The odds for a building of a class; one() gives those of a type. */
+export function blend(c: Class, one: (t: number) => readonly number[]): [number, number, number, number] {
+  const r: [number, number, number, number] = [0, 0, 0, 0]; for (let i = 1; i < c.length; i += 2) { const p = one(c[i]); for (let d = 0; d < 4; d++) r[d] += p[d] * c[i + 1]; } return r;
+}
+
 /** Levels of damage of Hazus from the worst, in plain words. */
 export const DAMAGE: { name: string; is: string; css: string }[] = [
   { name: 'Complete', is: 'Fallen, or in danger of falling. Most would be torn down.', css: '#7a0177' },
@@ -44,10 +51,3 @@ export const DAMAGE: { name: string; is: string; css: string }[] = [
   { name: 'Moderate', is: 'Large cracks at doors and windows. Brick chimneys fall.', css: '#f768a1' },
   { name: 'Slight', is: 'Small cracks in plaster. Usable.', css: '#fbb4b9' },
 ];
-/** What a type of Hazus is called here. Its era: HC after 1975, MC 1941 to 1975 (wood houses: 1975 and before), PC before 1941, LC strengthened. */
-export function kindName(type: string): string {
-  if (type.includes('.SOFT')) return `Soft-story apartments, ${type.endsWith('.PC') ? 'not yet strengthened' : 'strengthened'}`;
-  const k = type.split('.')[0], era = type.split('.').at(-1), old = era !== 'HC', when = old ? ', 1975 and before' : ', after 1975';
-  if (era === 'LS') return 'Brick, before 1934, strengthened'; if (k === 'URM') return 'Brick, before 1934, others'; if (k === 'MH') return 'Mobile homes';
-  return ({ W1: 'Wood houses and small buildings', W2: 'Wood apartments and large wood buildings', PC1: 'Concrete warehouses and stores', C2: 'Concrete buildings', S1: 'Steel-frame buildings', S3: 'Metal buildings', RM1: 'Brick and block' }[k] ?? 'Other') + when;
-}

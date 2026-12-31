@@ -2,12 +2,14 @@ import { CITY } from '../../../shared/city.ts';
 import { toLat, toLon } from '../../../shared/geo.ts';
 import { HARM, harmAt } from '../../../shared/shaking.ts';
 import { LOCALE, METRIC } from '../../../shared/units.ts';
-import { DAMAGE, kindName } from '../../../shared/whatif.ts';
+import { DAMAGE } from '../../../shared/whatif.ts';
 import type { Engine } from '../engine/engine.ts';
 import type { WhatIf } from '../live/whatif.ts';
 import { h } from './dom.ts';
 
 const WORDS = CITY.text?.quakes?.whatif;
+/** How the name of a kind ends where no record says what the buildings are made of. */
+const UNSURE = 'material not on record';
 /** A number no finer than it is known: two digits, or one below 100. */
 const rough = (n: number) => { if (n < 5) return 'Few'; const s = n < 100 ? 10 : 10 ** (Math.floor(Math.log10(n)) - 1), v = Math.max(s === 10 && n < 100 ? 10 : 0, Math.round(n / s) * s); return v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v.toLocaleString(LOCALE); };
 /** A share as odds: "1 in 4". */
@@ -37,20 +39,18 @@ export class WhatIfPane {
   draw() {
     const s = this.w.shown; this.label(); this.el.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.s === s?.scenario?.id)); if (!s) { this.out.replaceChildren(); return; }
     const { by, kinds, places } = s.harm, own = !s.scenario, view = (v: 'shaking' | 'damage', t: string) => h('button', { class: this.w.view === v ? 'on' : '', 'aria-pressed': String(this.w.view === v), onclick: () => { this.w.setView(v); } }, t);
-    // types of one kind and age are told together; few buildings say little
-    const K = new Map<string, [number, number]>(); for (const k of kinds) { const n = kindName(k.type), o = K.get(n) ?? [0, 0]; o[0] += k.n; o[1] += k.heavy; K.set(n, o); } const worst = [...K].filter(([, [n]]) => n >= 500).sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]);
-    const soft = kinds.filter((k) => k.type.includes('.SOFT')).sort((a) => (a.type.endsWith('.PC') ? 1 : -1));
+    // few buildings say little, and those whose material no record gives are many kinds in one
+    const worst = kinds.filter((k) => k.n >= 500 && !k.name.endsWith(UNSURE)).map((k) => [k.name, k.heavy / k.n] as [string, number]).sort((a, b) => b[1] - a[1]);
     const towns = places.filter((p) => p.n >= 1500 && p.heavy >= 5).sort((a, b) => b.heavy / b.n - a.heavy / a.n).slice(0, 5);
     const odds = (rows: [string, number][], a: string) => h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, a), h('th', { scope: 'col' }, 'Heavy damage or worse'))), h('tbody', {}, ...rows.map(([t, p]) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${harmCss(p)}` }), t), h('td', {}, oneIn(p))))));
     this.out.replaceChildren(...([
       h('h3', { class: 'qh' }, own ? `Your own, magnitude ${s.q.m.toFixed(1)}` : `${s.scenario!.name} fault, magnitude ${s.q.m.toFixed(1)}`),
       h('p', {}, own ? `The red line is the ${dist(s.length!)} of ground that would break.${s.fault ? s.fault[1] < 1.5 ? ` It is on the ${s.fault[0]} fault.` : ` The nearest fault we know of is ${s.fault[0]}, ${dist(s.fault[1])} away.` : ''}` : 'This has not happened. The shaking is a USGS scenario. The red line is the part of the fault that would break, and the star is where it would start. Many faults here slant, so that can be off the line, miles underground.'),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Color the map by' }, view('shaking', 'Shaking'), view('damage', 'Damage')),
-      this.w.view === 'damage' ? h('div', { class: 'ramp' }, h('p', { class: 'quiet' }, 'Buildings with heavy damage or worse. Zoom in and each building shows the odds for its kind, not for that exact building. Those without a record keep their usual color.'), h('div', {}, ...STEPS.map(([p, t]) => h('span', {}, h('i', { style: `background:${harmCss(p)}` }), t)))) : null,
+      this.w.view === 'damage' ? h('div', { class: 'ramp' }, h('p', { class: 'quiet' }, 'Buildings with heavy damage or worse. Zoom in and each building shows the odds for its kind, not for that exact building. Those with odds under 1 in 1,000, or without a record, keep their usual color.'), h('div', {}, ...STEPS.map(([p, t]) => h('span', {}, h('i', { style: `background:${harmCss(p)}` }), t)))) : null,
       h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, ...['Damage', 'Buildings'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...DAMAGE.map((d, i) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${d.css}` }), d.name, h('small', {}, d.is)), h('td', {}, rough(by[4 - i])))))),
       h('p', { class: 'quiet' }, `Estimates for ${rough(this.w.meta!.count)} buildings. The real numbers could be less than half of these, or double.`),
-      odds(worst.slice(0, 6).map(([t, [n, b]]) => [t, b / n]), 'Kinds most at risk'), worst.length > 6 ? h('p', { class: 'quiet' }, `Least at risk: ${((t) => t[0].toLowerCase() + t.slice(1))(worst.at(-1)![0])}, ${oneIn(worst.at(-1)![1][1] / worst.at(-1)![1][0]).toLowerCase()}.`) : null,
-      ...(soft.length === 2 && WORDS?.soft ? [h('h3', {}, 'Soft-story apartments'), h('p', { class: 'quiet' }, WORDS.soft), odds(soft.map((k) => [k.type.endsWith('.PC') ? 'Not yet strengthened' : 'Strengthened', k.heavy / k.n]).reverse() as [string, number][], 'In this earthquake')] : []),
+      odds(worst.slice(0, 6), 'Kinds most at risk'), worst.length > 6 ? h('p', { class: 'quiet' }, `Least at risk: ${((t) => t[0].toLowerCase() + t.slice(1))(worst.at(-1)![0])}, ${oneIn(worst.at(-1)![1]).toLowerCase()}.`) : null,
       towns.length ? odds(towns.map((p) => [p.name, p.heavy / p.n]), 'Areas most at risk') : null,
     ].filter(Boolean) as Node[]));
   }

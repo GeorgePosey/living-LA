@@ -77,7 +77,9 @@
     {"permit": "UNC-BLDR260709006756", "lot": "5833027007", "kind": "Second home on the lot", "why": "a second home of 605 sq ft, filed as a house; the house has a permit of its own", "on": "2026-12-30"},
     {"permit": "CREB2026001551", "lot": "5835004003", "kind": "House", "why": "the text names a house and a second home; first filed of the two", "on": "2026-12-30"},
     {"permit": "CREB2026001543", "lot": "5841002021", "kind": "House", "why": "the text names a house and a second home; first filed of the two", "on": "2026-12-30"},
-    {"permit": "CREB2026002277", "lot": "5840006013", "kind": "Second home on the lot", "why": "the text names a house and a second unit over the garage; second filed of three", "on": "2026-12-30"}
+    {"permit": "CREB2026002277", "lot": "5840006013", "kind": "Second home on the lot", "why": "the text names a house and a second unit over the garage; second filed of three", "on": "2026-12-30"},
+    {"permit": "CREB2026002062", "lot": "5844031002", "kind": "Garage or other small building", "why": "the text names a house and a detached garage, no second home; the house has a permit of its own", "on": "2026-12-30"},
+    {"permit": "CREB2026002161", "lot": "5835040022", "kind": "Garage or other small building", "why": "the text names a house and a detached garage, no second home", "on": "2026-12-30"}
   ],
   "homes": [
     {"lot": "5857007012", "kind": "House", "permits": 2, "homes": 1, "why": "the text names one house", "on": "2026-12-30"},

@@ -104,8 +104,8 @@ Two kinds of doubt were left after the steps above. Every decision that changes 
 [`bake/checked.json`](bake/checked.json) with its reason and date.
 
 **Permits.** 18 permits were filed under a different lot number from the lot they are for. We compared house numbers and streets to place
-them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 15 are
-filed or worded as the wrong kind of building: 8 are for a house, 5 for a garage or a recreation room, 2 for a second home. 33 are not counted: they are for repairs,
+them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 17 are
+filed or worded as the wrong kind of building: 8 are for a house, 7 for a garage or a recreation room, 2 for a second home. 33 are not counted: they are for repairs,
 additions, landscaping, a wall, a temporary power pole or office, or for another building than the one that was lost.
 
 **Buildings.** 1,719 buildings, each looked at on an aerial photo taken on April 9, 2026 (Esri World Imagery):

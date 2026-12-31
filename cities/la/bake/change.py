@@ -19,7 +19,7 @@ np na ni finished (tint 9, white, so that they are told from what the fire left)
 A card of before also says how its lot is doing: s, as in LOT below; o, the stage a second home or a small building has
 reached where the main building is not as far, and m, the main building's own, if it has one (-1, an application); and c, the city, where no record was found. Its height is left out where
 the map of before had none and one was assumed, and t says that its outline is from today's map."""
-import collections, hashlib, json, os, re, shutil, ssl, sys, time, urllib.error, urllib.parse, urllib.request
+import collections, datetime, hashlib, json, os, re, shutil, ssl, sys, time, urllib.error, urllib.parse, urllib.request, zoneinfo
 from concurrent.futures import ThreadPoolExecutor
 import certifi, numpy as np, shapely
 from shapely import STRtree
@@ -56,7 +56,7 @@ def layer(name, fields, where, base=B, key='OBJECTID'):
     page = lambda o: ask(u + '/query', where=where, outFields=fields, outSR=4326, geometryPrecision=7, orderByFields=key, resultOffset=o, resultRecordCount=1000)['features']
     with ThreadPoolExecutor(5) as ex: got = [r for p in ex.map(page, range(0, n, 1000)) for r in p]
     assert len(got) == n, f'{name}: got {len(got)} of {n}'
-    d = dict(edited=time.strftime('%Y-%m-%d', time.gmtime(edited)), rows=got); json.dump(d, open(f + '.part', 'w')); os.replace(f + '.part', f); log(name, n, 'rows, as of', d['edited']); return d
+    d = dict(edited=datetime.datetime.fromtimestamp(edited, zoneinfo.ZoneInfo('America/Los_Angeles')).strftime('%Y-%m-%d'), rows=got); json.dump(d, open(f + '.part', 'w')); os.replace(f + '.part', f); log(name, n, 'rows, as of', d['edited']); return d
 LOTS = layer('Parcels_Debris_Removal_Public', 'OBJECTID,AIN,FIRE_NAME,DAMAGE,LCITY,REBUILD_PROGRESS', "DAMAGE LIKE 'Destroyed%'")
 CASES = layer('EPICLA_Eaton_Palisades', 'OBJECTID,CASENUMBER,DESCRIPTION,MAIN_AIN,ISSUANCE_DATE,LAST_INSPECTION_DATE,COMPLETE_DATE,STATUS,REBUILD_PROGRESS,STRUCT_TYPE_DISP', '1=1')
 PLANS = ('Rebuild Applications Received', 'Building Plans Approved', 'Zoning Reviews Cleared', 'Full Building Plans Received')

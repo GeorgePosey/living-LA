@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HARM, LEVELS } from '../../../shared/shaking.ts';
+import { bandOf, DEEP, HURT, RARE } from '../../../shared/flood.ts';
 
 /** Uniforms shared by reference across every material in the city. */
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
@@ -16,14 +17,17 @@ export const U = {
   uFine: { value: null as THREE.Texture | null }, uFineOf: { value: Array.from({ length: 16 }, () => new THREE.Vector2(1e6, 1e6)) }, uFine0: { value: new THREE.Vector2() },
   /* weather that differs across a large map (web/src/live/localweather.ts): cloud, snow lying, wet ground and falling rain or snow in the four channels, over a box of the map; off, the four single values above hold everywhere. uThick is how far cloud dims the sun where the view is. */
   uWxT: { value: null as THREE.Texture | null }, uWxBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uWxOn: f(0), uThick: f(0), /* rain or snow falling everywhere, where one reading holds for the whole map */ uFall: f(0),
-  /* an earthquake laid over the map (web/src/live/quakes.ts): its shaking on the Modified Mercalli scale over a box of the map, how far it is faded in, what it is (0 shaking, 1 damage, 2 zones to click), and where it began (x, z), how far it has spread, how bright its front is */
+  /* an earthquake laid over the map (web/src/live/quakes.ts): its shaking on the Modified Mercalli scale over a box of the map, how far it is faded in, what it is (0 shaking, 1 damage, 2 zones to click; 3 to 5 a flood, below), and where it began (x, z), how far it has spread, how bright its front is */
   uQk: { value: null as THREE.Texture | null }, uQkBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uQkAt: { value: new THREE.Vector4() }, uQkOn: f(0), uQkHarm: f(0), /** how near buildings are drawn one by one, metres (tiles.ts) */ uFull: f(2100),
+  /* a flood laid over the map (web/src/live/flood.ts): uQk then says how rare the rain is and what the study covers, uQkHarm what is colored (3 the rain, 4 the water, 5 the damage). How much of a place is wet, or how many of its buildings are damaged, and how badly on average, for two floods: over the whole study in coarse squares, and in fine ones around the view, with the size of a square of each, m */
+  uFl: { value: null as THREE.Texture | null }, uFlBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uFlN: { value: null as THREE.Texture | null }, uFlNBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uFlAt: { value: new THREE.Vector3(31.25, 3.90625, 0) },
   uCloudOff: { value: new THREE.Vector2() }, uCloud: f(0.2), uWind: { value: new THREE.Vector2(1, 0) }, uTide: f(0), uWave: f(0.4),
   uRefl: f(0), uReflOn: f(0), uReflTex: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(1, 1) }, uTraffic: f(0.5), uTrafficOn: f(1), uXray: f(0), uPx: f(0.001), uMoonDir: v3(-0.4, 0.5, 0.2), uMoon: f(0), uFlash: f(0), uPlain: f(0),
 };
 
 /** the colors of the scale, as light */
 const glsl = (L: string[]) => L.map((s) => new THREE.Color().setStyle(s, THREE.SRGBColorSpace)).map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(',')})`), QK = glsl(LEVELS.map((l) => l.css)), QH = glsl([0, 0, 0, 1, 2, 3, 4, 4].map((i) => HARM[i].css)); // by harmAt(): the colors begin at 2
+const QR = glsl([RARE[0].css, ...RARE.map((r) => r.css)]), QD = glsl([DEEP[0], ...DEEP].map((r) => r.css)), QU = glsl([HURT[0], ...HURT].map((r) => r.css)); // of a flood: how rare the rain, how deep the water and how bad the damage, each from 1
 
 export const COMMON_FRAG = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler2DShadow;
@@ -74,8 +78,28 @@ uniform highp sampler2D uQk; uniform vec4 uQkBox,uQkAt; uniform float uQkOn,uQkH
  const vec3 QH[${QH.length}]=vec3[${QH.length}](${QH.join(',')}); const vec3 QK[${QK.length}]=vec3[${QK.length}](${QK.join(',')});
 // the maps of an earthquake between their cells, in full: a graphics card's own way has steps too coarse for an even line
 vec2 qk(vec3 wp){ ivec2 z=textureSize(uQk,0); vec2 p=(wp.xz-uQkBox.xy)/uQkBox.zw*vec2(z)-.5, f=fract(p); ivec2 a=ivec2(floor(p)), o=ivec2(0), e=z-1; return mix(mix(texelFetch(uQk,clamp(a,o,e),0).rg,texelFetch(uQk,clamp(a+ivec2(1,0),o,e),0).rg,f.x),mix(texelFetch(uQk,clamp(a+ivec2(0,1),o,e),0).rg,texelFetch(uQk,clamp(a+1,o,e),0).rg,f.x),f.y); }
+uniform sampler2D uFl,uFlN; uniform vec4 uFlBox,uFlNBox; uniform vec3 uFlAt; const vec3 QR[${QR.length}]=vec3[${QR.length}](${QR.join(',')}); const vec3 QD[${QD.length}]=vec3[${QD.length}](${QD.join(',')}); const vec3 QU[${QU.length}]=vec3[${QU.length}](${QU.join(',')});
+// a flood: the color of the rain, of the water on the lots or of the damage, and stripes where the study has nothing to say
+vec3 flooded(vec3 c, vec3 wp, vec3 cam){
+  vec2 q=qk(wp); float D=distance(wp,cam), px=uPx*D, l=dot(c,vec3(.25,.6,.15)), land=1.-wet, r=q.r, e=clamp(fwidth(r),.02,.4);
+  if(uQkHarm<3.5){ // steps of the scale from 1; more common rain has no color
+    int i=int(clamp(r,0.,${(QR.length-.01).toFixed(2)})); float f=fract(r), s=smoothstep(1.-e,1.,f); vec3 t=mix(QR[i],QR[min(i+1,${QR.length-1})],s); float k=.8*smoothstep(1.-e,1.+e,r);
+    c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.02,1.,.97),uQkOn*land*.85); // the ground in grays: green hills are not a step of the scale
+    c=mix(c,t*(l*1.2+.12+.03*uNight),uQkOn*land*k*mix(.9,1.08,smoothstep(1.,14.,px))); return mix(c,t*(l*.5),uQkOn*land*.45*smoothstep(1.6,.6,min(f,1.-f)/max(fwidth(r),1e-5))*smoothstep(10.,40.,px)*step(.9,r)); }
+  float big=smoothstep(${bandOf(99.5, RARE)}.-e,${bandOf(99.5, RARE)}.+e*.2,r), on=uQkOn*land*smoothstep(${bandOf(19.5, RARE)}.-e,${bandOf(19.5, RARE)}.+e*.2,r), no=uQkOn*land*smoothstep(.6,.4,q.g); bool harm=uQkHarm>4.5;
+  // no study here: stripes as wide on the screen at every height
+  if(no>.004){ float w=exp2(ceil(log2(max(px,.02)*9.))), a=abs(fract((wp.x+wp.z)/w)-.5), b=abs(fract((wp.x+wp.z)/w*2.)-.5), m=smoothstep(.0,1.,fract(log2(max(px,.02)*9.))), n=mix(smoothstep(.2,.3,b),smoothstep(.2,.3,a),m); c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*mix(.82,1.12,n),no*.75); }
+  if(harm&&own!=0.) return own<1.5?c:mix(c,QU[int(min(own-.5,${(QU.length-.01).toFixed(2)}))]*(l*1.15+.18+.06*uNight)*mix(1.2,1.35+uNight,smoothstep(3.5,5.5,own)),uQkOn*.9);
+  vec4 v=textureLod(uFl,(wp.xz-uFlBox.xy)/uFlBox.zw,max(0.,log2(px/uFlAt.x)));
+  vec2 u=(wp.xz-uFlNBox.xy)/uFlNBox.zw; float near=harm?0.:uFlAt.z*(1.-smoothstep(1.4,2.4,px/uFlAt.y))*smoothstep(0.,.04,min(min(u.x,u.y),min(1.-u.x,1.-u.y)));
+  if(near>.003){ vec2 o=.5/vec2(textureSize(uFlN,0)); vec4 n=.25*(textureLod(uFlN,u+o,0.)+textureLod(uFlN,u-o,0.)+textureLod(uFlN,u+vec2(o.x,-o.y),0.)+textureLod(uFlN,u+vec2(-o.x,o.y),0.)); near*=smoothstep(.12,.02,n.g-n.r); v=mix(v,n,near); } // not there yet: more depth than water
+  vec2 w=mix(v.rg,v.ba,big); if(w.x<.004) return c;
+  float m=clamp(w.y/w.x*(harm?5.:4.),1.,harm?5.:4.), a=harm?smoothstep(.004,.35,w.x)*.92*smoothstep(uFull*.6,uFull+700.,D):mix(min(1.,w.x*1.7),smoothstep(.36,.64,w.x),near)*mix(.86,.96,smoothstep(3.,4.,m)); int i=int(m); float f=fract(m); f=mix(f,smoothstep(.4,.6,f),near); vec3 t=harm?mix(QU[i],QU[min(i+1,5)],f):mix(QD[i],QD[min(i+1,4)],f);
+  return mix(c,t*(l*1.15+.17+.05*uNight),a*on);
+}
 // what an earthquake did to a place: the color of its shaking, a line where one level ends and the next begins, and the front of the waves
 vec3 shaken(vec3 c, vec3 wp, vec3 cam){
+  if(uQkHarm>2.5) return flooded(c,wp,cam);
   // zones to click: how many lie over a place, their edges, and the line of each fault (paintZones() in live/whatif.ts)
   if(uQkHarm>1.5){ vec2 u=(wp.xz-uQkBox.xy)/uQkBox.zw; vec3 z=textureLod(uQk,u,0.).rgb*uQkOn*step(0.,min(min(u.x,u.y),min(1.-u.x,1.-u.y))); float b=dot(c,vec3(.25,.6,.15))*1.1+.1+.05*uNight; c=mix(c,vec3(1.,.20,.17)*b,min(z.r*1.15,.8)); return mix(c,vec3(.62,.02,.03)*(b*.7+.12),max(z.g*.8,z.b*.9)); }
   if(uQkHarm>.5&&own<0.) return c; float r=distance(wp.xz,uQkAt.xy), px=uPx*distance(wp,cam), has; vec2 q=qk(wp); has=smoothstep(.1,.75,q.g); float m=clamp(q.r,1.,${QK.length - 0.01}), l=dot(c,vec3(.25,.6,.15)), d=fract(m+.5); if(uQkHarm>.5&&own>0.) m=min(own,${(QK.length-.01).toFixed(2)});

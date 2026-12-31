@@ -3,6 +3,7 @@ import { Future } from './live/future.ts';
 import { Change, holds } from './live/change.ts';
 import { Quakes } from './live/quakes.ts';
 import { WhatIf } from './live/whatif.ts';
+import { Flood } from './live/flood.ts';
 import { PastMaps } from './live/pastmaps.ts';
 import { Overlays } from './live/overlays.ts';
 import './style.css';
@@ -58,13 +59,13 @@ const hoodLine = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.Li
 const drawHood = (r: [number, number][] | null) => { hoodLine.visible = !!r; if (!r) return; const P: number[] = []; for (let i = 0; i + 1 < r.length; i++) { const n = Math.max(1, Math.ceil(Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]) / 40)); for (let k = 0; k < n; k++) for (const f of [k / n, (k + 1) / n]) { const x = r[i][0] + (r[i + 1][0] - r[i][0]) * f, z = -(r[i][1] + (r[i + 1][1] - r[i][1]) * f); P.push(x, en.city.height(x, z) + 3, z); } } hoodLine.geometry.dispose(); hoodLine.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); };
 const future = new Future(en.scene); void future.load().then((any) => { if (any && app.wantsFuture()) void future.show(true); });
 const change = new Change(en); void change.load().then(() => app.learnModules());
-const quakes = new Quakes(en), whatif = new WhatIf(en, quakes); void Promise.all([quakes.load(), whatif.load()]).then(() => app.learnModules());
+const quakes = new Quakes(en), whatif = new WhatIf(en, quakes), flood = new Flood(en, quakes); void Promise.all([quakes.load(), whatif.load(), flood.load()]).then(() => app.learnModules());
 const tours = new Tours(en.scene, (x, z) => en.city.height(x, z)); void tours.load();
 const past = new PastMaps(en.scene, (x, z) => en.city.height(x, z), () => ({ x: en.rig.pose.x, z: en.rig.pose.z, mpp: en.mpp })); void past.load(); setInterval(() => { if (past.current) past.update(); }, 400);
 const overlays = new Overlays(en.scene, (x, z) => en.city.height(x, z)); void overlays.load().then((any) => { if (any) overlays.sync(); });
 // weather that differs across the map, where the city's feeds bring it: the sky and the masthead follow the place in view
 const local = new LocalWeather((k) => clock.env(k), () => clock.now(), (x, z) => (en.city.atSea(x, z) ? 0 : Math.max(1, en.city.height(x, z)))); clock.local = () => local.view(en.rig.focus.x, en.rig.focus.z, en.rig.pose.dist);
-const app = new App(en, live, fleet, world, clock, { radar, drawHood, plain: (v) => (U.uPlain.value = v ? 1 : 0), overlays: () => overlays.sync(), past, future, tours, change, quakes, whatif }); app.learnYears(); app.hoods = en.city.meta.hoods; app.labelsOn = () => labels.on; app.setLabels = (v) => { labels.on = v; try { localStorage.setItem('lb.labels', JSON.stringify(v)); } catch { /* ignore */ } };
+const app = new App(en, live, fleet, world, clock, { radar, drawHood, plain: (v) => (U.uPlain.value = v ? 1 : 0), overlays: () => overlays.sync(), past, future, tours, change, quakes, whatif, flood }); app.learnYears(); app.hoods = en.city.meta.hoods; app.labelsOn = () => labels.on; app.setLabels = (v) => { labels.on = v; try { localStorage.setItem('lb.labels', JSON.stringify(v)); } catch { /* ignore */ } };
 fetch('/api/sources', { priority: 'low' }).then((r) => r.json()).then((l) => app.setNames(l)).catch(() => {});
 // on a map the size of a county the names are as large as the ground itself, so they let the first view through
 const names = en.city.meta.hs ? new Promise<void>((ok) => { const t0 = performance.now(), t = setInterval(() => { if (en.city.loadedOnce || performance.now() - t0 > 8000) { clearInterval(t); ok(); } }, 100); }) : Promise.resolve();
@@ -88,8 +89,8 @@ const PREV: Record<string, any> = { snow: { wx: 'snow', snowMmH: 3, precipMmH: 2
 const CLEAR = { ...DRY, cloud: 0, snowDepthM: 0 }; let wasBare = false, bareAt = -1e4; let typical = 0.5; const TRAFFIC = [0.10, 0.06, 0.05, 0.05, 0.08, 0.2, 0.46, 0.78, 0.84, 0.66, 0.58, 0.6, 0.64, 0.64, 0.7, 0.8, 0.9, 0.92, 0.76, 0.58, 0.46, 0.38, 0.28, 0.18];
 let skyT = 0; function sky(dt: number) {
   // a season or a kind of weather that was just chosen, or let go of, comes at once; the real weather changes slowly
-  // clouds would hide the colors of an earthquake, so the sky is drawn clear while one is shown
-  const bare = !!quakes.current; if (bare !== wasBare) { wasBare = bare; bareAt = performance.now(); }
+  // clouds would hide the colors of an earthquake or a flood, so the sky is drawn clear while one is shown
+  const bare = !!quakes.current || flood.on; if (bare !== wasBare) { wasBare = bare; bareAt = performance.now(); }
   const quick = performance.now() - Math.max(clock.previewAt, bareAt) < 2500, ez = quick ? 9 : 1; local.update(dt, !clock.preview && !bare, ez);
   const w: any = { ...(clock.weather() ?? {}), ...(clock.preview ? PREV[clock.preview] : bare ? CLEAR : {}) }, f: any = clock.env('forecast'), t = clock.lightTime(), k = 1 - Math.exp(-dt * 1.2 * ez); const ph = phenology(t), recent = (f?.historyDays ?? []).slice(-5).reduce((s: number, d: any) => s + (d.snowMm ?? d.snow ?? 0), 0); const depth = w.snowDepthM ?? 0, snowing = (w.snowMmH ?? 0) > 0 || w.wx === 'snow'; let snow = (clock.preview && clock.preview !== 'snow') || (bare && !clock.preview) ? 0 : Math.max(snowCover(w), depth > 0 ? Math.min(0.5, recent / 80) : 0); const pr = w.precipMmH ?? 0, wet = wetness(w);
   cur.snow += (snow - cur.snow) * k; cur.wet += (wet - cur.wet) * (wet > cur.wet || quick ? k : k * 0.15); cur.cloud += ((w.cloud ?? 0.3) - cur.cloud) * k; cur.vis += ((w.visibilityM ?? 16000) - cur.vis) * k; const season = clock.preview === 'spring' ? { leaf: 0.7, autumn: 0, spring: 1, grass: 0.9 } : clock.preview === 'summer' ? { leaf: 1, autumn: 0, spring: 0, grass: 1 } : clock.preview === 'autumn' ? { leaf: 0.95, autumn: 1, spring: 0, grass: 0.8 } : clock.preview === 'snow' ? { leaf: 0, autumn: 1, spring: 0, grass: 0.2 } : ph;
@@ -113,4 +114,4 @@ canvas.addEventListener('pointermove', (e) => { if (e.buttons || whatif.placing 
 canvas.addEventListener('click', (e) => { if (en.rig.wasDrag) return; if (whatif.placing) { const p = en.city.ground(en.rig.ray(e.clientX, e.clientY)); if (p) app.aimed(p.x, p.z); return; } const [x, y] = at(e), m = world.pick(x, y); if (m) { app.select({ t: m.ev ? 'event' : 'entity', id: m.id }); return; } const t = fleet.pick(x, y, en.rig.cam, canvas.clientWidth, canvas.clientHeight); if (t) { app.select({ t: 'entity', id: t.e.id }); return; } const ray = en.mpp < 5 ? en.rig.ray(e.clientX, e.clientY) : null, b = ray ? en.city.pick(ray, change.real) : null, f = ray ? future.pick(ray) : null, c = ray ? change.pick(ray) : null; if (c && (!b || c.dist <= ray!.origin.distanceTo(b.point) + 0.5 || holds(c.b, b.point.x, b.point.z))) app.select(app.changeCard(c)); else if (f && (!b || f.dist <= ray!.origin.distanceTo(b.point))) app.select({ t: 'building', name: f.m.n, x: (f.m.b[0] + f.m.b[2]) / 2, z: (f.m.b[1] + f.m.b[3]) / 2, top: f.m.b[5], base: f.m.b[4], kick: f.m.s ? 'Under construction' : 'Approved, not yet built', prov: future.credit ? `Form: ${future.credit}` : undefined, rec: { d: f.m.p } }); else if (b) app.select({ t: 'building', id: b.id, name: b.name, x: b.x, z: b.z, top: b.top, base: b.base }); else app.select(null); });
 canvas.addEventListener('dblclick', (e) => { const p = en.city.ground(en.rig.ray(e.clientX, e.clientY)); const [x, y] = at(e), t = fleet.pick(x, y, en.rig.cam, canvas.clientWidth, canvas.clientHeight); if (t) { app.select({ t: 'entity', id: t.e.id }); app.follow(); } else if (p) en.rig.flyTo({ x: p.x, z: p.z, dist: Math.max(400, en.rig.goal.dist * 0.5) }); });
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); try { sessionStorage.setItem('lb.lost', String(+(sess('lost') ?? 0) + 1)); sessionStorage.removeItem('lb.force'); } catch { /* ignore */ } setTimeout(() => location.reload(), 1200); });
-en.start(); (window as any).lb = { e: en, U, live, fleet, world, app, clock, labels, weather, change, quakes, whatif, local };
+en.start(); (window as any).lb = { e: en, U, live, fleet, world, app, clock, labels, weather, change, quakes, whatif, flood, local };

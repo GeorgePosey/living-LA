@@ -15,7 +15,7 @@ const GUESS = 'Buildings (estimated)';
 /** How the name of a kind ends where no record says what the buildings are made of. */
 const UNSURE = 'material not on record';
 /** A number no finer than it is known: two digits, or one below 100. */
-const rough = (n: number) => { if (n < 5) return 'Few'; const s = n < 100 ? 10 : 10 ** (Math.floor(Math.log10(n)) - 1), v = Math.max(s === 10 && n < 100 ? 10 : 0, Math.round(n / s) * s); return v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v.toLocaleString(LOCALE); };
+export const rough = (n: number) => { if (n < 5) return 'Few'; const s = n < 100 ? 10 : 10 ** (Math.floor(Math.log10(n)) - 1), v = Math.max(s === 10 && n < 100 ? 10 : 0, Math.round(n / s) * s); return v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v.toLocaleString(LOCALE); };
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 /** How many buildings, in round numbers. */
 export const about = (n: number) => { const s = n < 1000 ? 10 : 10 ** (Math.floor(Math.log10(n)) - 1), v = Math.round(n / s) * s; return n < 10 ? String(Math.round(n)) : v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v.toLocaleString(LOCALE); };

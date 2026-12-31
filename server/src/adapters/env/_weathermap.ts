@@ -3,7 +3,7 @@ import { defineAdapter, ts, MPS_PER_KNOT, FT } from '../../core/adapter.ts';
 import { CITY } from '../../../../shared/city.ts';
 import type { Entity } from '../../../../shared/model.ts';
 import { METRIC } from '../../../../shared/units.ts';
-import { rainChar, type RainMap, type WeatherGrid, type WeatherStation, type Wx } from '../../../../shared/weather.ts';
+import { rainChar, type RainAhead, type RainMap, type WeatherGrid, type WeatherStation, type Wx } from '../../../../shared/weather.ts';
 import { readings } from './_readings.ts';
 
 /**
@@ -39,6 +39,24 @@ export const weatherGrid = (box: Box = CITY.bounds, minutes = 30) => defineAdapt
     const temp = col('temperature_2m'); if (!t || temp.filter((v) => v !== null).length < at.length * 0.7) throw new Error('the model gave no temperature for most places');
     const g: WeatherGrid = { t, w: box.west, s: box.south, e: box.east, n: box.north, nx, ny, elev: d.map((p) => rd(p?.elevation, 0)), temp, dew: col('dew_point_2m'), wind: col('wind_speed_10m'), dir: col('wind_direction_10m', 0), vis: col('visibility', 0), cloud: col('cloud_cover', 2, 0.01), precip: col('precipitation', 2, per), depth: col('snow_depth', 3), code: col('weather_code', 0) };
     ctx.cacheSet('grid', g, 3 * 3600e3); ctx.env('weather-grid', g, t, 'estimated');
+  },
+});
+
+/** The most that falls in any 24 hours of an hourly list, and when those begin (an index). */
+export function wettest(mm: (number | null)[], n = 24) { let sum = 0, best = 0, at = 0; for (let i = 0; i < mm.length; i++) { sum += mm[i] ?? 0; if (i >= n) sum -= mm[i - n] ?? 0; if (sum > best + 1e-6) { best = sum; at = Math.max(0, i - n + 1); } } return { mm: best, at }; }
+/** How much rain the weather model expects over the next days at points across the map: by day of the calendar here, and the most in any 24 hours. */
+export const rainAhead = (box: Box = CITY.bounds, /** how far apart the points are: a mountain and the dry valley behind it must not run together */ km = 9, days = 7, minutes = 180) => defineAdapter({
+  id: 'rain-ahead',
+  intervalMs: minutes * 60e3,
+  staleAfterMs: 12 * 3600e3,
+  async poll(ctx) {
+    const { nx, ny, at } = gridOf(box, km, 230), kept = ctx.cacheGet<RainAhead>('rain'); if (kept && Date.now() - kept.t < minutes * 60e3 * 0.8 && kept.w === box.west && kept.n === box.north && kept.nx === nx && kept.ny === ny) { ctx.env('rain-ahead', kept, kept.t, 'estimated'); return; }
+    const list = (k: 0 | 1) => at.map((p) => p[k].toFixed(3)).join(',');
+    const d = await ctx.json<any>(`https://api.open-meteo.com/v1/forecast?latitude=${list(0)}&longitude=${list(1)}&timeformat=unixtime&timezone=${encodeURIComponent(CITY.tz)}&forecast_days=${days}&hourly=precipitation&daily=precipitation_sum`, { timeoutMs: 40000 });
+    if (!Array.isArray(d) || d.length !== at.length || d.some((p) => !Array.isArray(p?.hourly?.precipitation) || !Array.isArray(p?.daily?.precipitation_sum))) throw new Error(`asked for the rain at ${at.length} places, got ${Array.isArray(d) ? d.length : 'none'}`);
+    const now = Date.now(), T: number[] = d[0].hourly.time.map((v: number) => v * 1000), from = Math.max(0, T.findIndex((v) => v > now - 3600e3)), top = d.map((p) => wettest(p.hourly.precipitation.slice(from).map((v: unknown) => num(v) ?? null)));
+    const out: RainAhead = { t: now, w: box.west, s: box.south, e: box.east, n: box.north, nx, ny, days: d[0].daily.time.map((v: number) => v * 1000), mm: d[0].daily.time.map((_: unknown, i: number) => d.map((p) => rd(p.daily.precipitation_sum[i]) ?? 0)), peak: top.map((v) => rd(v.mm)!), when: top.map((v) => T[from + v.at] ?? now) };
+    ctx.cacheSet('rain', out, 6 * 3600e3); ctx.env('rain-ahead', out, now, 'estimated');
   },
 });
 

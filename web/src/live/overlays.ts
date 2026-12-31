@@ -42,11 +42,11 @@ export class Overlays {
 }
 
 /** Lines and dots laid on the ground, in metres east and north, drawn through whatever stands over them. */
-export function drawn(lines: number[][], points: number[], color: string, height: (x: number, z: number) => number, /** how wide and how plain, one over the other */ look = [[7, 0.22], [2.6, 0.96]]): THREE.Group {
+export function drawn(lines: number[][], points: number[], color: string, height: (x: number, z: number) => number, /** how wide and how plain, one over the other, and a color of its own */ look: [number, number, string?][] = [[7, 0.22], [2.6, 0.96]], /** the longest piece, m */ cut = 40): THREE.Group {
   const g = new THREE.Group(), col = new THREE.Color(color), P: number[] = [], at = (x: number, n: number, up: number) => { P.push(x, height(x, -n) + up, -n); };
-  // long runs are cut every 40 m so they follow the ground instead of cutting through hills
-  for (const s of lines) for (let i = 0; i + 3 < s.length; i += 2) { const k = Math.max(1, Math.ceil(Math.hypot(s[i + 2] - s[i], s[i + 3] - s[i + 1]) / 40)); for (let j = 0; j < k; j++) for (const f of [j / k, (j + 1) / k]) at(s[i] + (s[i + 2] - s[i]) * f, s[i + 1] + (s[i + 3] - s[i + 1]) * f, 2.5); }
-  if (P.length) { const geo = new LineSegmentsGeometry().setPositions(P); for (const [w, a] of look) { const m = new LineSegments2(geo, new LineMaterial({ color: col, linewidth: w, transparent: true, opacity: a, depthTest: false, depthWrite: false })); m.renderOrder = 45; m.frustumCulled = false; g.add(m); } }
+  // long runs are cut so they follow the ground instead of cutting through hills
+  for (const s of lines) for (let i = 0; i + 3 < s.length; i += 2) { const k = Math.max(1, Math.ceil(Math.hypot(s[i + 2] - s[i], s[i + 3] - s[i + 1]) / cut)); for (let j = 0; j < k; j++) for (const f of [j / k, (j + 1) / k]) at(s[i] + (s[i + 2] - s[i]) * f, s[i + 1] + (s[i + 3] - s[i + 1]) * f, 2.5); }
+  if (P.length) { const geo = new LineSegmentsGeometry().setPositions(P); for (const [w, a, own] of look) { const m = new LineSegments2(geo, new LineMaterial({ color: own ? new THREE.Color(own) : col, linewidth: w, transparent: true, opacity: a, depthTest: false, depthWrite: false })); m.renderOrder = 45; m.frustumCulled = false; g.add(m); } }
   const Q: number[] = []; for (let i = 0; i + 1 < points.length; i += 2) { const x = points[i], n = points[i + 1]; Q.push(x, height(x, -n) + 3, -n); }
   if (Q.length) { const m = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)), new THREE.PointsMaterial({ color: col, size: 8, sizeAttenuation: false, transparent: true, opacity: 0.95, depthTest: false })); m.renderOrder = 45; m.frustumCulled = false; g.add(m); }
   return g;

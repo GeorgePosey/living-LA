@@ -122,3 +122,8 @@ export class Field {
     return { ...out, text: words(out) };
   }
 }
+
+/** The rain a weather model expects at points across the map, rows from the south, columns from the west: mm on each day of the calendar here, the most in any 24 hours, and when those begin. */
+export interface RainAhead { t: number; w: number; s: number; e: number; n: number; nx: number; ny: number; days: number[]; mm: number[][]; peak: number[]; when: number[] }
+/** One of the National Weather Service's that has to do with floods. rank: 4 an emergency, 3 a warning, 2 a watch, 1 an advisory or statement. */
+export interface FloodWarning { event: string; where: string; rank: number; start?: number; end?: number }

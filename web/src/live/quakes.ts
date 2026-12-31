@@ -29,8 +29,8 @@ export class Quakes {
   get past() { return this.meta?.quakes.filter((q) => q.past) ?? []; }
   /** Where one began, whether that is on the map, and if not how far past its edge, m. */
   at(q: Quake) { const x = toX(q.lon), z = toZ(q.lat), b = U.uHeightBox.value, past = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.z), Math.max(b.y - z, 0, z - b.y - b.w)); return { x, z, on: !past, past }; }
-  /** Draw something else over the map in place of the shaking: the zones of live/whatif.ts, a picture of the whole map. Null puts the shaking back. */
-  mask(t: THREE.Texture | null) { this.over = t; if (t) { U.uQk.value = t; U.uQkHarm.value = 2; U.uQkBox.value.copy(U.uHeightBox.value); U.uQkAt.value.set(0, 0, 1e6, 0); } else if (this.face && this.on) { this.wear(); U.uQkAt.value.z = 1e6; U.uQkOn.value = 0; } }
+  /** Draw something else over the map in place of the shaking: the zones of live/whatif.ts, a picture of the whole map, or a flood (live/flood.ts), which says how it is colored and over what box. Null puts the shaking back. */
+  mask(t: THREE.Texture | null, how = 2, box: THREE.Vector4 = U.uHeightBox.value) { const was = this.over; this.over = t; if (t) { if (!was && how > 2) U.uQkOn.value = 0; U.uQk.value = t; U.uQkHarm.value = how; U.uQkBox.value.copy(box); U.uQkAt.value.set(0, 0, 1e6, 0); } else if (this.face && this.on) { this.wear(); U.uQkAt.value.z = 1e6; U.uQkOn.value = 0; } }
   private wear() { const f = this.face!; U.uQk.value = f.t; U.uQkHarm.value = f.harm; U.uQkBox.value.copy(f.box); }
   async show(q: Quake | null) {
     if (q === this.current) return; this.current = q; const n = ++this.asked; for (const f of this.onShow) f(); if (!q) { this.on = 0; return; }

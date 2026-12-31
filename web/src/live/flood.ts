@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
+import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, yearsOf } from '../../../shared/flood.ts';
+import type { RainAhead } from '../../../shared/weather.ts';
+import type { Engine } from '../engine/engine.ts';
+import { U } from '../engine/env.ts';
+import { isPhone } from '../engine/device.ts';
+import { drawn } from './overlays.ts';
+import type { Grid, Quakes } from './quakes.ts';
+
+/**
+ * Floods for a day's rain: what is forecast, or as much as one likes, for a city that baked them (tools/bake/flood.py). How rare that rain is
+ * at each place follows from NOAA's tables; where it is as rare as one of the floods a study has worked out, that flood is shown, with how deep the water
+ * stands on each lot and what it would do to the buildings. Where no study was made nothing is shown, and the map says so.
+ */
+interface Meta { grid: Grid; years: number[]; floods: { name: string; chance: number; years: number }[]; bands: number[]; far: { x: number; z: number; w: number; h: number; m: number }; names: string[]; buildings: number; people: number; lots: number; v: string }
+export type Town = { n: string; x: number; z: number };
+/** What is shown: the same rain everywhere (mm), the forecast, or one of the study's floods everywhere. */
+export type Scene = { kind: 'rain'; mm: number } | { kind: 'ahead' } | { kind: 'study'; flood: number };
+/** Buildings and people on lots of the study by the band of depth (0 dry), buildings by the band of damage (0 none), how much of the study gets no flood and each of its floods, by its buildings, and the same by town. */
+export interface Sum { deep: number[]; people: number[]; hurt: number[]; reach: number[]; towns: { t: Town; n: number; wet: number; bad: number }[] }
+export interface Place { mm: number; years: number; rare: number }
+export type View = 'rain' | 'water' | 'damage';
+/** The grid of the rain is drawn this many times finer, so that the edge of what the study covers is where it is. */
+const FINE = 4;
+interface Tables { r: Int16Array; c: Int32Array; b: Int32Array; d: Int32Array; p: Int32Array }
+
+export class Flood {
+  meta: Meta | null = null; scene: Scene | null = null; view: View = 'rain'; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; towns: () => Town[] = () => [];
+  private data: Tables | null = null; private asked = 0; private tex: THREE.DataTexture | null = null; private box = new THREE.Vector4(); private covers: Float32Array | null = null; private fresh = false; private study: Uint8Array | null = null; /** at each cell of the grid: the rain, and how rare it is */ private rain = new Float32Array(0); private rare = new Float32Array(0); private town: Int16Array | null = null; private wait: Promise<Tables> | null = null;
+  constructor(private en: Engine, private quakes: Quakes) { en.onFrame.push(() => this.follow()); }
+  async load() { try { const r = await fetch('/city/flood/meta.json', { cache: 'no-cache' }); if (r.ok) this.meta = (await r.json()) as Meta; } catch { /* a city without */ } return !!this.meta; }
+  private get(f: string) { return this.en.city.decode(`/city/flood/${f}.bin?v=${this.meta!.v}`).then((d) => d.s as any); }
+  private ready() { return (this.wait ??= Promise.all([this.get('rain'), this.get('base')]).then(([a, b]) => (this.data = { r: a.r, ...b } as Tables), (e) => { this.wait = null; throw e; })); }
+  get on() { return !!this.scene; }
+  /** Show one, or with null nothing. */
+  async show(s: Scene | null) {
+    const n = ++this.asked; if (!s) { if (this.scene) { this.scene = null; this.sum = null; this.quakes.mask(null); this.en.city.paint(null); this.drop(); } for (const f of this.onShow) f(); return; }
+    try { await this.ready(); } catch { if (n === this.asked) for (const f of this.onShow) f(); return; } if (n !== this.asked) return; if (!this.scene) void this.quakes.show(null);
+    this.scene = s; this.work(); this.lay(); if (this.view !== 'rain') this.wear(); this.paint(); for (const f of this.onShow) f();
+  }
+  setView(v: View) { this.view = v; if (this.scene) { this.lay(); if (v === 'rain') this.drop(); else this.wear(); this.paint(); } for (const f of this.onShow) f(); }
+  /** The rain and how rare it is in every cell, and what the study says for that. */
+  private work() {
+    const G = this.meta!.grid, Y = this.meta!.years, F = this.meta!.floods, { r, c, b, d, p } = this.data!, N = G.nx * G.ny, k = Y.length, s = this.scene!, a = s.kind === 'ahead' ? this.ahead() : null; if (this.rain.length !== N) { this.rain = new Float32Array(N); this.rare = new Float32Array(N); }
+    for (let j = 0, i = 0; j < G.ny; j++) for (let q = 0; q < G.nx; q++, i++) { const mm = s.kind === 'rain' ? s.mm : s.kind === 'study' ? rainOf(F[s.flood].years, r, Y, i * k) / 10 + 0.05 : a ? aheadAt(a, G.w + q * G.d, G.n - j * G.d) : 0; this.rain[i] = mm; this.rare[i] = s.kind === 'study' ? bandOf(F[s.flood].years, RARE) + 0.02 : rareAt(mm * 10, r, Y, i * k); }
+    const B = DEEP.length + 1, H = HURT.length + 1, S: Sum = { deep: Array(B).fill(0), people: Array(B).fill(0), hurt: Array(H).fill(0), reach: Array(F.length + 1).fill(0), towns: [] }, T = this.towns(), near = this.nearest(T), by = new Map<number, [number, number, number]>();
+    for (let i = 0; i < c.length; i++) {
+      const f = floodAt(this.rare[c[i]], F), o = (i * F.length + Math.max(0, f)), t = near ? by.get(near[i]) ?? [0, 0, 0] : null; let n = 0, wet = 0, bad = 0;
+      for (let q = 0; q < B; q++) { const v = b[o * B + q], z = f < 0 ? 0 : q; n += v; S.deep[z] += v; S.people[z] += p[o * B + q]; if (z >= 3) wet += v; } for (let q = 0; q < H; q++) { const v = d[o * H + q], z = f < 0 ? 0 : q; S.hurt[z] += v; if (z >= 2) bad += v; } S.reach[f + 1] += n; if (t) { t[0] += n; t[1] += wet; t[2] += bad; by.set(near![i], t); }
+    }
+    S.towns = [...by].map(([i, [n, wet, bad]]) => ({ t: T[i], n, wet, bad })); this.sum = S;
+  }
+  /** Which town each cell of the tables is nearest to, worked out once. */
+  private nearest(T: Town[]) { const G = this.meta!.grid; if (!this.town && T.length) this.town = Int16Array.from(this.data!.c, (k) => { const x = toX(G.w + (k % G.nx) * G.d), z = toZ(G.n - Math.floor(k / G.nx) * G.d); let b = -1, bd = 1e12; T.forEach((t, i) => { const e = (t.x - x) ** 2 + (t.z - z) ** 2; if (e < bd) { bd = e; b = i; } }); return b; }); return this.town; }
+  /** Between the cells, as the map shows it: what a place gets. */
+  private mix(A: Float32Array, u: number, v: number) { const G = this.meta!.grid, x = Math.min(G.nx - 1.001, Math.max(0, u)), y = Math.min(G.ny - 1.001, Math.max(0, v)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, k = j * G.nx + i; return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + G.nx] * (1 - a) + A[k + G.nx + 1] * a) * b; }
+  at(x: number, z: number): Place | null { if (!this.scene || !this.data) return null; const G = this.meta!.grid, u = (toLon(x) - G.w) / G.d, v = (G.n - toLat(z)) / G.d, mm = this.mix(this.rain, u, v), i = Math.min(G.ny - 1, Math.max(0, Math.round(v))) * G.nx + Math.min(G.nx - 1, Math.max(0, Math.round(u))), s = this.scene; return { mm, rare: this.mix(this.rare, u, v), years: s.kind === 'study' ? this.meta!.floods[s.flood].years : yearsOf(mm * 10, this.data.r, this.meta!.years, i * this.meta!.years.length) }; }
+  /** The picture of how rare the rain is, with what the study covers beside it. */
+  private lay() {
+    const G = this.meta!.grid, nx = G.nx * FINE, ny = G.ny * FINE, at = (i: number) => (i + 0.5) / FINE - 0.5, half = THREE.DataUtils.toHalfFloat; this.covers ?? (this.fresh = true); this.covers ??= this.coverage(nx, ny); const first = this.fresh; this.fresh = false;
+    const o = (this.tex?.image.data as unknown as Uint16Array) ?? new Uint16Array(nx * ny * 2); for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { o[k * 2] = half(this.mix(this.rare, at(i), at(j))); if (first) o[k * 2 + 1] = half(this.covers[k]); }
+    if (!this.tex) { this.tex = new THREE.DataTexture(o, nx, ny, THREE.RGFormat, THREE.HalfFloatType); this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; const x0 = toX(G.w - G.d / 2), z0 = toZ(G.n + G.d / 2); this.box.set(x0, z0, toX(G.w + (G.nx - 0.5) * G.d) - x0, toZ(G.n - (G.ny - 0.5) * G.d) - z0); }
+    this.tex.needsUpdate = true; this.quakes.mask(this.tex, 3 + ['rain', 'water', 'damage'].indexOf(this.view), this.box);
+  }
+  private coverage(nx: number, ny: number) { const out = new Float32Array(nx * ny); if (!this.study) return out; const G = this.meta!.grid, F = this.meta!.far, w = F.w / 4, h = F.h / 4, m = F.m * 4, s = this.study; for (let j = 0, k = 0; j < ny; j++) { const y = Math.floor((toZ(G.n - ((j + 0.5) / FINE - 0.5) * G.d) - F.z) / m); for (let i = 0; i < nx; i++, k++) { const x = Math.floor((toX(G.w + ((i + 0.5) / FINE - 0.5) * G.d) - F.x) / m); if (x >= 0 && y >= 0 && x < w && y < h) out[k] = s[y * w + x] / 255; } } return out; }
+  /** Whether the study covers a place. */
+  covered(x: number, z: number) { const F = this.meta?.far, s = this.study; if (!F || !s) return false; const w = F.w / 4, i = Math.floor((x - F.x) / F.m / 4), j = Math.floor((z - F.z) / F.m / 4); return i >= 0 && j >= 0 && i < w && j < F.h / 4 && s[j * w + i] > 127; }
+  // ---- the water or the damage over the whole of the study. On a phone in squares twice as large
+  private far: { v: View; t: THREE.DataTexture } | null = null; private getting: View | null = null;
+  private wear() {
+    const v = this.view; if (this.far?.v === v || this.getting === v) return; this.getting = v; if (this.far) { U.uFl.value = null; this.far.t.dispose(); this.far = null; } const F = this.meta!.far;
+    void this.get(v === 'water' ? 'water' : 'harm').then(async (s) => {
+      if (this.getting !== v) return; this.getting = null; if (!this.study) { this.study = (s.s ?? (await this.get('water')).s) as Uint8Array; this.covers = null; if (this.scene) this.lay(); } if (!this.scene || this.view !== v) return;
+      const by = isPhone() ? 2 : 1, w = F.w / by, h = F.h / by, o = new Uint8Array(w * h * 4); [s.w0, s.v0, s.w1, s.v1].forEach((a: Uint8Array, c) => { if (by === 1) for (let i = 0; i < a.length; i++) o[i * 4 + c] = a[i]; else for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const q = j * 2 * F.w + i * 2; o[k * 4 + c] = (a[q] + a[q + 1] + a[q + F.w] + a[q + F.w + 1] + 2) >> 2; } });
+      const t = new THREE.DataTexture(o, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.onUpdate = () => { (t.image as any).data = null; }; this.far = { v, t }; U.uFl.value = t; U.uFlBox.value.set(F.x, F.z, F.w * F.m, F.h * F.m); U.uFlAt.value.x = F.m * by;
+    }, () => { if (this.getting === v) this.getting = null; });
+  }
+  private drop() { this.getting = null; if (this.far) { this.far.t.dispose(); this.far = null; } U.uFl.value = null; U.uFlAt.value.z = 0; this.near?.t.dispose(); this.near = null; U.uFlN.value = null; }
+  // ---- the lots themselves around the view: a window that moves by whole tiles
+  private near: { t: THREE.DataTexture; d: Uint8Array; tx: number; ty: number; n: number; got: Set<string>; sent: number; new: boolean } | null = null; private lots = new Map<string, Uint8Array | null | 'asked'>();
+  private follow() {
+    if (!this.scene || this.view !== 'water' || !this.meta) { if (this.near) U.uFlAt.value.z = 0; return; } const p = this.en.rig.focus, n = isPhone() ? 4 : 8; U.uFlAt.value.z = this.near ? 1 : 0; if (this.en.mpp > 12) return;
+    const tx = Math.round(p.x / 1000) - n / 2, ty = Math.round(-p.z / 1000) - n / 2; let w = this.near;
+    if (!w) { const d = new Uint8Array((n * 256) ** 2 * 4), t = new THREE.DataTexture(d, n * 256, n * 256, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; w = this.near = { t, d, tx: 1e6, ty: 1e6, n, got: new Set(), sent: 0, new: false }; U.uFlN.value = t; }
+    // not at every kilometre: only once the view nears the edge of the window
+    if (Math.max(Math.abs(tx - w.tx), Math.abs(ty - w.ty)) >= (n > 4 ? 2 : 1)) { w.tx = tx; w.ty = ty; w.got.clear(); for (let i = 0; i < w.d.length; i += 4) { w.d[i] = w.d[i + 2] = 0; w.d[i + 1] = w.d[i + 3] = 255; } U.uFlNBox.value.set(tx * 1000, -(ty + n) * 1000, n * 1000, n * 1000); U.uFlAt.value.y = 1000 / 256; w.new = true; }
+    if (w.got.size < n * n) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = `${w.tx + i}_${w.ty + j}`; if (w.got.has(k)) continue; const a = this.lots.get(k); if (a === 'asked') continue; if (a === undefined) { this.ask(k); continue; } this.fill(w, i, n - 1 - j, a); w.got.add(k); w.new = true; }
+    // the picture is large, so tiles that come in one by one go to the graphics card together
+    const now = performance.now(); if (w.new && (w.got.size === n * n || now - w.sent > 250)) { w.new = false; w.sent = now; w.t.needsUpdate = true; }
+  }
+  private ask(k: string) { if (this.lots.size > 400) for (const q of this.lots.keys()) { if (this.lots.size < 300) break; if (this.lots.get(q) !== 'asked') this.lots.delete(q); } this.lots.set(k, 'asked'); void this.get('n/' + k).then((s) => this.lots.set(k, s.a as Uint8Array), () => this.lots.set(k, null)); }
+  /** One tile of lots into its place in the window, as share wet and share times band for both floods. None there: dry. */
+  private fill(w: NonNullable<Flood['near']>, i: number, j: number, a: Uint8Array | null) { const W = w.n * 256; for (let y = 0; y < 256; y++) for (let x = 0, o = ((j * 256 + y) * W + i * 256) * 4, k = y * 256; x < 256; x++, o += 4, k++) { const v = a ? a[k] : 0, p = v ? (v - 1) % 5 : 0, q = v ? Math.floor((v - 1) / 5) : 0; w.d[o] = p ? 255 : 0; w.d[o + 1] = Math.round((p * 255) / 4); w.d[o + 2] = q ? 255 : 0; w.d[o + 3] = Math.round((q * 255) / 4); } }
+  // ---- the buildings one by one
+  private kinds = new Map<string, Promise<{ d: Int16Array; p: Int16Array | Uint8Array; t: Int16Array | Uint8Array } | null>>(); 
+  private tile(key: string) { let p = this.kinds.get(key); if (!p) { if (this.kinds.size > 160) this.kinds.delete(this.kinds.keys().next().value!); this.kinds.set(key, (p = this.get('k/' + key).then((s) => s, () => null))); } return p; }
+  private paint() { clearTimeout(this.late); this.late = setTimeout(() => this.en.city.paint(this.view === 'damage' && this.scene ? (key) => this.each(key) : null), 120); } private late: any;
+  private async each(key: string): Promise<Float32Array | null> {
+    const I = this.en.city.boxes(key); if (!I) return null; const n = I.length / 7, K = await this.tile(key), F = this.meta!.floods, out = new Float32Array(n).fill(-1); if (!K) return out; const [tx, ty] = key.split('_').map(Number);
+    for (let i = 0; i < n; i++) { if (!K.t[i] || K.d[i * F.length] < 0) continue; const f = floodAt(this.at((tx + 0.5) * 1000 + (I[i * 7] + I[i * 7 + 2]) / 8, -((ty + 0.5) * 1000) - (I[i * 7 + 1] + I[i * 7 + 3]) / 8)?.rare ?? 0, F); out[i] = f < 0 ? 1 : 1 + bandOf(K.p[i * F.length + f], HURT); } return out;
+  }
+  /** For one building: which flood its place gets (-1 none), the water on its lot in metres, what it is, and the damage in percent. d is null where the study has no lot, name where no record says what stands there. */
+  async building(id: string, x: number, z: number): Promise<{ flood: number; d: number | null; name: string | null; p: number } | null> {
+    const m = /(-?\d+_-?\d+):(\d+)$/.exec(id); if (!m || !this.scene) return null; const K = await this.tile(m[1]), a = this.at(x, z); if (!a) return null; const F = this.meta!.floods, f = floodAt(a.rare, F), i = +m[2]; if (!K || !(K.d[i * F.length] >= 0)) return { flood: f, d: null, name: null, p: 0 };
+    return { flood: f, d: f < 0 ? 0 : K.d[i * F.length + f] / 100, name: this.meta!.names[K.t[i]] || null, p: f < 0 ? 0 : K.p[i * F.length + f] };
+  }
+  // ---- FEMA's own zones, as an outline
+  zones = false; private line: THREE.Group | null = null; private lining = false;
+  async outline(on: boolean) {
+    this.zones = on; if (this.line) { this.line.visible = on; return; } if (!on || this.lining) return; this.lining = true;
+    try { const { x, n, k } = await this.get('zones'), L: number[][] = []; for (let i = 0, a = 0; i < k.length; a += k[i++]) { const l: number[] = []; for (let q = a; q < a + k[i]; q++) l.push(x[q] | 0, n[q] | 0); /* the reader knows whole numbers of four bytes without a sign only */ L.push(l); } this.line = drawn(L, [], '#ffffff', (a, b) => this.en.city.height(a, b), isPhone() ? [[2, 0.95]] : [[3.6, 0.6, '#1b1030'], [1.6, 0.98]], 150); this.line.visible = this.zones; this.en.scene.add(this.line); } catch (e) { console.warn("flood zones", e); this.zones = false; for (const f of this.onShow) f(); } this.lining = false;
+  }
+}

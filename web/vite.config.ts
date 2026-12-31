@@ -51,6 +51,6 @@ export default defineConfig({
   publicDir: join(root, 'static'),
   build: { outDir: out, emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 1200 },
   // this computer only; LAN=1 also lets other devices on the network in, to try it on a phone
-  server: { port: 5173, host: process.env.LAN === '1', proxy: { '/api': 'http://localhost:8787' } },
+  server: { port: 5173, host: process.env.LAN === '1', proxy: { '/api': `http://localhost:${process.env.PORT || 8787}` } },
   plugins: [city],
 });

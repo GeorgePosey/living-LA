@@ -17,7 +17,7 @@ A tile is in the format of the others (tools/bake/codec.py), with four meshes in
 np na ni finished (tint 9, white, so that they are told from what the fire left), cp ca ci under construction, qp qa qi with a permit and no more. Its head lists what can be picked:
   was, now: [x0, z0, x1, z1, base, top, stage, card]     in metres from the city's centre, z to the south; cards: what each says.
 A card of before also says how its lot is doing: s, as in LOT below; o, the stage a second home or a small building has
-reached where the main building is not as far, and m, the main building's own, if it has one; and c, the city, where no record was found. Its height is left out where
+reached where the main building is not as far, and m, the main building's own, if it has one (-1, an application); and c, the city, where no record was found. Its height is left out where
 the map of before had none and one was assumed, and t says that its outline is from today's map."""
 import collections, hashlib, json, os, re, shutil, ssl, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +26,7 @@ from shapely import STRtree
 from shapely.geometry import Polygon
 import codec, permits, surveys
 from forms import BMesh, obb, rnd01, shape
-from geo import CITY_DIR, TILE, fwd
+from geo import CITY_DIR, TILE, fwd, inv
 
 G, OUT = sys.argv[1], sys.argv[2]; FRESH = '--fresh' in sys.argv; SRC = f'{G}/rebuild'; os.makedirs(SRC, exist_ok=True)
 log = lambda *a: print(time.strftime('%H:%M:%S'), *a, flush=True)
@@ -34,7 +34,7 @@ FIRES = [dict(id='eaton', fire='Eaton', name='Altadena', county=('Unincorporated
          dict(id='palisades', fire='Palisades', name='Pacific Palisades', county=('Unincorporated',), view=dict(x=-25490, z=330, dist=2100, az=20, tilt=42))]
 LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 8: 'shared lots', 9: 'no record found'}
 BY_HAND = json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8'))['permits']   # looked into one at a time
-CHECKED = {c['permit']: c['lot'] for c in BY_HAND}; REBUILDS = {c['permit'] for c in BY_HAND if c.get('rebuilds')}   # None is not a rebuilding
+CHECKED = {c['permit']: c['lot'] for c in BY_HAND}; REBUILDS = {c['permit'] for c in BY_HAND if c.get('rebuilds')}; READ = {c['permit']: ({'House': 0}.get(c['kind'], 2), c['kind']) for c in BY_HAND if 'kind' in c}   # None is not a rebuilding
 SURVEYS = {s['id']: s for s in json.load(open(f'{CITY_DIR}/bake.json', encoding='utf8'))['surveys']}
 KINDS = {v: k for s in SURVEYS.values() for k, v in s.get('say', {}).items()}   # the inspectors' own word for a kind of building
 
@@ -60,6 +60,40 @@ def layer(name, fields, where, base=B, key='OBJECTID'):
 LOTS = layer('Parcels_Debris_Removal_Public', 'OBJECTID,AIN,FIRE_NAME,DAMAGE,LCITY,REBUILD_PROGRESS', "DAMAGE LIKE 'Destroyed%'")
 CASES = layer('EPICLA_Eaton_Palisades', 'OBJECTID,CASENUMBER,DESCRIPTION,MAIN_AIN,ISSUANCE_DATE,COMPLETE_DATE,REBUILD_PROGRESS,STRUCT_TYPE_DISP', '1=1')
 PLANS = ('Rebuild Applications Received', 'Building Plans Approved', 'Zoning Reviews Cleared', 'Full Building Plans Received')
+# ---------------------------------------------------------------- today's footprints there: some of what was lost is only on them
+def standing(i):
+    f = f'{SRC}/today-{i}.npz'
+    if not os.path.exists(f):
+        import duckdb
+        P = json.load(open(f'{G}/survey/{i}.json'))['points']; w, s, e, n = min(p[0] for p in P) - .001, min(p[1] for p in P) - .001, max(p[0] for p in P) + .001, max(p[1] for p in P) + .001; g, h = [], []
+        q = duckdb.connect().execute(f"select wkb, height from '{G}/overture/building.parquet'")
+        while r := q.fetchmany(200000):
+            a = shapely.from_wkb([bytes(x[0]) for x in r]); b = shapely.bounds(a); k = np.where((b[:, 2] > w) & (b[:, 0] < e) & (b[:, 3] > s) & (b[:, 1] < n))[0]; g += list(shapely.to_wkb(a[k])); h += [r[j][1] or 0 for j in k]
+        np.savez(f, g=np.array(g, dtype=object), h=np.array(h, 'f4')); log(i, len(g), "of today's footprints")
+    d = np.load(f, allow_pickle=True); return shapely.transform(shapely.from_wkb(d['g']), lambda c: np.column_stack(fwd(c[:, 0], c[:, 1]))), d['h']
+def lost_in(F):
+    """(today's footprints, their heights, those that are gone, the outlines of what was lost), as the bake has them."""
+    p, h = standing(F['id']); x, hx, k = surveys.extra(G, [SURVEYS[F['id']]], p); p = np.concatenate([p, x]); h = np.r_[h, [h[j] if j >= 0 else v or 0 for v, j in zip(hx, k)]]
+    gone, _, lost, _ = surveys.match(G, [SURVEYS[F['id']]], p); return p, h, gone, lost
+LOST = {F['id']: lost_in(F) for F in FIRES}
+
+# ---------------------------------------------------------------- the lots they stood on
+# The county's list is asked for the lots where inspectors found a building destroyed. A photo shows some to be gone on other lots:
+# those are asked for by place. What the county says there of the lot as a whole may be about the house that stands, so it is not used.
+def ground_of(f): return shapely.make_valid(shapely.union_all([Polygon(np.column_stack(fwd(*np.array(r).T))) for r in f['geometry']['rings'] if len(r) > 3]))
+def others():
+    P = [ground_of(f) for f in LOTS['rows'] if f.get('geometry')]; T = STRtree(P)
+    on = lambda q: sum(q.intersection(P[k]).area for k in T.query(q, predicate='intersects')) >= .5 * q.area
+    c = [q.representative_point() for *_, l in LOST.values() for q, _ in l if not on(q)]; at = sorted([round(float(v), 6) for v in inv(p.x, p.y)] for p in c); f = f'{SRC}/lots-by-place.json'
+    if os.path.exists(f) and not FRESH and (d := json.load(open(f)))['at'] == at: return d['rows']
+    got = {}
+    for k in range(0, len(at), 25):
+        for r in ask(B + 'Parcels_Debris_Removal_Public/FeatureServer/0/query', where="DAMAGE NOT LIKE 'Destroyed%' OR DAMAGE IS NULL", geometry=json.dumps(dict(points=at[k:k + 25], spatialReference=dict(wkid=4326))), geometryType='esriGeometryMultipoint', inSR=4326, spatialRel='esriSpatialRelIntersects', outFields='OBJECTID,AIN,FIRE_NAME,DAMAGE,LCITY', outSR=4326, geometryPrecision=7)['features']: got[r['attributes']['AIN']] = r
+    json.dump(dict(at=at, rows=list(got.values())), open(f, 'w')); log(len(got), 'other lots under', len(at), 'outlines'); return list(got.values())
+OTHER = others(); BESIDE = {r['attributes']['AIN'] for r in OTHER}
+for r in OTHER: r['attributes']['REBUILD_PROGRESS'] = None
+LOTS['rows'] = LOTS['rows'] + OTHER
+
 STAGE = {'Building Permits Issued': 1, 'Rebuild In Construction': 2, 'Construction Completed': 3}
 KIND = {'SFR': (0, 'House'), 'MFR': (0, 'Homes'), 'Non-Residential': (0, 'Building'), 'ADU': (1, 'Second home on the lot'), 'Accessory Structure': (2, 'Garage or other small building'), 'Miscellaneous': (2, 'Other small building')}
 NUM = {'ONE': 1, 'SINGLE': 1, '1': 1, 'TWO': 2, '2': 2, 'THREE': 3, '3': 3}
@@ -145,7 +179,7 @@ def city_building(n, v):
     done = b and DONE.match(b['status_desc']) and (b.get('cofo_date') or b['status_date'])[:10] > '2025-01-07'; s = 3 if done else 2 if n in SEEN or any(x['permit_nbr'] in SEEN for x in v) else 1
     old = b and b['issue_date'][:10] < '2025-01-08'; own = new and not old      # of an addition the figures are the part's, not the whole's; those of a permit from before the fire may be out of date
     h = num(c.get('height')) if own else None; first = b if own and b else min(v, key=lambda x: x['issue_date'])
-    return dict(n=n, apn=c['apn'], at=(float(c['lon']), float(c['lat'])) if c.get('lat') else None, s=s, r=k[0], k=k[1], f=None if old else floors(c['work_desc'].upper()), a=round(num(c.get('square_footage')) or 0) or None if own else None, h=h * .3048 if h and 6 < h < 80 else None, src=1, i=first['issue_date'][:10], d=(b.get('cofo_date') or b['status_date'])[:10] if s == 3 else None)
+    return dict(n=n, apn=c['apn'], at=(float(c['lon']), float(c['lat'])) if c.get('lat') else None, s=s, r=k[0], k=k[1], f=None if old else floors(c['work_desc'].upper()), a=round(num(c.get('square_footage')) or 0) or None if own else None, h=h * .3048 if h and 6 < h < 80 else None, src=1, i=first['issue_date'][:10], e=1 if old else None, d=(b.get('cofo_date') or b['status_date'])[:10] if s == 3 else None)
 num = lambda v: float(v) if v and re.match(r'\d+(\.\d+)?$', str(v)) and float(v) > 0 else None
 
 CITY = [b for b in (city_building(n, v) for n, v in FAMILY.items()) if b]
@@ -164,18 +198,6 @@ def height(x, n):
         q = _sq[i, j]; a, b = u - i * 512 + 1, v - j * 512 + 1; s, t = int(a), int(b); a -= s; b -= t
         o[k] = (q[t, s] * (1 - a) + q[t, s + 1] * a) * (1 - b) + (q[t + 1, s] * (1 - a) + q[t + 1, s + 1] * a) * b
     return o
-
-# ---------------------------------------------------------------- today's footprints there: some of what was lost is only on them
-def standing(i):
-    f = f'{SRC}/today-{i}.npz'
-    if not os.path.exists(f):
-        import duckdb
-        P = json.load(open(f'{G}/survey/{i}.json'))['points']; w, s, e, n = min(p[0] for p in P) - .001, min(p[1] for p in P) - .001, max(p[0] for p in P) + .001, max(p[1] for p in P) + .001; g, h = [], []
-        q = duckdb.connect().execute(f"select wkb, height from '{G}/overture/building.parquet'")
-        while r := q.fetchmany(200000):
-            a = shapely.from_wkb([bytes(x[0]) for x in r]); b = shapely.bounds(a); k = np.where((b[:, 2] > w) & (b[:, 0] < e) & (b[:, 3] > s) & (b[:, 1] < n))[0]; g += list(shapely.to_wkb(a[k])); h += [r[j][1] or 0 for j in k]
-        np.savez(f, g=np.array(g, dtype=object), h=np.array(h, 'f4')); log(i, len(g), "of today's footprints")
-    d = np.load(f, allow_pickle=True); return shapely.transform(shapely.from_wkb(d['g']), lambda c: np.column_stack(fwd(c[:, 0], c[:, 1]))), d['h']
 
 # ---------------------------------------------------------------- one fire at a time
 TILES = {}; AREAS = []; AUDIT = {}
@@ -201,8 +223,7 @@ def put(which, p, h, sty, tint, stage, card, exact=True):
     x0, n0, x1, n1 = p.bounds; T['cards'].append(card); T['w' if which == 'was' else 'n'].append([round(x0, 1), round(-n1, 1), round(x1, 1), round(-n0, 1), round(z0, 1), round(z0 + h, 1), stage, len(T['cards']) - 1, *([ring(p)] if exact else [])]); return True
 
 for F in FIRES:
-    today = standing(F['id']); x, h, k = surveys.extra(G, [SURVEYS[F['id']]], today[0]); today = np.concatenate([today[0], x]), np.r_[today[1], [today[1][j] if j >= 0 else v or 0 for v, j in zip(h, k)]]
-    gone, _, lost, _ = surveys.match(G, [SURVEYS[F['id']]], today[0])
+    *today, gone, lost = LOST[F['id']]
     tags = [(Polygon(np.column_stack(fwd(*np.array(c).T))), t) for c, t in json.load(open(f"{G}/survey/{F['id']}-tags.json"))]; tt = STRtree([p for p, _ in tags])
     own = STRtree(today[0])
     # where something of today's map still stands on an outline, a click is for what stands there
@@ -211,7 +232,7 @@ for F in FIRES:
         """What the map of before says of this building: of the same outline, not of the one beside it."""
         like = lambda k: tags[k][0].intersection(q).area / tags[k][0].union(q).area
         best = max((k for k in tt.query(q, predicate='intersects')), key=like, default=None); return tags[best][1] if best is not None and like(best) > .5 else {}
-    lots = [(shapely.make_valid(shapely.union_all([Polygon(np.column_stack(fwd(*np.array(r).T))) for r in f['geometry']['rings'] if len(r) > 3])), f['attributes']) for f in LOTS['rows'] if f['attributes']['FIRE_NAME'] == F['fire'] and f.get('geometry')]
+    lots = [(ground_of(f), f['attributes']) for f in LOTS['rows'] if f['attributes']['FIRE_NAME'] == F['fire'] and f.get('geometry')]
     lt = STRtree([p for p, _ in lots]); on = collections.defaultdict(list); tall = 0; B_ = []
     # shared lots: condominiums mostly, and a mobile home park, many lots on one piece of ground. The city files permits there by building,
     # and there may be several, so a card tells of the furthest of them and that it may be another building
@@ -226,12 +247,18 @@ for F in FIRES:
         if len(hit): b['lot'] = lots[max(hit, key=lambda k: round(lots[k][0].intersection(q).area, 1))][1]; on[key(b['lot']['AIN'])].append(b)
     # ---- how each lot is doing: the furthest its main building has come, in the county's list of lots or of permits, the City of
     # Los Angeles' permits and visits, or Pasadena's list. A second home speaks for a lot without a main building, a garage does not
-    by = collections.defaultdict(list); filed = set(); who = {a['AIN']: a for _, a in lots}
+    by = collections.defaultdict(list); filed, chief_ = set(), set(); who = {a['AIN']: a for _, a in lots}; idle, rest = collections.defaultdict(list), collections.defaultdict(list)
     for c in CASES['rows']:
-        a = c['attributes']; ain = CHECKED.get(a['CASENUMBER'], a['MAIN_AIN']); s = STAGE.get(a['REBUILD_PROGRESS']); k = next((v for n, v in KIND.items() if (a['STRUCT_TYPE_DISP'] or '').startswith(n)), None)
+        # what a permit is for decides what it says of a lot: a wall, a pool, or new windows in a house that stands put nothing back
+        a = c['attributes']; w = a['REBUILD_PROGRESS']; none = permits.yard(a['DESCRIPTION']) or a['CASENUMBER'] in CHECKED and not CHECKED[a['CASENUMBER']]
+        if w in STAGE or w in PLANS: (idle if none else rest)[a['MAIN_AIN']].append(STAGE.get(w, -1))
+        if none: continue
+        ain = CHECKED.get(a['CASENUMBER'], a['MAIN_AIN']); s = STAGE.get(a['REBUILD_PROGRESS']); k = next((v for n, v in KIND.items() if (a['STRUCT_TYPE_DISP'] or '').startswith(n)), None)
         if ain not in who or who[ain]['LCITY'] == 'Los Angeles': continue
-        if s or a['REBUILD_PROGRESS'] in PLANS: filed.add(ain)
-        k = k and permits.built(a['DESCRIPTION'], k)
+        mend = a['CASENUMBER'] not in REBUILDS and ((a['STRUCT_TYPE_DISP'] or '').startswith('Repair') or permits.REPAIR.search(permits.clean(a['DESCRIPTION'])))
+        if (s or a['REBUILD_PROGRESS'] in PLANS) and not (ain in BESIDE and mend): filed.add(ain)
+        if a['REBUILD_PROGRESS'] in PLANS and not mend and (permits.built(a['DESCRIPTION'], k) or (9,))[0] == 0: chief_.add(ain)
+        k = k and (READ.get(a['CASENUMBER']) or permits.built(a['DESCRIPTION'], k))
         if s and k: by[ain].append(dict(n=a['CASENUMBER'], s=s, r=k[0], k=k[1], f=floors((a['DESCRIPTION'] or '').upper()), a=permits.area(a['DESCRIPTION'], k[1]), h=None, src=0, i=day(a['ISSUANCE_DATE']), d=day(a['COMPLETE_DATE']) if s == 3 else None))
     ground = {}
     for p, a in lots: ground.setdefault(CONDO.get(a['AIN']), p)
@@ -245,14 +272,18 @@ for F in FIRES:
         if ain in who and who[ain]['LCITY'] == 'Los Angeles': by[ain].append(dict(c))
     for c in ASKED:
         ain = whole(c['apn'], c.get('lat') and (float(c['lon']), float(c['lat']))) or key(c['apn'])
-        if ain in who and who[ain]['LCITY'] == 'Los Angeles' and not DEAD.match(c['status_desc']): filed.add(ain)
+        if ain in who and who[ain]['LCITY'] == 'Los Angeles' and not DEAD.match(c['status_desc']) and not permits.yard(c['work_desc']):
+            filed.add(ain); k = city_kind(c['use_desc'])
+            if k and permits.built(c['work_desc'], k)[0] == 0: chief_.add(ain)
     for c in PASADENA['rows']:
         a = c['attributes']; ain = re.sub(r'\D', '', a['PARCEL_NUMBER'] or ''); t = a['DESCRIPTION'] or ''; s = PAS.get(a['PERMIT_STATUS'], -1)
         if ain not in who or who[ain]['LCITY'] != 'Pasadena': continue
         if permits.REPAIR.search(permits.clean(t)):                             # it can still name the application for what was lost: "(GARAGE ON BLD...)"
             if re.search(r'\((?:GARAGE|CAR ?PORT|ADU|SFR|HOUSE) ON BLD', t.upper()): filed.add(ain)
             continue
+        if permits.yard(t): continue
         filed.add(ain); k = permits.built(t, (1, 'Second home on the lot') if 'ADU' in (a['WORK_CLASS'] or '') else (0, 'House') if '1 or 2' in (a['PERMIT_TYPE'] or '') else (0, 'Homes'))
+        if s < 0 and k[0] == 0: chief_.add(ain)
         if s > 0: by[ain].append(dict(n=None, s=s, r=k[0], k=k[1], f=floors(t.upper()), a=permits.area(t, k[1]), h=None, src=2, i=None, d=None))
     def stage(ain):
         """The furthest that a home, or another main building, has come; a garage alone counts where no more than such a building was lost."""
@@ -260,7 +291,9 @@ for F in FIRES:
         if cs and not homes and any(not minor(b['kind']) for b in on.get(ain, [])): return 1
         return max((c['s'] for c in homes or cs), default=-1 if ain in filed else 0)
     def lot(a):
-        ain = a['AIN']; w = a['REBUILD_PROGRESS']; county = STAGE.get(w, -1) if w else 0
+        ain = a['AIN']; w = a['REBUILD_PROGRESS']; county = STAGE.get(w, -1) if w else 0; far = lambda s: (0, -1, 1, 2, 3).index(s)
+        # the county's word for a lot counts every permit on it: where it rests on a wall or on repairs, what remains is asked
+        if county and max(map(far, idle.get(ain, [0]))) >= far(county): county = min(county, max(rest.get(ain, [0]), key=far), key=far)
         if ain in CONDO: return 8
         if a['LCITY'] in F['county']: m = [c['s'] for c in by.get(ain, []) if c['r'] == 0]; return max([county or (stage(ain) if by.get(ain) else -1 if ain in filed else 0), *m])
         if a['LCITY'] in ('Los Angeles', 'Pasadena'): s = stage(ain); return s or county
@@ -268,7 +301,9 @@ for F in FIRES:
     def ahead(a):
         """Where a second home or a small building is further on than the main building: its stage, and the main building's."""
         if a['AIN'] in CONDO: return dict(u=stage(CONDO[a['AIN']]))
-        cs = by.get(a['AIN'], []); x, m = (max((c['s'] for c in cs if c['r'] == 0 or not main), default=0) for main in (False, True)); return dict(o=x, m=m) if x > m and lot(a) != 9 else {}
+        cs = by.get(a['AIN'], []); x, m = (max((c['s'] for c in cs if c['r'] == 0 or not main), default=0) for main in (False, True))
+        if not m and a['AIN'] in chief_ and any(not minor(b['kind']) for b in on.get(a['AIN'], [])): m = -1   # the main building that was lost has its application
+        return dict(o=x, m=m) if x and x > m and lot(a) != 9 else {}
     for b in B_:
         r = rnd01(b['p'].centroid.x, b['p'].centroid.y); card = dict(k=b['what'][3], y=b['y'], h=b['known'] and round(b['h'], 1), t=any(b['what'][6:7]) and 1, **(ahead(b['lot']) if b.get('lot') else {})); card = {k: v for k, v in card.items() if v}
         # the city is named where its records are missing, or do not say whether work has begun
@@ -294,7 +329,7 @@ for F in FIRES:
             # a second home or a garage is not as large as the house whose outline is all there is to put it on
             if c['r'] and need and p.area > 1.6 * need: k = (need / p.area) ** .5; p = shapely.affinity.scale(p, k, k, origin='centroid')
             h = c['h'] or {1: 4.8, 2: 7.8, 3: 10.8}.get(c['f']) or (min(b['h'], 8.5) if c['r'] == 0 else 4.2); r = rnd01(p.centroid.x, p.centroid.y)
-            if put({3: 'done', 2: 'way', 1: 'may'}[c['s']], p, h, 0, 9 if c['s'] == 3 else 0, c['s'], {k: v for k, v in dict(k=c['k'], h=c['h'] and round(c['h'], 1), f=c['f'], a=c['a'], i=c['i'], d=c['d'], r=c['src']).items() if v}): drawn[c['s']] += 1
+            if put({3: 'done', 2: 'way', 1: 'may'}[c['s']], p, h, 0, 9 if c['s'] == 3 else 0, c['s'], {k: v for k, v in dict(k=c['k'], h=c['h'] and round(c['h'], 1), f=c['f'], a=c['a'], i=c['i'], e=c['i'] and c.get('e'), d=c['d'], r=c['src']).items() if v}): drawn[c['s']] += 1
     st = collections.Counter(lot(a) for _, a in lots); AUDIT[F['id']] = dict(lots={a['AIN']: dict(city=a['LCITY'], word=a['REBUILD_PROGRESS'], s=lot(a), **ahead(a)) for _, a in lots}, by=by, condo=CONDO)
     log('  drawn: finished', drawn[3], 'under construction', drawn[2], 'permit issued', drawn[1], '| permits without a place', dict(left), '| lots without an outline', nowhere); log('  lots by stage', {LOT[k]: v for k, v in st.most_common()})
     chief = lambda a: ahead(a).get('m', lot(a)); hand = sorted({(c['apn'], c['permit_nbr']) for c in UNREAD if c['apn'] in who and c['apn'] not in CONDO and not DEAD.match(c['status_desc']) and chief(who[c['apn']]) in ((0, -1) if 'issue_date' in c else (0,))})

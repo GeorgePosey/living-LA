@@ -18,6 +18,9 @@ INADU = re.compile(r"\bADU\b(?![^.;]*\b(?:AND|WITH|W/)\b)[^.;]{0,45}$")
 PART = re.compile(r'\((?:[^()]*?(?:\bON BLD|BLD[A-Z]{2,}\d|RFS\d|UNC-|CRE[BC]\d|SEPARATE|PERMIT)[^()]*)\)')
 # work on a building that stands, which some cities list beside the rebuilding
 REPAIR = re.compile(r'REPLACE EXISTING WINDOWS|REMOVE DAMAGED AREA|NONCONFORMING DECK|(?:BEDROOM|BATHROOM|LAUNDRY)(?! AND)[^.]{0,30}ADDITION|\bREPAIR\b|PARTIAL DEMO')
+# what is no building: a garden wall, a pool, a deck. It does not say that a home is going up, unless the text has more, as where a
+# change to the plans of a house adds a deck to it
+YARD = re.compile(r'RETAIN|\bFENCE|\bPOOL\b|\bSPA\b|\bBBQ|\bDECK\b|\bPATIO|\bTRELLIS|\bVAULT'); MORE = re.compile(r'\bBED|\bBATH|ROOM|RETAIL|BUILDING|DWELLING|SCHOOL|CHURCH|PARKING|\bREST\w+NT|\bGYM|\bSUPP|REVIS|REMODEL|WINDOW|FRAMING|DEMOLISHED|(?<!TRELLIS )ADDITION|\bROOF|\bPOOL (?:EQ|PUMP|ENCLOS)')
 AREA = re.compile(r'(?<![\d,.$])(\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\s*-?\s*(?:SF\b|S\.\s?F\.?|SQ\.?\s*/?\s*F(?:EE)?T\.?|SQUARE[- ]F(?:OO|EE)T|SQFT|Q/FT|SFD\b|SFR\b)')
 NOT = re.compile(r'\bNO WORK (?:ON|TO|IN)\b[^.;]*')
 clean = lambda t: NOT.sub(' ', PART.sub(' ', re.sub(r'\s+', ' ', (t or '').upper())))
@@ -32,12 +35,15 @@ def named(t):
             if not any(a <= m.start() < b for a, b, *_ in out): out.append((m.start(), m.end(), r, k))
     return sorted(out)
 
+def yard(text): t = clean(text); return bool(YARD.search(t)) and not MORE.search(t) and not named(t)
+
 def built(text, field):
     """(rank, kind) of the main thing the permit is for: 0 a house or another main building, 1 a second home, 2 a small building; None
-    for work on something that stands. "field" is what the agency's own field says, used where the text names nothing."""
+    where it is no building at all. "field" is what the agency's own field says, used where the text names nothing."""
     t = clean(text); n = named(t)
+    if yard(text): return None
     if field and field[1] == 'Building': return field                         # shops, churches and the like: the field is right
-    if not n and re.search(r'PATIO|\bDECK|TRELLIS|POOL|\bBBQ', t) and not re.search(r'\bBED|\bBATH|STOR(?:Y|IES)\b', t): return 2, 'Other small building'
+    if not n and re.search(r'\bPOOL (?:EQ|PUMP|ENCLOS)', t): return 2, 'Other small building'
     if not n or min(r for *_, r, _ in n) == 2 and field and field[0] < 2 and not re.search(r'GARAGE|CAR ?PORT|POOL HOUSE|CABANA|GAZEBO|PERGOLA|PATIO COVER|\bSHED|\bBARN', t): return field
     r = min(r for *_, r, _ in n)
     if r == 2 and field and field[0] == 0 and re.search(r'(?:(?<!DE)ATTACHED|\bBASEMENT)\s+(?:NEW\s+)?(?:\w+[- ]CAR\s+)?GARAGE', t) and not re.search(r'DETT?ACHED', t): return field   # what a garage is attached to

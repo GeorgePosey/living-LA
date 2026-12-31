@@ -59,6 +59,13 @@
     {"permit": "UNC-BLDR251203015378", "lot": "5832008026", "kind": "Garage or other small building", "why": "a garage; the house has a permit of its own", "on": "2026-12-30"},
     {"permit": "CREB2026000010", "lot": "5845015001", "kind": "Garage or other small building", "why": "a garage with a workshop", "on": "2026-12-30"},
     {"permit": "CREB2026000286", "lot": "5847008016", "kind": "Garage or other small building", "why": "a recreation room", "on": "2026-12-30"},
+    {"permit": "CREB2025000502", "lot": "5847006013", "rebuilds": true, "kind": "House", "why": "filed as a repair; the text rebuilds the house that was lost", "on": "2026-12-30"},
+    {"permit": "CREB2025000313", "lot": "5833008031", "rebuilds": true, "kind": "Garage or other small building", "why": "filed as a repair; the text rebuilds a storage shed", "on": "2026-12-30"},
+    {"permit": "UNC-BLDR250204001075", "lot": "4448009032", "rebuilds": true, "kind": "Garage or other small building", "why": "filed as a repair; the text rebuilds an exercise room and workshop", "on": "2026-12-30"},
+    {"permit": "CREB2025000829", "lot": "4443014002", "rebuilds": true, "kind": "House", "why": "filed as a repair; the text rebuilds and enlarges a house recorded as destroyed, on its old foundation", "on": "2026-12-30"},
+    {"permit": "UNC-BLDC260114000047", "lot": "5844003020", "rebuilds": true, "kind": "Other small building", "why": "a new roof for the water reservoir that inspectors recorded as destroyed", "on": "2026-12-30"},
+    {"permit": "CREB2026000984", "lot": null, "why": "an office trailer for the time being", "on": "2026-12-30"},
+    {"permit": "UNC-BLDC260705000737", "lot": null, "why": "an office trailer for the time being", "on": "2026-12-30"},
     {"permit": "26016-10000-31573", "lot": "4415028008", "rebuilds": true, "why": "puts back a garage and patio that lost their roof; walls stand", "on": "2026-12-30"},
     {"permit": "25016-30000-19375", "lot": null, "why": "repairs a restaurant that stands", "on": "2026-12-30"},
     {"permit": "26016-10000-35013", "lot": null, "why": "repairs a house that stands", "on": "2026-12-30"},
@@ -1184,6 +1191,6 @@
     {"at": [-118.11492, 34.181284], "survey": "eaton", "is": "gone", "why": "bare ground; inspectors had found it standing", "record": [-118.114936, 34.181296], "on": "2026-12-30"},
     {"at": [-118.138617, 34.195542], "survey": "eaton", "is": "gone", "why": "bare ground; inspectors had found it standing", "record": [-118.138672, 34.195565], "on": "2026-12-30"},
     {"at": [-118.130517, 34.178893], "survey": "eaton", "is": "gone", "why": "bare ground; inspectors had found it standing", "record": [-118.130517, 34.178893], "on": "2026-12-30"},
-    {"at": [-118.511464, 34.044205], "survey": "palisades", "is": "stands", "why": "inspectors recorded it as destroyed; a photo from after the fire shows it with a covered roof, the city signed off its repair, and a roof is there", "on": "2026-12-30"}
+    {"at": [-118.511464, 34.044205], "survey": "palisades", "is": "stands", "record": [-118.511464, 34.044205], "why": "inspectors recorded it as destroyed; a photo from after the fire shows it with a covered roof, the city signed off its repair, and a roof is there", "on": "2026-12-30"}
   ]
 }

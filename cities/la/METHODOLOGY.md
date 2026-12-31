@@ -19,7 +19,7 @@ then **How we know**.
 | Dark outline, "Destroyed" | An inspector found more than half of the building destroyed | CAL FIRE |
 | Dark outline, "No longer standing" | The building was on the map before the fires and is gone in a photo from April 2026. No inspector recorded it as destroyed | Aerial photo |
 | Ordinary building | It stands on today's map. It is drawn without its damage; the damage found is on its card | Overture Maps, OpenStreetMap, CAL FIRE |
-| Orange frame | Under construction, sometimes only the foundation | The county's list, or a visit by a city inspector |
+| Orange frame | Under construction, sometimes only the foundation | A visit by an inspector of the county or the city |
 | White building | Finished | Final approval in the county's, Los Angeles' or Pasadena's records |
 | Clear blue shape (only while the panel is open) | A permit is issued. The records show no work on the building itself yet | The same records |
 
@@ -47,24 +47,29 @@ CAL FIRE inspectors placed a point at each building and wrote down what they fou
 
 ### 3. What is being rebuilt
 
-We follow 12,027 lots. 11,965 of them are on the county's list of lots with a destroyed building. The other 62 hold a building that is gone
-but are not on that list, so we asked the county which lots they are. Each lot shows **the furthest step on record for it**:
+We follow 12,026 lots. 11,964 of them are on the county's list of lots with a destroyed building. The other 62 hold a building that is gone
+but are not on that list, so we asked the county which lots they are. One lot on the list is left out, because the only building lost on it
+has been repaired. Each lot shows **the furthest step on record for it**:
 
 | Step | LA County | City of Los Angeles | Pasadena |
 | --- | --- | --- | --- |
-| Finished | "Construction Completed" | Certificate of occupancy, or permit marked final | "Finaled" or "Complete" |
-| Under construction | "Rebuild In Construction" | An inspector has checked work on the building itself since the fire. Grading, shoring and garden walls alone do not count | Not recorded |
-| Permit issued | "Building Permits Issued" | Permit issued, no such check yet | "Issued" |
+| Finished | The permit is "Finaled" | Certificate of occupancy, or permit marked final | "Finaled" or "Complete" |
+| Under construction | An inspector has been there for this permit | An inspector has checked work on the building itself since the fire. Grading, shoring and garden walls alone do not count | Not recorded |
+| Permit issued | The permit has a date of issue, no inspection yet | Permit issued, no such check yet | "Issued" |
 | Applied, no permit yet | Plans or an application received | Application submitted | "In Review" |
 | No application found | None in these records | None in these records | None in these records |
 
 - "No application found" does **not** mean that nobody plans to rebuild.
-- **Only a building counts.** A garden wall, a pool, a deck or a trellis is not rebuilding, and neither is a new roof, new windows or a new
+- **The county's records are read by their facts.** The county also sums up each permit in one word for its progress. That word can be wrong:
+  10 of 507 permits called "Construction Completed" have no final approval, and 6 of these were never issued. So we use the final approval, the
+  last inspection and the date of issue. 11 lots are shown less far than the county's word for that reason.
+- **Only a building counts.** A garden wall, a pool, a deck, a trellis or a pergola is not rebuilding, and neither is a new roof, new windows or a new
   bathroom in a house that stands. The county's list counts them. Where its word for a lot rests on nothing else, we leave it out and show
-  what remains (18 lots).
-- Otherwise the county's own word for the lot comes first on county land. It can rest on a second home or a garage.
+  what remains (19 lots).
+- Otherwise the county's own word for the lot comes first on county land. It can rest on a second home or a garage. Where the permit for the main
+  building is further than that word, the permit counts. For 7 lots the county gives a word but lists no permit that explains it. We use the word.
 - In the two cities the main building counts first. A second home counts only where there is no permit for a main building. A garage alone never puts a lot further than "Permit issued" where a house was lost.
-- About 250 lots are counted for a second home or a garage because nothing further is on record for a main house. Their cards say so. 29 of them are among the finished ones. Where the main building has its own application (26 lots), the card says that too.
+- About 250 lots are counted for a second home or a garage because nothing further is on record for a main house. Their cards say so. 28 of them are among the finished ones. Where the main building has its own application (25 lots), the card says that too.
 - The city gives each change to a permit a number of its own, sometimes from another office. We read all of them as one building.
 - **Shared lots** (658) are homes that stand on the same piece of land: condominiums mostly, and a mobile home park of 29. The city files permits there by building. The card gives the furthest step of any building on that land and says that it may be another one.
 - **Malibu, Sierra Madre and Arcadia**: we found no official list of rebuilding permits, and say so on the card.
@@ -77,9 +82,9 @@ Two kinds of doubt were left after the steps above. Every decision that changes 
 [`bake/checked.json`](bake/checked.json) with its reason and date.
 
 **Permits.** 18 permits were filed under a different lot number from the lot they are for. We compared house numbers and streets to place
-them. 5 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 9 have a text
-that names the wrong kind of building: 5 are for a house, 4 for a garage or a recreation room. 29 are not counted: they are for repairs, a
-wall, a power pole, or another building than the one that was lost.
+them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 9 have a text
+that names the wrong kind of building: 5 are for a house, 4 for a garage or a recreation room. 31 are not counted: they are for repairs,
+additions, landscaping, a wall, a temporary power pole or office, or for another building than the one that was lost.
 
 **Buildings.** 1,719 buildings, each looked at on an aerial photo taken on April 9, 2026 (Esri World Imagery):
 
@@ -90,8 +95,8 @@ wall, a power pole, or another building than the one that was lost.
   checked yet, 408 in all. 14 were gone. So were 5 small buildings at a school. Of 204 others picked at random, 1 was gone. All of these
   are listed in [`bake/standing-check.json`](bake/standing-check.json).
 - **Recorded as destroyed, but perhaps repaired.** We looked at all 166 "Destroyed" outlines on lots with a permit for repairs. One small home
-  stands again: a photo from soon after the fire shows its roof under a tarp, and the repair has its final approval. It is drawn, and is
-  counted below. The other 165 are not in the table.
+  stands again: a photo from soon after the fire shows its roof under a tarp, and the repair has its final approval. It is drawn, its card
+  says that inspectors found it destroyed and that it has been repaired, and it is counted below. The other 165 are not in the table.
 - **Other doubts**, such as an outline that joins several buildings, or an inspection that fits no building.
 
 | Result | Buildings | What the map does |
@@ -109,7 +114,7 @@ The 66 are drawn because inspectors found them standing. The photo agreed wherev
 **Who read the photos.** An AI model (Claude, by Anthropic) did, not a surveyor. Its reading was tested in two ways:
 
 - It was shown 96 buildings with a clear CAL FIRE record, shuffled, without being told the record. Its reading matched the record for
-  93. It could not tell for 1. The other 2 had changed since the inspection, and one of those was still drawn until the test found it. Those 96 were easier than the doubtful ones, because
+  93. It could not tell for 1. The other 2 had changed since the inspection, and one of those was still drawn at the time. It is an outline now. Those 96 were easier than the doubtful ones, because
   small sheds and buildings under trees are harder to read. The whole test is in [`bake/photo-test.json`](bake/photo-test.json).
 - A second AI model read some of the same photos on its own. Of 49 buildings it called gone or probably gone, the first had called 45
   gone. After a closer look at the other 4, both agreed.
@@ -133,8 +138,7 @@ alone never leads to the word "Destroyed".
 - Seven garages and sheds that inspectors found standing share one outline with a burned building, so they are drawn as lost with it.
   In the photo six of them are gone, and one could not be told.
 - Buildings finished after the fires can also appear in "Before" and "Aftermath", where today's map already has them.
-- The county calls some lots "in construction" that have no permit in its own list. We use the county's word.
-- Some homes go up without a visit in the city's list. Their lots say "Permit issued" although the work may be further along.
+- Some homes go up without a visit in the city's or the county's list. Their lots say "Permit issued" although the work may be further along.
 - Heights that no source gives are estimated.
 - All records can be late or wrong. The Analysis panel gives the date of each.
 

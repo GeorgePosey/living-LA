@@ -33,7 +33,7 @@ log = lambda *a: print(time.strftime('%H:%M:%S'), *a, flush=True)
 FIRES = [dict(id='eaton', fire='Eaton', name='Altadena', county=('Unincorporated',), view=dict(x=11350, z=-15900, dist=2100, az=20, tilt=42)),
          dict(id='palisades', fire='Palisades', name='Pacific Palisades', county=('Unincorporated',), view=dict(x=-25490, z=330, dist=2100, az=20, tilt=42))]
 LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 8: 'shared lots', 9: 'no record found'}
-BY_HAND = json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8'))['permits']   # looked into one at a time
+BY_HAND = json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8')); MENDED = [shapely.Point(*np.ravel(fwd(*c['at']))) for c in BY_HAND['buildings'] if c['is'] == 'stands' and 'record' in c]; BY_HAND = BY_HAND['permits']   # looked into one at a time
 CHECKED = {c['permit']: c['lot'] for c in BY_HAND}; REBUILDS = {c['permit'] for c in BY_HAND if c.get('rebuilds')}; READ = {c['permit']: ({'House': 0}.get(c['kind'], 2), c['kind']) for c in BY_HAND if 'kind' in c}   # None is not a rebuilding
 SURVEYS = {s['id']: s for s in json.load(open(f'{CITY_DIR}/bake.json', encoding='utf8'))['surveys']}
 KINDS = {v: k for s in SURVEYS.values() for k, v in s.get('say', {}).items()}   # the inspectors' own word for a kind of building
@@ -58,7 +58,7 @@ def layer(name, fields, where, base=B, key='OBJECTID'):
     assert len(got) == n, f'{name}: got {len(got)} of {n}'
     d = dict(edited=time.strftime('%Y-%m-%d', time.gmtime(edited)), rows=got); json.dump(d, open(f + '.part', 'w')); os.replace(f + '.part', f); log(name, n, 'rows, as of', d['edited']); return d
 LOTS = layer('Parcels_Debris_Removal_Public', 'OBJECTID,AIN,FIRE_NAME,DAMAGE,LCITY,REBUILD_PROGRESS', "DAMAGE LIKE 'Destroyed%'")
-CASES = layer('EPICLA_Eaton_Palisades', 'OBJECTID,CASENUMBER,DESCRIPTION,MAIN_AIN,ISSUANCE_DATE,COMPLETE_DATE,REBUILD_PROGRESS,STRUCT_TYPE_DISP', '1=1')
+CASES = layer('EPICLA_Eaton_Palisades', 'OBJECTID,CASENUMBER,DESCRIPTION,MAIN_AIN,ISSUANCE_DATE,LAST_INSPECTION_DATE,COMPLETE_DATE,STATUS,REBUILD_PROGRESS,STRUCT_TYPE_DISP', '1=1')
 PLANS = ('Rebuild Applications Received', 'Building Plans Approved', 'Zoning Reviews Cleared', 'Full Building Plans Received')
 # ---------------------------------------------------------------- today's footprints there: some of what was lost is only on them
 def standing(i):
@@ -95,6 +95,11 @@ for r in OTHER: r['attributes']['REBUILD_PROGRESS'] = None
 LOTS['rows'] = LOTS['rows'] + OTHER
 
 STAGE = {'Building Permits Issued': 1, 'Rebuild In Construction': 2, 'Construction Completed': 3}
+def step(a):
+    """How far a county permit has come, from the facts in its record: its final approval, a visit by an inspector, the day it was
+    issued. The county's one word for it, REBUILD_PROGRESS, says "completed" of some that are still being reviewed."""
+    return 0 if a['STATUS'] == 'Withdrawn' else 3 if a['STATUS'] == 'Finaled' else 2 if a['LAST_INSPECTION_DATE'] else 1 if a['ISSUANCE_DATE'] else -1
+far = lambda s: (0, -1, 1, 2, 3).index(s)
 KIND = {'SFR': (0, 'House'), 'MFR': (0, 'Homes'), 'Non-Residential': (0, 'Building'), 'ADU': (1, 'Second home on the lot'), 'Accessory Structure': (2, 'Garage or other small building'), 'Miscellaneous': (2, 'Other small building')}
 NUM = {'ONE': 1, 'SINGLE': 1, '1': 1, 'TWO': 2, '2': 2, 'THREE': 3, '3': 3}
 def floors(t): m = re.search(r'\b(ONE|TWO|THREE|SINGLE|1|2|3)\)?[\s-]*(?:\(\d\)\s*)?-?\s*STOR(?:Y|IES)', t); return NUM[m[1]] if m else None
@@ -233,6 +238,8 @@ for F in FIRES:
         like = lambda k: tags[k][0].intersection(q).area / tags[k][0].union(q).area
         best = max((k for k in tt.query(q, predicate='intersects')), key=like, default=None); return tags[best][1] if best is not None and like(best) > .5 else {}
     lots = [(ground_of(f), f['attributes']) for f in LOTS['rows'] if f['attributes']['FIRE_NAME'] == F['fire'] and f.get('geometry')]
+    # a lot whose one lost building has been repaired has lost none
+    lots = [(p, a) for p, a in lots if not any(p.contains(m) for m in MENDED) or any(p.contains(q.representative_point()) for q, _ in lost)]
     lt = STRtree([p for p, _ in lots]); on = collections.defaultdict(list); tall = 0; B_ = []
     # shared lots: condominiums mostly, and a mobile home park, many lots on one piece of ground. The city files permits there by building,
     # and there may be several, so a card tells of the furthest of them and that it may be another building
@@ -247,19 +254,19 @@ for F in FIRES:
         if len(hit): b['lot'] = lots[max(hit, key=lambda k: round(lots[k][0].intersection(q).area, 1))][1]; on[key(b['lot']['AIN'])].append(b)
     # ---- how each lot is doing: the furthest its main building has come, in the county's list of lots or of permits, the City of
     # Los Angeles' permits and visits, or Pasadena's list. A second home speaks for a lot without a main building, a garage does not
-    by = collections.defaultdict(list); filed, chief_ = set(), set(); who = {a['AIN']: a for _, a in lots}; idle, rest = collections.defaultdict(list), collections.defaultdict(list)
+    by = collections.defaultdict(list); filed, chief_ = set(), set(); who = {a['AIN']: a for _, a in lots}; words, real = collections.defaultdict(list), collections.defaultdict(list)
     for c in CASES['rows']:
         # what a permit is for decides what it says of a lot: a wall, a pool, or new windows in a house that stands put nothing back
-        a = c['attributes']; w = a['REBUILD_PROGRESS']; none = permits.yard(a['DESCRIPTION']) or a['CASENUMBER'] in CHECKED and not CHECKED[a['CASENUMBER']]
-        if w in STAGE or w in PLANS: (idle if none else rest)[a['MAIN_AIN']].append(STAGE.get(w, -1))
-        if none: continue
-        ain = CHECKED.get(a['CASENUMBER'], a['MAIN_AIN']); s = STAGE.get(a['REBUILD_PROGRESS']); k = next((v for n, v in KIND.items() if (a['STRUCT_TYPE_DISP'] or '').startswith(n)), None)
+        a = c['attributes']; n = a['CASENUMBER']; w = a['REBUILD_PROGRESS']; t = a['DESCRIPTION']; s = step(a)
+        if w not in STAGE and w not in PLANS: continue                          # housing for the time being
+        words[a['MAIN_AIN']].append(STAGE.get(w, -1)); ain = CHECKED.get(n, a['MAIN_AIN'])
+        if not s or not ain or permits.yard(t) or (a['STRUCT_TYPE_DISP'] or '').startswith('Repair') and n not in REBUILDS: continue
+        if ain in BESIDE and n not in REBUILDS and permits.REPAIR.search(permits.clean(t)): continue
+        real[ain].append(s)
         if ain not in who or who[ain]['LCITY'] == 'Los Angeles': continue
-        mend = a['CASENUMBER'] not in REBUILDS and ((a['STRUCT_TYPE_DISP'] or '').startswith('Repair') or permits.REPAIR.search(permits.clean(a['DESCRIPTION'])))
-        if (s or a['REBUILD_PROGRESS'] in PLANS) and not (ain in BESIDE and mend): filed.add(ain)
-        if a['REBUILD_PROGRESS'] in PLANS and not mend and (permits.built(a['DESCRIPTION'], k) or (9,))[0] == 0: chief_.add(ain)
-        k = k and (READ.get(a['CASENUMBER']) or permits.built(a['DESCRIPTION'], k))
-        if s and k: by[ain].append(dict(n=a['CASENUMBER'], s=s, r=k[0], k=k[1], f=floors((a['DESCRIPTION'] or '').upper()), a=permits.area(a['DESCRIPTION'], k[1]), h=None, src=0, i=day(a['ISSUANCE_DATE']), d=day(a['COMPLETE_DATE']) if s == 3 else None))
+        k = READ.get(n) or permits.built(t, next((v for x, v in KIND.items() if (a['STRUCT_TYPE_DISP'] or '').startswith(x)), None)); filed.add(ain)
+        if s < 0 and k and k[0] == 0 and not permits.REPAIR.search(permits.clean(t)): chief_.add(ain)
+        if s > 0 and k: by[ain].append(dict(n=n, s=s, r=k[0], k=k[1], f=floors((t or '').upper()), a=permits.area(t, k[1]), h=None, src=0, i=day(a['ISSUANCE_DATE']), d=day(a['COMPLETE_DATE']) if s == 3 else None))
     ground = {}
     for p, a in lots: ground.setdefault(CONDO.get(a['AIN']), p)
     ground.pop(None, None)
@@ -291,11 +298,12 @@ for F in FIRES:
         if cs and not homes and any(not minor(b['kind']) for b in on.get(ain, [])): return 1
         return max((c['s'] for c in homes or cs), default=-1 if ain in filed else 0)
     def lot(a):
-        ain = a['AIN']; w = a['REBUILD_PROGRESS']; county = STAGE.get(w, -1) if w else 0; far = lambda s: (0, -1, 1, 2, 3).index(s)
-        # the county's word for a lot counts every permit on it: where it rests on a wall or on repairs, what remains is asked
-        if county and max(map(far, idle.get(ain, [0]))) >= far(county): county = min(county, max(rest.get(ain, [0]), key=far), key=far)
+        ain = a['AIN']; w = a['REBUILD_PROGRESS']; county = STAGE.get(w, -1) if w else 0
+        # the county's word for a lot counts every permit on it, walls and repairs too, by its one word for each. Where it rests on
+        # its permits, it goes no further than what their records show
+        if max(map(far, words[ain]), default=0) >= far(county): county = min(county, max(real[ain], key=far, default=0), key=far)
         if ain in CONDO: return 8
-        if a['LCITY'] in F['county']: m = [c['s'] for c in by.get(ain, []) if c['r'] == 0]; return max([county or (stage(ain) if by.get(ain) else -1 if ain in filed else 0), *m])
+        if a['LCITY'] in F['county']: return max([county, *([stage(ain)] if county < 1 else []), *(c['s'] for c in by.get(ain, []) if c['r'] == 0)], key=far)
         if a['LCITY'] in ('Los Angeles', 'Pasadena'): s = stage(ain); return s or county
         return county or 9
     def ahead(a):

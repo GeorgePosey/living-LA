@@ -8,7 +8,7 @@ import type { RainAhead } from './weather.ts';
 /** How rare a day's rain is: once in so many years on average, from and up to. The colors change at the fourth, where a 1-in-20 flood begins, and at the sixth, a 1-in-100 one. */
 export const RARE: { from: number; name: string; css: string }[] = [
   { from: 2, name: 'Every 2 to 5 years', css: '#b9f0c4' }, { from: 5, name: 'Every 5 to 10 years', css: '#74cf92' }, { from: 10, name: 'Every 10 to 20 years', css: '#2a9a63' },
-  { from: 19.5, name: 'Every 20 to 50 years', css: '#ffd257' }, { from: 50, name: 'Every 50 to 100 years', css: '#f58a2c' }, { from: 99.5, name: 'Rarer than every 100 years', css: '#c2182b' },
+  { from: 19.5, name: 'Every 20 to 50 years', css: '#ffd257' }, { from: 50, name: 'Every 50 to 100 years', css: '#f58a2c' }, { from: 99.5, name: 'Rarer than every 100 years', css: '#a30f2c' },
 ];
 /** The depth of the water on a lot, in the bands of the study: metres from which each begins. */
 export const DEEP: { from: number; css: string }[] = [{ from: 0.03, css: '#a9dcff' }, { from: 0.1, css: '#4aa8f5' }, { from: 0.3, css: '#1a63dc' }, { from: 1, css: '#06257f' }];

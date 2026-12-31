@@ -95,7 +95,7 @@ vec3 flooded(vec3 c, vec3 wp, vec3 cam){
   if(near>.003){ vec2 o=.5/vec2(textureSize(uFlN,0)); vec4 n=.25*(textureLod(uFlN,u+o,0.)+textureLod(uFlN,u-o,0.)+textureLod(uFlN,u+vec2(o.x,-o.y),0.)+textureLod(uFlN,u+vec2(-o.x,o.y),0.)); near*=smoothstep(.12,.02,n.g-n.r); v=mix(v,n,near); } // not there yet: more depth than water
   vec2 w=mix(v.rg,v.ba,big); if(w.x<.004) return c;
   float m=clamp(w.y/w.x*(harm?5.:4.),1.,harm?5.:4.), a=harm?smoothstep(.004,.35,w.x)*.92*smoothstep(uFull*.6,uFull+700.,D):mix(min(1.,w.x*1.7),smoothstep(.36,.64,w.x),near)*mix(.86,.96,smoothstep(3.,4.,m)); int i=int(m); float f=fract(m); f=mix(f,smoothstep(.4,.6,f),near); vec3 t=harm?mix(QU[i],QU[min(i+1,5)],f):mix(QD[i],QD[min(i+1,4)],f);
-  return mix(c,t*(l*1.15+.17+.05*uNight),a*on);
+  return mix(c,t*(l*1.15+.17+uNight*(.05+.12*smoothstep(harm?4.:3.,harm?5.:4.,m))),a*on); // at night the darkest color gets more light, or it is lost against the ground
 }
 // what an earthquake did to a place: the color of its shaking, a line where one level ends and the next begins, and the front of the waves
 vec3 shaken(vec3 c, vec3 wp, vec3 cam){

@@ -12,7 +12,7 @@ base: for each cell with lots of the study (c) and each flood: b, buildings by t
 damage (none, then each of FEMA's ranges); p, people by the depth on their lot. water, harm: squares of 1/32 km over the study (meta.json: far): for each flood
 how much of the square is wet lots (or how many of its buildings are damaged), and the mean band there times that; and s, in squares of 1/8 km, whether the study covers a place.
 n/: the lots of a tile, 256 a side: 0 no lot of the study, else 1 + band of the first flood + 5 x band of the second. k/: for each building of a tile, in its order:
-d, centimetres on its lot in each flood, -1 not in the study; p, percent of damage in each; t, what it is (meta.json: names), 0 no record."""
+d, centimetres on its lot in each flood, -1 not in the study; p, tenths of a percent of damage in each; t, what it is (meta.json: names), 0 no record."""
 import glob, hashlib, json, os, sys, time, zipfile
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, rasterio.features, shapely
@@ -67,6 +67,7 @@ if __name__ == '__main__':
         pct[m] = np.where(feet[m] > 0, hz.damage(c, feet[m], hz.FLOOR['after' if a == '1' else 'before'].get(b, 1)), 0); say_ = hz.NAMES[o]
         if o == 'RES1': say_ = {'1': 'One-story', '2': 'Two-story', '3': 'Three-story'}[f] + ' house'
         say_ += {'S': ' on a slab', 'C': ' over a crawlspace', 'B': ' with a basement', 'P': ' on piers', 'I': ' on piles', 'W': ' on raised walls'}.get(b, ''); name[i] = names.index(say_) if say_ in names else names.append(say_) or len(names) - 1
+    pct = np.floor(pct * 10 + 1e-6) / 10 # to a tenth, downward, so that the counts, the colors and the cards all put a building in the same range
     say(f'{len(u)} kinds, {lost} without a curve; after joining {after.mean():.1%}; foundations', dict(zip(*np.unique(z['base'], return_counts=True))))
     # ---- counts for each of NOAA's cells
     HB = np.digitize(pct, HARM).astype(int); WB = B[lot].astype(int); cb = cells(x, n); cx = shapely.centroid(LOT); cl = cells(shapely.get_x(cx), shapely.get_y(cx)); C = np.unique(np.r_[cb, cl]); ib, il = np.searchsorted(C, cb), np.searchsorted(C, cl); K = SET['floods']
@@ -80,7 +81,7 @@ if __name__ == '__main__':
     P = np.concatenate(I); of = on(P[:, 0], P[:, 1]); mine = np.full(len(P), -1); ok = np.flatnonzero(of >= 0); near = cKDTree(np.column_stack((x, n))).query(P[ok], k=6)[1]
     for j in range(6): h = (mine[ok] < 0) & (lot[near[:, j]] == of[ok]); mine[ok[h]] = near[h, j]
     s = np.argsort(lot, kind='stable'); a = np.searchsorted(lot[s], of); more = (mine < 0) & (of >= 0) & (lot[s][np.minimum(a, len(s) - 1)] == of); mine[more] = s[a[more]]; say(f'{len(P):,} buildings on the map, {(of >= 0).sum():,} on a lot of the study, {(mine >= 0).sum():,} with a record')
-    cm = np.where(np.isnan(H[of]), -1, np.round(H[of] * 100)).astype('i2'); cm[of < 0] = -1; pc = np.where(mine[:, None] >= 0, np.ceil(pct[mine] - 1e-9), 0).astype('i2'); kind = np.where(mine >= 0, name[which[mine]], 0).astype('i2'); i = 0
+    cm = np.where(np.isnan(H[of]), -1, np.round(H[of] * 100)).astype('i2'); cm[of < 0] = -1; pc = np.where(mine[:, None] >= 0, np.round(pct[mine] * 10), 0).astype('i2'); kind = np.where(mine >= 0, name[which[mine]], 0).astype('i2'); i = 0
     for t, q in zip(M, I):
         r = slice(i, i + len(q)); i += len(q)
         if len(q) and (of[r] >= 0).any(): codec.write(f'{TO}/k/{t[0]}_{t[1]}.bin', {}, dict(d=cm[r], p=pc[r], t=kind[r].reshape(-1, 1)))

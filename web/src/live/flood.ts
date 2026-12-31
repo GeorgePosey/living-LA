@@ -25,8 +25,10 @@ export type View = 'rain' | 'water' | 'damage';
 const FINE = 4;
 interface Tables { r: Int16Array; c: Int32Array; b: Int32Array; d: Int32Array; p: Int32Array }
 
+/** What the loader says of a file that is not there: a tile without lots, which is no fault. */
+const NONE = /\b404\b/;
 export class Flood {
-  meta: Meta | null = null; scene: Scene | null = null; view: View = 'rain'; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; towns: () => Town[] = () => [];
+  meta: Meta | null = null; /** files the page cannot do without did not come */ lost = false; scene: Scene | null = null; view: View = 'rain'; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; towns: () => Town[] = () => [];
   private data: Tables | null = null; private asked = 0; private tex: THREE.DataTexture | null = null; private box = new THREE.Vector4(); private covers: Float32Array | null = null; private fresh = false; private study: Uint8Array | null = null; /** at each cell of the grid: the rain, and how rare it is */ private rain = new Float32Array(0); private rare = new Float32Array(0); private town: Int16Array | null = null; private wait: Promise<Tables> | null = null;
   constructor(private en: Engine, private quakes: Quakes) { en.onFrame.push(() => this.follow()); }
   async load() { try { const r = await fetch('/city/flood/meta.json', { cache: 'no-cache' }); if (r.ok) this.meta = (await r.json()) as Meta; } catch { /* a city without */ } return !!this.meta; }
@@ -36,7 +38,7 @@ export class Flood {
   /** Show one, or with null nothing. */
   async show(s: Scene | null) {
     const n = ++this.asked; if (!s) { if (this.scene) { this.scene = null; this.sum = null; this.quakes.mask(null); this.en.city.paint(null); this.drop(); } for (const f of this.onShow) f(); return; }
-    try { await this.ready(); } catch { if (n === this.asked) for (const f of this.onShow) f(); return; } if (n !== this.asked) return; if (!this.scene) void this.quakes.show(null);
+    try { await this.ready(); } catch { if (n === this.asked) { this.lost = true; for (const f of this.onShow) f(); } return; } if (n !== this.asked) return; this.lost = false; if (!this.scene) void this.quakes.show(null);
     this.scene = s; this.work(); this.lay(); if (this.view !== 'rain') this.wear(); this.paint(); for (const f of this.onShow) f();
   }
   setView(v: View) { this.view = v; if (this.scene) { this.lay(); if (v === 'rain') this.drop(); else this.wear(); this.paint(); } for (const f of this.onShow) f(); }
@@ -63,47 +65,47 @@ export class Flood {
     if (!this.tex) { this.tex = new THREE.DataTexture(o, nx, ny, THREE.RGFormat, THREE.HalfFloatType); this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; const x0 = toX(G.w - G.d / 2), z0 = toZ(G.n + G.d / 2); this.box.set(x0, z0, toX(G.w + (G.nx - 0.5) * G.d) - x0, toZ(G.n - (G.ny - 0.5) * G.d) - z0); }
     this.tex.needsUpdate = true; this.quakes.mask(this.tex, 3 + ['rain', 'water', 'damage'].indexOf(this.view), this.box);
   }
-  private coverage(nx: number, ny: number) { const out = new Float32Array(nx * ny); if (!this.study) return out; const G = this.meta!.grid, F = this.meta!.far, w = F.w / 4, h = F.h / 4, m = F.m * 4, s = this.study; for (let j = 0, k = 0; j < ny; j++) { const y = Math.floor((toZ(G.n - ((j + 0.5) / FINE - 0.5) * G.d) - F.z) / m); for (let i = 0; i < nx; i++, k++) { const x = Math.floor((toX(G.w + ((i + 0.5) / FINE - 0.5) * G.d) - F.x) / m); if (x >= 0 && y >= 0 && x < w && y < h) out[k] = s[y * w + x] / 255; } } return out; }
+  private coverage(nx: number, ny: number) { const out = new Float32Array(nx * ny); if (!this.study) return out.fill(1); /* not known yet: no stripes */ const G = this.meta!.grid, F = this.meta!.far, w = F.w / 4, h = F.h / 4, m = F.m * 4, s = this.study; for (let j = 0, k = 0; j < ny; j++) { const y = Math.floor((toZ(G.n - ((j + 0.5) / FINE - 0.5) * G.d) - F.z) / m); for (let i = 0; i < nx; i++, k++) { const x = Math.floor((toX(G.w + ((i + 0.5) / FINE - 0.5) * G.d) - F.x) / m); if (x >= 0 && y >= 0 && x < w && y < h) out[k] = s[y * w + x] / 255; } } return out; }
   /** Whether the study covers a place. */
   covered(x: number, z: number) { const F = this.meta?.far, s = this.study; if (!F || !s) return false; const w = F.w / 4, i = Math.floor((x - F.x) / F.m / 4), j = Math.floor((z - F.z) / F.m / 4); return i >= 0 && j >= 0 && i < w && j < F.h / 4 && s[j * w + i] > 127; }
   // ---- the water or the damage over the whole of the study. On a phone in squares twice as large
   private far: { v: View; t: THREE.DataTexture } | null = null; private getting: View | null = null;
   private wear() {
     const v = this.view; if (this.far?.v === v || this.getting === v) return; this.getting = v; if (this.far) { U.uFl.value = null; this.far.t.dispose(); this.far = null; } const F = this.meta!.far;
-    void this.get(v === 'water' ? 'water' : 'harm').then(async (s) => {
-      if (this.getting !== v) return; this.getting = null; if (!this.study) { this.study = (s.s ?? (await this.get('water')).s) as Uint8Array; this.covers = null; if (this.scene) this.lay(); } if (!this.scene || this.view !== v) return;
+    void this.get(v === 'water' ? 'water' : 'harm').then(async (s) => ({ s, on: (this.study ?? s.s ?? (await this.get('water')).s) as Uint8Array })).then(({ s, on }) => {
+      if (this.getting !== v) return; this.getting = null; if (!this.study) { this.study = on; this.covers = null; if (this.scene) this.lay(); } if (!this.scene || this.view !== v) return;
       const by = isPhone() ? 2 : 1, w = F.w / by, h = F.h / by, o = new Uint8Array(w * h * 4); [s.w0, s.v0, s.w1, s.v1].forEach((a: Uint8Array, c) => { if (by === 1) for (let i = 0; i < a.length; i++) o[i * 4 + c] = a[i]; else for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const q = j * 2 * F.w + i * 2; o[k * 4 + c] = (a[q] + a[q + 1] + a[q + F.w] + a[q + F.w + 1] + 2) >> 2; } });
       const t = new THREE.DataTexture(o, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.onUpdate = () => { (t.image as any).data = null; }; this.far = { v, t }; U.uFl.value = t; U.uFlBox.value.set(F.x, F.z, F.w * F.m, F.h * F.m); U.uFlAt.value.x = F.m * by;
-    }, () => { if (this.getting === v) this.getting = null; });
+    }, () => { if (this.getting !== v) return; this.getting = null; this.lost = true; for (const f of this.onShow) f(); });
   }
   private drop() { this.getting = null; if (this.far) { this.far.t.dispose(); this.far = null; } U.uFl.value = null; U.uFlAt.value.z = 0; this.near?.t.dispose(); this.near = null; U.uFlN.value = null; }
   // ---- the lots themselves around the view: a window that moves by whole tiles
-  private near: { t: THREE.DataTexture; d: Uint8Array; tx: number; ty: number; n: number; got: Set<string>; sent: number; new: boolean } | null = null; private lots = new Map<string, Uint8Array | null | 'asked'>();
+  private near: { t: THREE.DataTexture; d: Uint8Array; tx: number; ty: number; n: number; got: Set<string>; sent: number; new: boolean } | null = null; /** null: no lots there; a number: it did not come, and when to ask again */ private lots = new Map<string, Uint8Array | null | 'asked' | number>();
   private follow() {
     if (!this.scene || this.view !== 'water' || !this.meta) { if (this.near) U.uFlAt.value.z = 0; return; } const p = this.en.rig.focus, n = isPhone() ? 4 : 8; U.uFlAt.value.z = this.near ? 1 : 0; if (this.en.mpp > 12) return;
     const tx = Math.round(p.x / 1000) - n / 2, ty = Math.round(-p.z / 1000) - n / 2; let w = this.near;
     if (!w) { const d = new Uint8Array((n * 256) ** 2 * 4), t = new THREE.DataTexture(d, n * 256, n * 256, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; w = this.near = { t, d, tx: 1e6, ty: 1e6, n, got: new Set(), sent: 0, new: false }; U.uFlN.value = t; }
     // not at every kilometre: only once the view nears the edge of the window
     if (Math.max(Math.abs(tx - w.tx), Math.abs(ty - w.ty)) >= (n > 4 ? 2 : 1)) { w.tx = tx; w.ty = ty; w.got.clear(); for (let i = 0; i < w.d.length; i += 4) { w.d[i] = w.d[i + 2] = 0; w.d[i + 1] = w.d[i + 3] = 255; } U.uFlNBox.value.set(tx * 1000, -(ty + n) * 1000, n * 1000, n * 1000); U.uFlAt.value.y = 1000 / 256; w.new = true; }
-    if (w.got.size < n * n) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = `${w.tx + i}_${w.ty + j}`; if (w.got.has(k)) continue; const a = this.lots.get(k); if (a === 'asked') continue; if (a === undefined) { this.ask(k); continue; } this.fill(w, i, n - 1 - j, a); w.got.add(k); w.new = true; }
+    const now = performance.now(); if (w.got.size < n * n) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = `${w.tx + i}_${w.ty + j}`; if (w.got.has(k)) continue; const a = this.lots.get(k); if (a === 'asked') continue; if (a === undefined || typeof a === 'number') { if (a === undefined || now > a) this.ask(k); continue; } this.fill(w, i, n - 1 - j, a); w.got.add(k); w.new = true; }
     // the picture is large, so tiles that come in one by one go to the graphics card together
-    const now = performance.now(); if (w.new && (w.got.size === n * n || now - w.sent > 250)) { w.new = false; w.sent = now; w.t.needsUpdate = true; }
+    if (w.new && (w.got.size === n * n || now - w.sent > 250)) { w.new = false; w.sent = now; w.t.needsUpdate = true; }
   }
-  private ask(k: string) { if (this.lots.size > 400) for (const q of this.lots.keys()) { if (this.lots.size < 300) break; if (this.lots.get(q) !== 'asked') this.lots.delete(q); } this.lots.set(k, 'asked'); void this.get('n/' + k).then((s) => this.lots.set(k, s.a as Uint8Array), () => this.lots.set(k, null)); }
+  private ask(k: string) { if (this.lots.size > 400) for (const q of this.lots.keys()) { if (this.lots.size < 300) break; if (this.lots.get(q) !== 'asked') this.lots.delete(q); } this.lots.set(k, 'asked'); void this.get('n/' + k).then((s) => this.lots.set(k, s.a as Uint8Array), (e) => this.lots.set(k, NONE.test(e) ? null : performance.now() + 15000)); }
   /** One tile of lots into its place in the window, as share wet and share times band for both floods. None there: dry. */
   private fill(w: NonNullable<Flood['near']>, i: number, j: number, a: Uint8Array | null) { const W = w.n * 256; for (let y = 0; y < 256; y++) for (let x = 0, o = ((j * 256 + y) * W + i * 256) * 4, k = y * 256; x < 256; x++, o += 4, k++) { const v = a ? a[k] : 0, p = v ? (v - 1) % 5 : 0, q = v ? Math.floor((v - 1) / 5) : 0; w.d[o] = p ? 255 : 0; w.d[o + 1] = Math.round((p * 255) / 4); w.d[o + 2] = q ? 255 : 0; w.d[o + 3] = Math.round((q * 255) / 4); } }
   // ---- the buildings one by one
-  private kinds = new Map<string, Promise<{ d: Int16Array; p: Int16Array | Uint8Array; t: Int16Array | Uint8Array } | null>>(); 
-  private tile(key: string) { let p = this.kinds.get(key); if (!p) { if (this.kinds.size > 160) this.kinds.delete(this.kinds.keys().next().value!); this.kinds.set(key, (p = this.get('k/' + key).then((s) => s, () => null))); } return p; }
+  private kinds = new Map<string, Promise<{ d: Int16Array; p: Int16Array | Uint8Array; t: Int16Array | Uint8Array } | null | 'lost'>>(); /** when what did not come is asked for again */ private again: any;
+  private tile(key: string) { let p = this.kinds.get(key); if (!p) { if (this.kinds.size > 160) this.kinds.delete(this.kinds.keys().next().value!); this.kinds.set(key, (p = this.get('k/' + key).then((s) => s, (e) => { if (NONE.test(e)) return null; this.kinds.delete(key); clearTimeout(this.again); this.again = setTimeout(() => { if (this.scene) for (const f of this.onShow) f(); this.paint(); }, 15000); return 'lost' as const; }))); } return p; }
   private paint() { clearTimeout(this.late); this.late = setTimeout(() => this.en.city.paint(this.view === 'damage' && this.scene ? (key) => this.each(key) : null), 120); } private late: any;
   private async each(key: string): Promise<Float32Array | null> {
-    const I = this.en.city.boxes(key); if (!I) return null; const n = I.length / 7, K = await this.tile(key), F = this.meta!.floods, out = new Float32Array(n).fill(-1); if (!K) return out; const [tx, ty] = key.split('_').map(Number);
-    for (let i = 0; i < n; i++) { if (!K.t[i] || K.d[i * F.length] < 0) continue; const f = floodAt(this.at((tx + 0.5) * 1000 + (I[i * 7] + I[i * 7 + 2]) / 8, -((ty + 0.5) * 1000) - (I[i * 7 + 1] + I[i * 7 + 3]) / 8)?.rare ?? 0, F); out[i] = f < 0 ? 1 : 1 + bandOf(K.p[i * F.length + f], HURT); } return out;
+    const I = this.en.city.boxes(key); if (!I) return null; const n = I.length / 7, K = await this.tile(key), F = this.meta!.floods, out = new Float32Array(n).fill(-1); if (K === 'lost') return null; if (!K) return out; const [tx, ty] = key.split('_').map(Number);
+    for (let i = 0; i < n; i++) { if (!K.t[i] || K.d[i * F.length] < 0) continue; const f = floodAt(this.at((tx + 0.5) * 1000 + (I[i * 7] + I[i * 7 + 2]) / 8, -((ty + 0.5) * 1000) - (I[i * 7 + 1] + I[i * 7 + 3]) / 8)?.rare ?? 0, F); out[i] = f < 0 ? 1 : 1 + bandOf(K.p[i * F.length + f] / 10, HURT); } return out;
   }
-  /** For one building: which flood its place gets (-1 none), the water on its lot in metres, what it is, and the damage in percent. d is null where the study has no lot, name where no record says what stands there. */
-  async building(id: string, x: number, z: number): Promise<{ flood: number; d: number | null; name: string | null; p: number } | null> {
-    const m = /(-?\d+_-?\d+):(\d+)$/.exec(id); if (!m || !this.scene) return null; const K = await this.tile(m[1]), a = this.at(x, z); if (!a) return null; const F = this.meta!.floods, f = floodAt(a.rare, F), i = +m[2]; if (!K || !(K.d[i * F.length] >= 0)) return { flood: f, d: null, name: null, p: 0 };
-    return { flood: f, d: f < 0 ? 0 : K.d[i * F.length + f] / 100, name: this.meta!.names[K.t[i]] || null, p: f < 0 ? 0 : K.p[i * F.length + f] };
+  /** For one building: which flood its place gets (-1 none), the water on its lot in metres, what it is, and the damage in percent. d is null where the study has no lot, name where no record says what stands there; 'lost' if the file did not come. */
+  async building(id: string, x: number, z: number): Promise<{ flood: number; d: number | null; name: string | null; p: number } | 'lost' | null> {
+    const m = /(-?\d+_-?\d+):(\d+)$/.exec(id); if (!m || !this.scene) return null; const K = await this.tile(m[1]), a = this.at(x, z); if (!a) return null; if (K === 'lost') return K; const F = this.meta!.floods, f = floodAt(a.rare, F), i = +m[2]; if (!K || !(K.d[i * F.length] >= 0)) return { flood: f, d: null, name: null, p: 0 };
+    return { flood: f, d: f < 0 ? 0 : K.d[i * F.length + f] / 100, name: this.meta!.names[K.t[i]] || null, p: f < 0 ? 0 : K.p[i * F.length + f] / 10 };
   }
   // ---- FEMA's own zones, as an outline
   zones = false; private line: THREE.Group | null = null; private lining = false;

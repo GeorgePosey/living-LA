@@ -46,6 +46,11 @@ describe('warnings of the National Weather Service', () => {
     expect(get(a({}), a({ geocode: { UGC: ['CAZ2', 'CAZ1'] } }), a({ event: 'Flash Flood Warning', geocode: { UGC: ['CAZ3'] } })).map((w) => `${w.event}: ${w.where}`)).toEqual(['Flash Flood Warning: Foothills', 'Flood Watch: Beaches and Valleys']);
     expect(get(a({ geocode: { UGC: Object.keys(area) } }))[0].where).toBe('Beaches, Valleys and 3 more areas'); expect(get(a({}), a({ ends: at(12) }))).toHaveLength(2);
   });
+  it('names every area where the line only counts them, and takes what is sent for a whole county', () => {
+    expect(get(a({ geocode: { UGC: Object.keys(area) } }))[0].all).toEqual(Object.values(area)); expect(get(a({}))[0].all).toBeUndefined();
+    const all = { ...area, CAC037: 'Los Angeles County' }, w = (p: object, g: object | null = null) => floodWarnings({ features: [a(p, g)] }, all, box, now), o = { event: 'Hydrologic Outlook', geocode: { UGC: ['CAC037', 'CAC073'] }, areaDesc: 'Los Angeles, CA; San Diego, CA' };
+    expect(w(o)[0].where).toBe('Los Angeles County'); expect(w({ ...o, geocode: { UGC: ['CAC073'] } })).toEqual([]); expect(w({ ...o, areaDesc: 'Los Angeles, CA' }, sq(-118.3, 34.2, 0.1))[0].where).toBe('part of Los Angeles County');
+  });
   it('goes by the outline where there is one', () => {
     const o = { event: 'Flash Flood Warning', geocode: { UGC: ['CAC037'] }, areaDesc: 'Los Angeles, CA; Ventura, CA' };
     expect(get(a(o, sq(-118.3, 34.2, 0.1)))[0].where).toBe('part of Los Angeles County and part of Ventura County');
@@ -71,6 +76,11 @@ describe('floods over the map', () => {
   });
   it('shows a whole flood of the study everywhere, whatever the rain', async () => {
     const { F } = await make(); await F.show({ kind: 'study', flood: 0 }); expect(F.sum!.reach).toEqual([0, 200, 0]); expect(F.sum!.deep).toEqual([180, 8, 6, 4, 2]); await F.show({ kind: 'study', flood: 1 }); expect(F.sum!.deep).toEqual([160, 16, 12, 8, 4]);
+  });
+  it('tells a building the study does not have from a file that did not come, and says when the tables did not', async () => {
+    const { F } = await make(), city = (F as any).en.city, get = city.decode; let fault = 'Error: 404'; city.decode = async (f: string) => { if (f.includes('/k/')) throw fault; return get(f); };
+    await F.show({ kind: 'study', flood: 1 }); expect(await F.building('b:0_0:0', 0, 0)).toMatchObject({ d: null }); fault = 'TypeError: Failed to fetch'; expect(await F.building('b:1_0:0', 0, 0)).toBe('lost');
+    const { F: G } = await make(); (G as any).en.city.decode = async () => { throw fault; }; let told = 0; G.onShow.push(() => { told++; }); await G.show({ kind: 'rain', mm: 100 }); expect(G.lost).toBe(true); expect(told).toBe(1); expect(G.on).toBe(false);
   });
   it('leaves nothing behind when it is put away', async () => {
     const { F, masks } = await make(); await F.show({ kind: 'rain', mm: 100 }); expect(masks.at(-1)[0]).toBeTruthy(); await F.show(null); expect(masks.at(-1)[0]).toBeNull(); expect(F.sum).toBeNull(); expect(F.on).toBe(false); expect(F.at(0, 0)).toBeNull();

@@ -1,0 +1,21 @@
+# A second copy of the site beside the live one, to look at before publishing (deploy/staging.sh). It answers on the server's
+# own 127.0.0.1 only, has no tunnel and no keys, and shares nothing with the live copy: not its name, port, image, map or history.
+services:
+  app:
+    build: { context: .., args: { CITY: "${CITY:?}" } }
+    image: living-${CITY}-staging
+    restart: unless-stopped
+    init: true
+    environment: { PORT: "8787", HOST: 0.0.0.0, DATA_DIR: data, CITY: "${CITY}", PUBLIC_URL: "http://localhost:${PORT:?}" }
+    ports: ["127.0.0.1:${PORT}:8787"]
+    volumes: [ "data:/app/data", "../../map/city:/app/web/public/city:ro" ]
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 200
+    ulimits: { nofile: 16384 }
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "2" } }
+volumes:
+  data:

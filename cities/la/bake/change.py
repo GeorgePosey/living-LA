@@ -32,7 +32,7 @@ G, OUT = sys.argv[1], sys.argv[2]; FRESH = '--fresh' in sys.argv; SRC = f'{G}/re
 log = lambda *a: print(time.strftime('%H:%M:%S'), *a, flush=True)
 FIRES = [dict(id='eaton', fire='Eaton', name='Altadena', county=('Unincorporated',), view=dict(x=11350, z=-15900, dist=2100, az=20, tilt=42)),
          dict(id='palisades', fire='Palisades', name='Pacific Palisades', county=('Unincorporated',), view=dict(x=-25490, z=330, dist=2100, az=20, tilt=42))]
-LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 8: 'condominiums', 9: 'no record found'}
+LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 8: 'shared lots', 9: 'no record found'}
 CHECKED = {c['permit']: c['lot'] for c in json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8'))['permits']}   # looked into one at a time; None is not a rebuilding
 SURVEYS = {s['id']: s for s in json.load(open(f'{CITY_DIR}/bake.json', encoding='utf8'))['surveys']}
 KINDS = {v: k for s in SURVEYS.values() for k, v in s.get('say', {}).items()}   # the inspectors' own word for a kind of building
@@ -67,7 +67,8 @@ day = lambda ms: time.strftime('%Y-%m-%d', time.gmtime(ms / 1000)) if ms else No
 
 # ---------------------------------------------------------------- the city's: permits issued, applied for, and the inspectors' visits
 # A house that is put back on its old foundation is filed as an addition or an alteration; the description says that it is rebuilt.
-ZIPS = "zip_code in('90272','90049','90402','90290') and permit_group='Building' and (permit_type='Bldg-New' or (permit_type in('Bldg-Addition','Bldg-Alter/Repair') and upper(work_desc) like '%REBUIL%'))"
+ZIPS = "zip_code in('90272','90049','90402','90290') and permit_group='Building' and permit_type in('Bldg-New','Bldg-Addition','Bldg-Alter/Repair')"
+told = lambda c: c['permit_type'] == 'Bldg-New' or 'REBUIL' in c['work_desc'].upper()
 def city(i, name, **q):
     f = f'{SRC}/{name}.json'
     if os.path.exists(f) and not FRESH: return json.load(open(f))
@@ -86,39 +87,58 @@ def city(i, name, **q):
         for r in ex.map(lambda p: get({**p, '$limit': 50000}), ps): assert len(r) < 50000, name + ': more rows than were asked for'; got += r
     json.dump(got, open(f + '.part', 'w')); os.replace(f + '.part', f); log(name, len(got), 'rows'); return got
 COLS = 'permit_nbr,permit_type,apn,use_desc,issue_date,status_desc,cofo_date,status_date,square_footage,height,work_desc,lat,lon,refresh_time'
-ISSUED = city('pi9x-tg5x', 'la-issued', **{'$select': COLS, '$where': ZIPS + " and issue_date>'2025-01-07'"})
-ASKED = city('gwh9-jnip', 'la-applied', **{'$select': 'permit_nbr,permit_type,apn,use_desc,status_desc,work_desc,lat,lon', '$where': ZIPS + " and submitted_date>'2025-01-07'"})
-for c in ISSUED + ASKED: c['apn'] = CHECKED.get(c['permit_nbr'], c.get('apn') or ''); c['work_desc'] = c.get('work_desc') or ''; c['use_desc'] = c.get('use_desc') or ''
-ISSUED, ASKED = ([c for c in l if c['apn']] for l in (ISSUED, ASKED))
-# A change to a permit has a number of its own, 25010-30001-01631 to 25010-30000-01631. The two are one building, and it is finished
-# when the first is: a change that is closed says only that the change was looked at. The first may be from before the fire.
-AT = {r['attributes']['AIN'] for r in LOTS['rows']}; first = lambda n: f'{n[:7]}0000{n[11:]}'; ins = lambda l: 'permit_nbr in(' + ','.join(f"'{x}'" for x in l) + ')'
-FAMILY = collections.defaultdict(list)
-for c in ISSUED:
-    if c['apn'] in AT or '*' in c['apn']: FAMILY[first(c['permit_nbr'])].append(c)
-_b = sorted(k for k, v in FAMILY.items() if all(c['permit_nbr'] != k for c in v))
-BASE = {c['permit_nbr']: c for c in city('pi9x-tg5x', 'la-first', parts=[{'$select': COLS, '$where': ins(_b[k:k + 80])} for k in range(0, len(_b), 80)])}
+ASKS = 'permit_nbr,permit_type,apn,use_desc,status_desc,work_desc,lat,lon'
+def tidy(l):
+    for c in l: c['apn'] = CHECKED.get(c['permit_nbr'], c.get('apn') or ''); c['work_desc'] = c.get('work_desc') or ''; c['use_desc'] = c.get('use_desc') or ''
+    return [c for c in l if c['apn']]
+ISSUED = tidy(city('pi9x-tg5x', 'la-permits', **{'$select': COLS, '$where': ZIPS + " and issue_date>'2025-01-07'"}))
+ASKED = tidy(city('gwh9-jnip', 'la-asked', **{'$select': ASKS, '$where': ZIPS + " and submitted_date>'2025-01-07'"}))
+# A change to a permit has a number of its own, 25010-30001-01631 or, from another office, 25010-20001-01631 to 25010-30000-01631. They
+# are one building, and it is finished when the first is: a change that is closed says only that the change was looked at. The first may
+# be from before the fire, and a change to it need not say that a house is rebuilt: a change to a new building is enough.
+AT = {r['attributes']['AIN'] for r in LOTS['rows']}; is_first = lambda n: n[7:11] == '0000'
+def families(l):
+    d = collections.defaultdict(list)
+    for c in l:
+        if c['apn'] in AT or '*' in c['apn']: d[c['permit_nbr'][:5], c['permit_nbr'][12:], c['apn']].append(c)
+    return d
+def firsts(d, i, name, cols):
+    """The first permit of each family that lacks it: of the same lot, or else of the same office."""
+    miss = [k for k, v in d.items() if not any(is_first(c['permit_nbr']) for c in v)]; ask_ = sorted({f'{y}-{o}0000-{n}' for y, n, _ in miss for o in range(1, 7)})
+    got = collections.defaultdict(list)
+    for c in tidy(city(i, name, parts=[{'$select': cols, '$where': 'permit_nbr in(' + ','.join(f"'{x}'" for x in ask_[k:k + 80]) + ')'} for k in range(0, len(ask_), 80)])): got[c['permit_nbr'][:5], c['permit_nbr'][12:]].append(c)
+    return {k: next((c for c in got[k[:2]] if c['apn'] == k[2]), None) or next((c for c in got[k[:2]] if c['permit_nbr'][6] in {x['permit_nbr'][6] for x in d[k]}), None) for k in miss}
+_f = families(ISSUED); _b = firsts(_f, 'pi9x-tg5x', 'la-bases', COLS); DONE = re.compile('CofO Issued|CofO Corrected|CofC Issued|Permit Finaled')
+FAMILY, BASE = {}, {}
+for k, v in _f.items():
+    b = next((c for c in v if is_first(c['permit_nbr'])), None) or _b.get(k)
+    if not any(told(c) for c in v) and not (b and b['permit_type'] == 'Bldg-New' and not DONE.match(b['status_desc'])): continue
+    n = b['permit_nbr'] if b else f"{v[0]['permit_nbr'][:7]}0000{v[0]['permit_nbr'][11:]}"; FAMILY[n] = v; BASE[n] = b
+_f = families(ASKED); _b = firsts(_f, 'gwh9-jnip', 'la-asked-bases', ASKS); ASKED = [c for k, v in _f.items() for c in v if told(c) or (b := _b.get(k)) and b['permit_type'] == 'Bldg-New' and not DONE.match(b['status_desc'])]
 # a visit since the fire that found work to look at; not one that was only booked, cancelled, or made before the work
 _n = sorted({c['permit_nbr'].replace('-', ' ') for v in FAMILY.values() for c in v} | {k.replace('-', ' ') for k in FAMILY})
 WORK = "inspection_date>'2025-01-07' and inspection_result in('Approved','Partial Approval','Conditional Approval','Corrections Issued','Partial Inspection','Completed') and inspection not in('Pre-Inspection','Grading Pre-Inspection','Public Counter','Special/Order Compliance','Inspection','Verify Sprinkler Sign Off')"
-SEEN = {r['permit'].replace(' ', '-') for r in city('9w5z-rg2h', 'la-visits', parts=[{'$select': 'permit,max(inspection_date) as last', '$group': 'permit', '$where': 'permit in(' + ','.join(f"'{p}'" for p in _n[k:k + 80]) + ') and ' + WORK} for k in range(0, len(_n), 80)])}
+SEEN = {r['permit'].replace(' ', '-') for r in city('9w5z-rg2h', 'la-seen', parts=[{'$select': 'permit,max(inspection_date) as last', '$group': 'permit', '$where': 'permit in(' + ','.join(f"'{p}'" for p in _n[k:k + 80]) + ') and ' + WORK} for k in range(0, len(_n), 80)])}
 def city_kind(u):
     if re.search('Patio|Temporary|Shade|Fence', u): return None
     if re.search('Dwelling - Single|Duplex|Apartment|Condo|Townho', u): return 0, 'House' if 'Single' in u else 'Homes'
     if re.search('Accessory Dwelling|Living Quarters|Guest', u): return 1, 'Second home on the lot'
     if re.search('Garage|Carport|Recreation|Storage|Workshop|Cabana|Miscellaneous', u): return 2, 'Garage or other small building'
     return 0, 'Building'
-DEAD = re.compile('Refund|.*Expired|.*Withdrawn|.*Revoke|.*Cancel'); DONE = re.compile('CofO Issued|CofO Corrected|CofC Issued|Permit Finaled')
+DEAD = re.compile('Refund|.*Expired|.*Withdrawn|.*Revoke|.*Cancel')
 def city_building(n, v):
     """One building of the city's, from its permit and the changes to it: its lot, stage, kind and what its card says; or None."""
-    v = sorted((c for c in v if not DEAD.match(c['status_desc'])), key=lambda c: c['permit_nbr']); b = next((c for c in v if c['permit_nbr'] == n), None) or BASE.get(n)
-    if not v: return None
-    c = b if b in v else next((c for c in v if c['permit_type'] == 'Bldg-New'), v[0]); new = c['permit_type'] == 'Bldg-New'; k = city_kind(c['use_desc'])
-    if k and not new: k = permits.built(c['work_desc'], k)
+    v = sorted((c for c in v if not DEAD.match(c['status_desc'])), key=lambda c: c['permit_nbr']); b = BASE.get(n)
+    if not v or b and b['status_desc'] == 'Permit Closed': return None          # closed without a certificate: another permit took its place
+    c = b if b and (b in v or b['permit_type'] == 'Bldg-New') else next((c for c in v if c['permit_type'] == 'Bldg-New'), v[0]); new = c['permit_type'] == 'Bldg-New'
+    # a new house with a second home or a garage attached is often filed under the smaller of the two: the description has both. Of a
+    # change to work on a house, the first permit may say what the change does not
+    def read(c): k = city_kind(c['use_desc']); return permits.built(c['work_desc'], k) if k and (k[0] or c['permit_type'] != 'Bldg-New') else k
+    k = min(filter(None, (read(c), b and not new and read(b))), default=None, key=lambda k: k[0])
     if not k: return None
     done = b and DONE.match(b['status_desc']) and (b.get('cofo_date') or b['status_date'])[:10] > '2025-01-07'; s = 3 if done else 2 if any(x['permit_nbr'] in SEEN or DONE.match(x['status_desc']) for x in v) or n in SEEN else 1
     h = num(c.get('height')) if new else None                                  # of an addition the figures are the part's, not the whole's
-    return dict(n=n, apn=c['apn'], at=(float(c['lon']), float(c['lat'])) if c.get('lat') else None, s=s, r=k[0], k=k[1], f=floors(c['work_desc'].upper()), a=round(num(c.get('square_footage')) or 0) or None if new else None, h=h * .3048 if h and 6 < h < 80 else None, src=1, i=min(x['issue_date'] for x in v)[:10], d=(b.get('cofo_date') or b['status_date'])[:10] if s == 3 else None)
+    return dict(n=n, apn=c['apn'], at=(float(c['lon']), float(c['lat'])) if c.get('lat') else None, s=s, r=k[0], k=k[1], f=floors(c['work_desc'].upper()), a=round(num(c.get('square_footage')) or 0) or None if new else None, h=h * .3048 if h and 6 < h < 80 else None, src=1, i=(b if new and b else min(v, key=lambda x: x['issue_date']))['issue_date'][:10], d=(b.get('cofo_date') or b['status_date'])[:10] if s == 3 else None)
 num = lambda v: float(v) if v and re.match(r'\d+(\.\d+)?$', str(v)) and float(v) > 0 else None
 
 CITY = [b for b in (city_building(n, v) for n, v in FAMILY.items()) if b]
@@ -174,7 +194,7 @@ def put(which, p, h, sty, tint, stage, card, exact=True):
     x0, n0, x1, n1 = p.bounds; T['cards'].append(card); T['w' if which == 'was' else 'n'].append([round(x0, 1), round(-n1, 1), round(x1, 1), round(-n0, 1), round(z0, 1), round(z0 + h, 1), stage, len(T['cards']) - 1, *([ring(p)] if exact else [])]); return True
 
 for F in FIRES:
-    today = standing(F['id']); x, h = surveys.extra(G, [SURVEYS[F['id']]], today[0]); today = np.concatenate([today[0], x]), np.r_[today[1], [v or 0 for v in h]]
+    today = standing(F['id']); x, h, k = surveys.extra(G, [SURVEYS[F['id']]], today[0]); today = np.concatenate([today[0], x]), np.r_[today[1], [today[1][j] if j >= 0 else v or 0 for v, j in zip(h, k)]]
     gone, _, lost, _ = surveys.match(G, [SURVEYS[F['id']]], today[0])
     tags = [(Polygon(np.column_stack(fwd(*np.array(c).T))), t) for c, t in json.load(open(f"{G}/survey/{F['id']}-tags.json"))]; tt = STRtree([p for p, _ in tags])
     own = STRtree(today[0])
@@ -186,7 +206,8 @@ for F in FIRES:
         best = max((k for k in tt.query(q, predicate='intersects')), key=like, default=None); return tags[best][1] if best is not None and like(best) > .5 else {}
     lots = [(shapely.make_valid(shapely.union_all([Polygon(np.column_stack(fwd(*np.array(r).T))) for r in f['geometry']['rings'] if len(r) > 3])), f['attributes']) for f in LOTS['rows'] if f['attributes']['FIRE_NAME'] == F['fire'] and f.get('geometry')]
     lt = STRtree([p for p, _ in lots]); on = collections.defaultdict(list); tall = 0; B_ = []
-    # condominiums: many lots on one piece of ground. The city files their permits by building, so they are told of by building
+    # shared lots: condominiums mostly, and a mobile home park, many lots on one piece of ground. The city files permits there by building,
+    # and there may be several, so a card tells of the furthest of them and that it may be another building
     same = collections.defaultdict(list)
     for p, a in lots: same[p.normalize().wkb].append(a)
     CONDO = {a['AIN']: l[0]['AIN'] for l in same.values() if len(l) > 1 for a in l if a['LCITY'] == 'Los Angeles'}; key = lambda ain: CONDO.get(ain, ain)

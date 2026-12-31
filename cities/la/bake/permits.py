@@ -12,12 +12,15 @@ WORDS = [(0, 'Homes', re.compile(rf'\b(?:{HOMES})')), (0, 'House', re.compile(rf
 ASIDE = re.compile(r"(?:EXISTING|\(E\)|\bE\)|EXIST\.?|PREVIOUS(?:LY)?|PRE-?EXISTING|ORIGINAL|DESTROYED|DEMOLISHED|BURNED|DAMAGED|FORMER|FROM|\bTO|TO THE|TO AN?|FOR|FOR THE|BEHIND|SERVING|ACCESSORY TO|SEPARATE(?: PERMIT FOR)?|REAR OF|SIDE OF|UNDER|WITHIN)\s+(?:\(?[EN]\)?\s+)?(?:THE\s+|AN?\s+|NEW\s+|\(N\)\s+|MAIN\s+)?(?:[\d,.]+\s*(?:SF|SQ\.?\s*/?\s*FT\.?|S\.F\.?)\s*)?$")
 # but the one that is being put back is what the permit is for
 BACK = re.compile(r"(?:RE-?\s?B\w*LD\w*|REPLAC\w+|RE-?CONSTRUCT\w*|RELOCAT\w+)\s+(?:OF\s+)?(?:(?:AN?|THE|LEGALLY|LEGAL)\s+){0,3}(?:EXISTING|EXIST\.?|ORIGINAL|MAIN|PRIMARY|DESTROYED|BURNED|DAMAGED|PREVIOUS|\(E\))[^.;()]{0,45}$")
+# nor is it when what is put back is the garage of it
+ITS = re.compile(r"(?:GARAGED?|CAR ?PORT|SHED|CABANA|POOL HOUSE|WORKSHOP)\s+(?:FOR|SERVING|TO)\s+(?:(?:AN?|THE|NEW|REBUILT|EXISTING|MAIN|\([EN]\))\s+){0,3}(?:SINGLE[- ]+FAMILY\s+)?$")
 INADU = re.compile(r"\bADU\b(?![^.;]*\b(?:AND|WITH|W/)\b)[^.;]{0,45}$")
 PART = re.compile(r'\((?:[^()]*?(?:\bON BLD|BLD[A-Z]{2,}\d|RFS\d|UNC-|CRE[BC]\d|SEPARATE|PERMIT)[^()]*)\)')
 # work on a building that stands, which some cities list beside the rebuilding
-REPAIR = re.compile(r'REPLACE EXISTING WINDOWS|REMOVE DAMAGED AREA|NONCONFORMING DECK|(?:BEDROOM|BATHROOM|LAUNDRY)[^.]{0,30}ADDITION|\bREPAIR\b|PARTIAL DEMO')
+REPAIR = re.compile(r'REPLACE EXISTING WINDOWS|REMOVE DAMAGED AREA|NONCONFORMING DECK|(?:BEDROOM|BATHROOM|LAUNDRY)(?! AND)[^.]{0,30}ADDITION|\bREPAIR\b|PARTIAL DEMO')
 AREA = re.compile(r'(?<![\d,.$])(\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\s*-?\s*(?:SF\b|S\.\s?F\.?|SQ\.?\s*/?\s*F(?:EE)?T\.?|SQUARE[- ]F(?:OO|EE)T|SQFT|Q/FT|SFD\b|SFR\b)')
-clean = lambda t: PART.sub(' ', re.sub(r'\s+', ' ', (t or '').upper()))
+NOT = re.compile(r'\bNO WORK (?:ON|TO|IN)\b[^.;]*')
+clean = lambda t: NOT.sub(' ', PART.sub(' ', re.sub(r'\s+', ' ', (t or '').upper())))
 
 def named(t):
     """Every building the text says is being built: (where, rank, kind)."""
@@ -25,7 +28,7 @@ def named(t):
     for r, k, w in WORDS:
         for m in w.finditer(t):
             b4 = t[:m.start()]
-            if r == 0 and (ASIDE.search(b4) and not BACK.search(b4) or INADU.search(b4) or re.match(r'\s*REBUILD\s*[-:]\s*[\d,]+ SF (?:DETACHED )?GARAGE', t[m.end():]) or re.match(r'\s+(?:UNDER|BY|ON|PER)\s+(?:\w+\s+)?SEPARATE', t[m.end():])): continue
+            if r == 0 and (ITS.search(b4) or ASIDE.search(b4) and not BACK.search(b4) or INADU.search(b4) or re.match(r'\s*REBUILD\s*[-:]\s*[\d,]+ SF (?:DETACHED )?GARAGE', t[m.end():]) or re.match(r'\s+(?:UNDER|BY|ON|PER)\s+(?:\w+\s+)?SEPARATE', t[m.end():])): continue
             if not any(a <= m.start() < b for a, b, *_ in out): out.append((m.start(), m.end(), r, k))
     return sorted(out)
 
@@ -37,7 +40,7 @@ def built(text, field):
     if not n and re.search(r'PATIO|\bDECK|TRELLIS|POOL|\bBBQ', t) and not re.search(r'\bBED|\bBATH|STOR(?:Y|IES)\b', t): return 2, 'Other small building'
     if not n or min(r for *_, r, _ in n) == 2 and field and field[0] < 2 and not re.search(r'GARAGE|CAR ?PORT|POOL HOUSE|CABANA|GAZEBO|PERGOLA|PATIO COVER|\bSHED|\bBARN', t): return field
     r = min(r for *_, r, _ in n)
-    if r == 2 and field and field[0] == 0 and re.search(r'(?<!DE)ATTACHED\s+(?:NEW\s+)?(?:\w+[- ]CAR\s+)?GARAGE', t) and not re.search(r'DETT?ACHED', t): return field   # what a garage is attached to
+    if r == 2 and field and field[0] == 0 and re.search(r'(?:(?<!DE)ATTACHED|\bBASEMENT)\s+(?:NEW\s+)?(?:\w+[- ]CAR\s+)?GARAGE', t) and not re.search(r'DETT?ACHED', t): return field   # what a garage is attached to
     if r == 1 and field and field[0] == 0 and 'BEDROOM' in t[:next(a for a, _, q, _ in n if q == 1)]: return field   # "3 BEDROOM MODULAR ... AND ADU"
     k = next(k for *_, q, k in n if q == r); return r, k
 

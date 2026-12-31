@@ -135,7 +135,7 @@
    "at": "2026-12-30",
    "result": "Permits of four ZIP codes since January 7, 2025, matched to lots by lot number"
   },
-  "limitations": "Condominium permits are filed by building, not by lot. Some permits carry another lot number and were matched one by one."
+  "limitations": "Permits for condominiums are filed by building, not by lot. Some permits carry another lot number and were matched one by one."
  },
  {
   "id": "lacity-inspections",
@@ -179,7 +179,7 @@
   "status": "baked",
   "tested": {
    "at": "2026-12-30",
-   "result": "121 rows on 147 lots that lost a building"
+   "result": "121 rows, for 88 of the 147 lots that lost a building"
   },
   "limitations": "Does not say whether work has begun."
  },

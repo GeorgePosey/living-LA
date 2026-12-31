@@ -42,11 +42,9 @@ def top(r):
                 q = np.array(q)[:-1]; z = q[:len(q) // 2]; z = z[np.argsort(z[:, 0])] if abs(z[0, 0] - z[-1, 0]) > 1e-9 else z
                 if len(z) > 1: L.append(shapely.LineString(z[:, :2]).simplify(.004))
     return [np.round(l.coords, 4).tolist() for l in L]
-# A ShakeMap gives the stronger of two directions, Hazus wants the average: undone as the USGS put it in (Beyer and Bommer 2006)
-STRONGER = 1.141, 1.2
 sc = []
 for i, name in SET['scenarios']:
-    e = json.load(open(f'{G}/quakes/faults/{i}.json')); q = read(f'{G}/quakes/scen/{i}.xml'); a = np.stack((np.round(gaussian_filter(q('MMI'), .8, mode='nearest') * 100), np.round(q('PSA03') * 10 / STRONGER[0]), np.round(q('PSA10') * 10 / STRONGER[1])), 2).astype('i2'); codec.write(f'{TO}/{i}.bin', {}, {k: a[:, :, j:j + 1].reshape(-1, 1) for j, k in enumerate('msl')})
+    e = json.load(open(f'{G}/quakes/faults/{i}.json')); q = read(f'{G}/quakes/scen/{i}.xml'); a = np.stack((np.round(gaussian_filter(q('MMI'), .8, mode='nearest') * 100), np.round(q('PSA03') * 10), np.round(q('PSA10') * 10)), 2).astype('i2'); codec.write(f'{TO}/{i}.bin', {}, {k: a[:, :, j:j + 1].reshape(-1, 1) for j, k in enumerate('msl')})
     sc.append(dict(id=i, name=name, m=round(e['m'] + 1e-6, 1), lon=round(e['at'][0], 4), lat=round(e['at'][1], 4), line=top(e['r']), v=hashlib.sha256(a.tobytes()).hexdigest()[:8]))
 # every fault once, for the way a break of one's own would run
 F, seen = [], set()
@@ -56,7 +54,7 @@ for f in sorted(glob.glob(f'{G}/quakes/faults/*.json'), key=lambda f: json.load(
         k = tuple(np.round((l[0], l[-1]), 2).ravel().tolist())
         if k in seen or min(p[1] for p in l) > 35.1: continue
         seen.add(k); F.append([re.sub(r'\s*(alt ?\d|\(.*?\)|:.*)$', '', name).replace('S. San Andreas', 'San Andreas').strip(), l])
-AX = dict(s=[.03, 4, 22], l=[.01, 3, 25]); gs, gl = np.meshgrid(np.geomspace(*AX['s']), np.geomspace(*AX['l']), indexing='ij')
+AX = dict(s=[.03, 5, 23], l=[.01, 4, 26]); gs, gl = np.meshgrid(np.geomspace(*AX['s']), np.geomspace(*AX['l']), indexing='ij')
 z = np.stack([np.stack([ndtri(np.clip(hazus.odds(q.replace('.SOFT', ''), gs, gl, M), 3e-7, 1 - 3e-7)).transpose(2, 0, 1) for M in (5.3, 6.7, 7.8)]) for q in names[1:]]); codec.write(f'{TO}/odds.bin', {}, dict(z=np.round(z * 1000).astype('i2').reshape(-1, 1)))
 json.dump(dict(grid=g, types=names, **AX, count=int(num.sum()), none=none, scenarios=sc, faults=F, v=hashlib.sha256(open(f'{TO}/base.bin.gz', 'rb').read() + open(f'{TO}/odds.bin.gz', 'rb').read()).hexdigest()[:8], kv=hashlib.sha256(of.tobytes()).hexdigest()[:8]), open(f'{TO}/meta.json', 'w'), separators=(',', ':'))
 sz = lambda p: sum(os.path.getsize(f) for f in glob.glob(p)) / 1e3; print(f"{num.sum():,} buildings in {len(np.unique(u // 256)):,} cells, {none:,} without a record; {len(sc)} scenarios, {len(F)} faults; {sz(TO + '/*.*'):.0f} KB, and {sz(TO + '/k/*'):.0f} KB of types in {len(glob.glob(TO + '/k/*')):,} tiles")

@@ -11,8 +11,9 @@ const PGV: Terms = { e: 5.037, e4: 1.073, e5: -0.1536, e6: 0.2252, mh: 6.2, c1: 
 /** How the ground moves at 0.3 and at 1 second, which is what bends low and tall buildings. */
 const SHORT: Terms = { e: 1.2217, e4: 0.95676, e5: -0.1959, e6: -0.092855, mh: 6.14, c1: -1.0948, c2: 0.13388, c3: -0.005475, h: 4.93, c: -0.84165, vc: 1308.47, f4: -0.21912, f5: -0.0067 };
 const LONG: Terms = { e: 0.3932, e4: 1.5004, e5: -0.18983, e6: 0.17895, mh: 6.2, c1: -1.193, c2: 0.10248, c3: -0.00121, h: 5.74, c: -1.05, vc: 1109.95, f4: -0.10521, f5: -0.00844 };
-/** The USGS averages several formulas for its scenarios. Within 30 km of a fault that comes out this much stronger than this one, over twelve of them. */
-const USGS = { s: 1.15, l: 1.21 };
+/** The USGS averages several formulas for its scenarios, and maps the stronger of two directions where this one has the middle of all.
+ * Within 30 km of a fault that comes out this much stronger, over twelve of them; and Hazus is set for the maps of the USGS. */
+const USGS = { s: 1.31, l: 1.45 };
 const rock = (t: Terms, M: number, km: number) => { const d = M - t.mh, r = Math.hypot(km, t.h); return t.e + (d <= 0 ? t.e4 * d + t.e5 * d * d : t.e6 * d) + (t.c1 + t.c2 * (M - 4.5)) * Math.log(r) + t.c3 * (r - 1); };
 const soil = (t: Terms, pgaRock: number, v: number) => t.c * Math.log(Math.min(v, t.vc) / 760) + t.f4 * (Math.exp(t.f5 * (Math.min(v, 760) - 360)) - Math.exp(t.f5 * 400)) * Math.log((pgaRock + 0.1) / 0.1);
 /** The peak acceleration (g) and speed (cm/s) of the ground, km from the break, where shear waves run at v m/s near the surface; s and l, how it moves at 0.3 and 1 s (g). */
@@ -47,6 +48,6 @@ export const DAMAGE: { name: string; is: string; css: string }[] = [
 export function kindName(type: string): string {
   if (type.includes('.SOFT')) return `Soft-story apartments, ${type.endsWith('.PC') ? 'not yet strengthened' : 'strengthened'}`;
   const k = type.split('.')[0], era = type.split('.').at(-1), old = era !== 'HC', when = old ? ', 1975 and before' : ', after 1975';
-  if (k === 'URM') return 'Brick, before 1934'; if (k === 'MH') return 'Mobile homes';
+  if (era === 'LS') return 'Brick, before 1934, strengthened'; if (k === 'URM') return 'Brick, before 1934, others'; if (k === 'MH') return 'Mobile homes';
   return ({ W1: 'Wood houses and small buildings', W2: 'Wood apartments and large wood buildings', PC1: 'Concrete warehouses and stores', C2: 'Concrete buildings', S1: 'Steel-frame buildings', S3: 'Metal buildings', RM1: 'Brick and block' }[k] ?? 'Other') + when;
 }

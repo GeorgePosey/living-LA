@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { below, breakLength, kindName, mercalli, odds, type Odds, place, shake } from '../shared/whatif.ts';
 
-const REF = [[5, 3, 300, 0.188602, 7.73129, 0.275543, 0.0610681], [6, 10, 250, 0.247796, 19.8506, 0.606731, 0.252648], [6.7, 0, 400, 0.527393, 56.5121, 1.34712, 0.626269], [7.1, 20, 760, 0.150159, 13.1836, 0.33489, 0.123506], [7.8, 50, 200, 0.163711, 23.0647, 0.39393, 0.242288], [7.8, 5, 1400, 0.271573, 30.94, 0.573723, 0.280655]];
+const REF = [[5, 3, 300, 0.188602, 7.73129, 0.313879, 0.0731808], [6, 10, 250, 0.247796, 19.8506, 0.691146, 0.302761], [6.7, 0, 400, 0.527393, 56.5121, 1.53454, 0.750487], [7.1, 20, 760, 0.150159, 13.1836, 0.381483, 0.148003], [7.8, 50, 200, 0.163711, 23.0647, 0.448738, 0.290345], [7.8, 5, 1400, 0.271573, 30.94, 0.653546, 0.336322]];
 
 describe('an earthquake that has not happened', () => {
   // REF: magnitude, km, m/s, g, cm/s, g at 0.3 s and at 1 s, worked out in Python with the coefficients as published, which twelve USGS scenario maps were compared with
@@ -21,5 +21,5 @@ describe('an earthquake that has not happened', () => {
     expect(odds(T, 1, 6, place(T, 0, 0))).toEqual(odds(T, 1, 6, place(T, 0.1, 0.1))); expect(odds(T, 2, 6, place(T, 99, 99))[3]).toBeCloseTo(odds(T, 2, 6, place(T, 1, 10))[3], 3); expect(below(1.96)).toBeCloseTo(0.975, 3); expect(below(-1.96)).toBeCloseTo(0.025, 3);
   });
   it('breaks longer faults for bigger ones', () => { expect(breakLength(6)).toBeCloseTo(12.6, 1); expect(breakLength(7.5)).toBeGreaterThan(90); });
-  it('names each kind in plain words', () => { expect(kindName('W2.MC')).toBe('Wood apartments and large wood buildings, 1975 and before'); expect(kindName('URM.L.LC')).toBe('Brick, before 1934'); expect(kindName('W2.SOFT.PC')).toBe('Soft-story apartments, not yet strengthened'); expect(kindName('W2.SOFT.MC')).toBe('Soft-story apartments, strengthened'); expect(kindName('C2.H.HC')).toBe('Concrete buildings, after 1975'); });
+  it('names each kind in plain words', () => { expect(kindName('W2.MC')).toBe('Wood apartments and large wood buildings, 1975 and before'); expect(kindName('URM.L.LC')).toBe('Brick, before 1934, others'); expect(kindName('RM1.L.LS')).toBe('Brick, before 1934, strengthened'); expect(kindName('W2.SOFT.PC')).toBe('Soft-story apartments, not yet strengthened'); expect(kindName('W2.SOFT.MC')).toBe('Soft-story apartments, strengthened'); expect(kindName('C2.H.HC')).toBe('Concrete buildings, after 1975'); });
 });

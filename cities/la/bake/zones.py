@@ -1,7 +1,7 @@
 """FEMA's flood zones for this map, from its National Flood Hazard Layer: the areas with at least a 1 in 100 chance of flooding in any year,
 which FEMA calls Special Flood Hazard Areas. For the flood pages (tools/bake/flood.py).
   zones.py <G>     writes <G>/flood/fema/<n>.json, 200 zones each; goes on where it stopped; and towns.json, the outline of each community and the
-                   year it came under the National Flood Insurance Program, the earliest its Community Status Book has: FEMA's floors are higher after it"""
+                   year it joined the National Flood Insurance Program, from its Community Status Book: FEMA's floors are higher after it"""
 import json, os, ssl, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import certifi
@@ -27,6 +27,7 @@ with ThreadPoolExecutor(3) as ex: print('zones', n, 'new', sum(ex.map(page, rang
 T = get(22, where='1=1', outFields='CID,POL_NAME1', outSR=4326, geometryPrecision=5, maxAllowableOffset=.0001)['features']
 B = {r['communityIdNumber']: r for r in json.load(urllib.request.urlopen(urllib.request.Request(BOOK + urllib.parse.urlencode({'$filter': "state eq 'CA'", '$top': 1000}), headers={'user-agent': 'open-data-client/1.0'}), timeout=60, context=CTX))['NfipCommunityStatusBook']}
 def since(r):
-    d = r.get('regularEmergencyProgramDate') or ''; y = [int(r[k][:4]) for k in ('initialFloodHazardBoundaryMap', 'initialFloodInsuranceRateMap') if r.get(k)] + ([(1900 if int(d[6:8]) > 60 else 2000) + int(d[6:8])] if len(d) == 8 else []); return min(y) if y else 0
+    """The year it joined, which is what FEMA goes by (inventory manual 7.0, 5.5.2). Its first maps can be years older, and the book's originalEntryDate is for the discount program."""
+    d = r.get('regularEmergencyProgramDate') or ''; return (1900 if int(d[6:8]) > 60 else 2000) + int(d[6:8]) if len(d) == 8 else 0
 out = [dict(name=t['attributes']['POL_NAME1'], id=t['attributes']['CID'], since=since(B.get(t['attributes']['CID'], {})), rings=t['geometry']['rings']) for t in T if t.get('geometry')]; json.dump(out, open(TO + '/towns.json', 'w'))
 print(len(out), 'communities;', 'without a year:', sorted({t['name'] for t in out if not t['since']}), '; years', sorted({(t['since'], t['name']) for t in out if t['since']})[::12])

@@ -17,7 +17,8 @@ Best effort, not a forecast of flooding and not an official map. For safety, go 
 - **What if:** the same amount everywhere. In a real storm the mountains get several times as much as the coast.
 - **How rare:** NOAA Atlas 14, volume 6, rain of 24 hours, for once in 2, 5, 10, 25, 50, 100, 200, 500 and 1,000 years, in cells of about 0.8 km (half a mile). Between two of those we go by the logarithm of the years. These tables are averages: a 5% chance in any year is once in 19.5 years on average, and a 1% chance once in 99.5.
 - **What it takes here:** over the buildings of the study, a 1-in-20 day is 5.3 inches in the middle case (4.2 to 8.4 for most) and a 1-in-100 day 7.2 inches (5.7 to 12).
-- **Warnings:** the National Weather Service's, every two minutes, as it words them.
+- **How old it may be:** the page says when the forecast is from, and shows none that is more than six hours old. Forecasts of the same storm half an hour apart have differed by 4.5 inches at single points.
+- **Warnings:** the National Weather Service's, every two minutes, as it words them, for all 34 of its forecast areas and the six counties that reach into this map. After 30 minutes without an answer the page says it has none.
 
 ## The water
 
@@ -49,7 +50,7 @@ The depths are from Schubert, Mach and Sanders (2024), [National-Scale Flood Haz
 
 The paper prints 425,000 people and $56 billion for the first, so we read the file the way its authors do.
 
-**Oddities in the file:** 60 lots have no depth, 34 have a number that is not a lot number, and 91 numbers are used more than once. With drains, 22 lots have a deeper 1-in-20 flood than 1-in-100. We left them as they are. Of its 1,767,464 lots, 1,756,508 (99.4%) are still on the county's list and are on this map, with 9.19 of its 9.25 million people.
+**Oddities in the file:** 60 lots have no depth, 34 have a number that is not a lot number, and 90 numbers are used more than once, 8 of them with depths more than 3 cm apart. Those lots get the deepest of their depths and all of their people. With drains, 725 lots have a deeper 1-in-20 flood than 1-in-100, 12 of them by more than 3 cm. We left them as they are. The people in the file add up to 9,253,059, where the paper prints 9,105,286. Of its 1,767,464 lots, 1,756,508 (99.4%) are still on the county's list and are on this map, with 9.19 of its 9.25 million people.
 
 **Where there is no study:** Santa Clarita (43 lots), Palmdale (1), Lancaster, most of Malibu, and all of Orange, Ventura, San Bernardino, Riverside and Kern counties. Those areas get stripes and no numbers. FEMA has no depths for them in a form that would match, so nothing was filled in.
 
@@ -61,9 +62,9 @@ FEMA's Hazus 7.0, technical manual for floods, step by step:
 | --- | --- | --- |
 | Buildings | The National Structure Inventory | The same, in every county: 2,002,351 of its buildings stand on a lot of the study |
 | Use, floors, foundation | From the inventory; for California also the foundation (page 5-24) | The same. The inventory estimates many of these |
-| Height of the ground floor | By foundation, and by whether the building is from before the place joined the flood insurance program (inventory manual, table 5-13) | The same: 1 foot on a slab, 3 or 4 over a crawlspace, 4 with a basement, 5 or 6 on piers, 7 or 8 on piles. The year each city joined is from FEMA's own list. 23% of the buildings are from after it |
+| Height of the ground floor | By foundation, and by whether the building is from before the place joined the flood insurance program (inventory manual, table 5-13) | The same: 1 foot on a slab, 3 or 4 over a crawlspace, 4 with a basement, 5 or 6 on piers, 7 or 8 on piles. The year each city joined is from FEMA's Community Status Book, and the decade it falls in counts as after, as in Hazus. 10% of the buildings are from after it. 12,416 stand where the book has no year, such as Vernon and Temple City, and count as before |
 | Depth at the building | Water at the building, less the height of the ground floor | The average depth on its lot, less the height of the ground floor |
-| Curve | By use, floors and basement, with one set for river floods and others for the coast (table 5-2) | The set for rivers, everywhere: the study does not say which kind of flood it is. Near the beach the coastal curves would give more damage |
+| Curve | By use, floors and basement, with one set for river floods and others for the coast (table 5-2). The manual names the curves, and their values are in FEMA's own tool, FAST | The set for rivers, everywhere: the study does not say which kind of flood it is. Near the beach the coastal curves would give more damage |
 | Result | Share of the cost to repair or replace the building. Over 50% is "substantial damage" | The same ranges |
 
 - FEMA says the method is meant for many buildings together. For one building it can be far off (page 5-2, footnote 1), and it says to read counts of damaged buildings with care (page 5-22, footnote 7).
@@ -72,11 +73,11 @@ FEMA's Hazus 7.0, technical manual for floods, step by step:
 
 | Buildings with damage, whole study area | 1-in-20 flood | 1-in-100 flood |
 | --- | --- | --- |
-| 1 to 10% | 62,827 | 80,453 |
-| 11 to 20% | 9,731 | 23,384 |
-| 21 to 30% | 1,727 | 8,976 |
-| 31 to 50% | 870 | 7,962 |
-| Over 50% | 324 | 3,670 |
+| 1 to 10% | 62,915 | 80,717 |
+| 11 to 20% | 9,754 | 23,427 |
+| 21 to 30% | 1,755 | 9,030 |
+| 31 to 50% | 875 | 8,017 |
+| Over 50% | 326 | 3,672 |
 
 We found no published count of damaged buildings from a flood here to hold these against.
 

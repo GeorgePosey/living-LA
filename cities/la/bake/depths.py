@@ -4,11 +4,11 @@
                     and the outline of each lot as rings, metres east and north: p points, o where each ring starts, r where each lot does
 The files: Schubert, Mach and Sanders 2024, doi.org/10.5061/dryad.kd51c5bcz, also at zenodo.org/records/12684707. The depths with street drains are used
 (h_20_drain, h_100_drain): the mean over a lot, in metres, of the highest of three floods worked out one by one, from rain, from rivers and from the sea.
-The file does not say the unit; in metres it adds up to the people and the value the authors print for more than 30 cm."""
+A lot number that comes up more than once gets the deepest of its depths and all of its people. The file does not say the unit; in metres it adds up to the people and the value the authors print for more than 30 cm."""
 import glob, sys, duckdb, numpy as np
 from geo import fwd
 G = sys.argv[1]; c = duckdb.connect(); c.execute("set memory_limit='3GB'"); csv = lambda n, t='': f"read_csv('{G}/flood/{n}.csv',nullstr='NaN'{t})"
-T = c.execute(f"select replace(d.apn,'-','') a, any_value(h_20_drain) s, any_value(h_100_drain) l, sum(coalesce(popda,0)) p, count(*) n from {csv('primo_flooddepth_table')} d join {csv('parceldatatable', chr(44) + 'types={' + chr(39) + 'apn' + chr(39) + ':' + chr(39) + 'VARCHAR' + chr(39) + '}')} q using(id) where d.apn<>'--' group by 1 order by 1").fetchnumpy()
+T = c.execute(f"select replace(d.apn,'-','') a, max(h_20_drain) s, max(h_100_drain) l, sum(coalesce(popda,0)) p, count(*) n from {csv('primo_flooddepth_table')} d join {csv('parceldatatable', chr(44) + 'types={' + chr(39) + 'apn' + chr(39) + ':' + chr(39) + 'VARCHAR' + chr(39) + '}')} q using(id) where d.apn<>'--' group by 1 order by 1").fetchnumpy()
 A = T['a'].astype('U12'); H = np.ma.filled(np.ma.stack((T['s'], T['l']), 1).astype('f4'), np.nan); people = np.ma.filled(T['p'], 0).astype('f4'); got = np.zeros(len(A), bool)
 P, O, R, K, end = [], [], [0], [], 0
 for f in sorted(glob.glob(f'{G}/quakes/parcels/[0-9]*.npz'), key=lambda f: int(f.split('/')[-1][:-4])):

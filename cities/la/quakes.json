@@ -17,7 +17,7 @@
     "ci40664632": { "t": "There were no immediate reports of major damage or injuries.", "by": ["AP, February 9, 2024", "https://www.pbs.org/newshour/nation/a-4-6-magnitude-earthquake-shakes-greater-los-angeles-no-reports-of-major-damage"] }
   },
   "whatif": {
-    "about": "What-if earthquakes (tools/bake/whatif.py). scenarios: the USGS's own, BSSC 2014.",
+    "about": "What-if earthquakes (tools/bake/whatif.py). scenarios: the USGS's own, BSSC 2014. more: other faults of that set an earthquake of one's own may start on.",
     "scenarios": [
       ["bssc2014ssanandreasbbnmsmnsb_m7p8_se", "San Andreas"],
       ["bssc2014puentehillsellbgeol_m7p08_se", "Puente Hills"],
@@ -29,6 +29,11 @@
       ["bssc2014raymondellbgeol_m6p71_se", "Raymond"],
       ["bssc2014sierramadreellbgeol_m7p16_se", "Sierra Madre"],
       ["bssc2014whittieralt2ellbgeol_m6p98_se", "Whittier"]
+    ],
+    "more": [
+      ["bssc2014northridgeellbgeol_m6p89_se", "Northridge"],
+      ["bssc2014sangabrielellbgeol_m7p23_se", "San Gabriel"],
+      ["bssc2014malibucoastalt2ellbg_m6p97_se", "Malibu Coast"]
     ]
   }
 }

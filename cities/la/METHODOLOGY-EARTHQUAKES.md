@@ -6,12 +6,17 @@ Best effort, not a forecast. Nothing here says whether one building is safe.
 
 - **Which ones:** magnitude 4.0 and up, the past five years, within 100 miles of the middle of the map, and felt at level 3 ("weak") or more somewhere on it. Added by hand: Long Beach 1933, San Fernando 1971, Whittier Narrows 1987, Northridge 1994.
 - **Shaking:** the USGS ShakeMap of each one, on its scale of 1 to 10. It is worked out from instruments and people's reports, and filled in between them.
-- **Damage:** what the USGS or a named news report says. Nobody publishes a list of damaged buildings for these, so none are marked.
+- **Levels:** the names and the damage to expect are the ones on the USGS's own ShakeMap legend (the Modified Mercalli scale). The colors keep the order of the USGS, but are set further apart, with one flat color for each level. As on the USGS maps, water has no color.
+- **Damage:** what the USGS or a named news report says. Nobody publishes a list of damaged buildings for these, so none are marked. FEMA's Hazus is not used here, only under What if.
 - **Refresh:** `quakes.py --fresh`, by hand. A new earthquake does not appear by itself yet.
 
 ## What if
 
-1. **Shaking.** Ten faults use the USGS's own scenario maps. A place of your own uses the formula of Boore, Stewart, Seyhan and Atkinson (2014), with the USGS's map of how soft the ground is. The length that breaks is 10^(0.59 M − 2.44) km. It is a straight line through the place picked, running as the nearest known fault does if one is within 15 km, and otherwise as most faults here do.
+1. **Shaking.** The ten USGS scenarios use the USGS's own maps, for the whole fault breaking. One of your own uses the formula of Boore, Stewart, Seyhan and Atkinson (2014), with the USGS's map of how soft the ground is.
+   - **Where it can start:** on 13 faults, the ten of the scenarios plus Northridge, San Gabriel and Malibu Coast. Their shapes, with slant and depth, are the ones the USGS uses for its scenarios. The zone on the map is the ground above the fault and 1.6 km (a mile) around it. The magnitude stops at that of the USGS scenario.
+   - **What breaks:** a piece 10^(0.59 M − 2.44) km long and 10^(0.32 M − 1.01) km wide down the slope (Wells and Coppersmith 1994), around the place picked, and never more than the fault itself. The formula goes by the distance to the ground above that piece.
+   - **What this leaves out:** smaller faults, and faults nobody knows about yet. Northridge in 1994 was on one of those.
+   - **Where a scenario starts:** where the USGS puts it, mostly halfway along the fault and about 60% of the way down. Most faults here slant, so the star can lie up to 8 km (5 miles) from the fault's upper edge.
 2. **Buildings.** Sorted the way FEMA sorts California's (`cities/la/bake/kinds.py`, table below). One for each property in Los Angeles County, the largest; elsewhere, every building of the national inventory. About 4,000 properties have no usable record and are left out.
 3. **Damage.** FEMA's Hazus 6.1 (`tools/bake/hazus.py`).
    - Each type of building has a strength, by the code it was built to: how far it bends for how hard it is pushed, where it yields, and where it has nothing left to give.
@@ -80,7 +85,7 @@ So the real totals could be less than half of what the page says, or double.
 
 FEMA means the method for a city, a county or a region. It judges single buildings only for places like hospitals, or with an engineer's details of the building. So a building's color here is the odds for its kind in that place.
 
-The formula for shaking was compared with twelve USGS scenario maps: 86 to 91% of places are within half a level.
+The formula for shaking, as the page uses it, was run on the ten USGS scenarios. Between 84 and 94% of places are within half a level of the USGS map, 91% on average. It gives 3 to 36% more buildings with heavy or complete damage than the USGS maps do, 19% on average.
 
 ## Left out
 

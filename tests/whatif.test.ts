@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { below, blend, breakLength, mercalli, odds, type Odds, place, shake } from '../shared/whatif.ts';
+import { away, below, blend, breakLength, breaks, mercalli, odds, type Odds, place, type Plane, shake, spot } from '../shared/whatif.ts';
 
 const REF = [[5, 3, 300, 0.188602, 7.73129, 0.313879, 0.0731808], [6, 10, 250, 0.247796, 19.8506, 0.691146, 0.302761], [6.7, 0, 400, 0.527393, 56.5121, 1.53454, 0.750487], [7.1, 20, 760, 0.150159, 13.1836, 0.381483, 0.148003], [7.8, 50, 200, 0.163711, 23.0647, 0.448738, 0.290345], [7.8, 5, 1400, 0.271573, 30.94, 0.653546, 0.336322]];
 
@@ -21,5 +21,19 @@ describe('an earthquake that has not happened', () => {
     expect(odds(T, 1, 6, place(T, 0, 0))).toEqual(odds(T, 1, 6, place(T, 0.1, 0.1))); expect(odds(T, 2, 6, place(T, 99, 99))[3]).toBeCloseTo(odds(T, 2, 6, place(T, 1, 10))[3], 3); expect(below(1.96)).toBeCloseTo(0.975, 3); expect(below(-1.96)).toBeCloseTo(0.025, 3);
   });
   it('breaks longer faults for bigger ones', () => { expect(breakLength(6)).toBeCloseTo(12.6, 1); expect(breakLength(7.5)).toBeGreaterThan(90); });
+  // 40 km from west to east with a bend at 20, sloping north from 2 to 12 km deep over 10 km of ground; and one that goes straight down
+  const SLOPE: Plane = { top: [[0, 0], [20000, 0], [40000, 4000]], low: [[0, 10000], [20000, 10000], [40000, 14000]], z: [2, 12] }, WALL: Plane = { top: [[0, 0], [30000, 0]], low: [[0, 0], [30000, 0]], z: [0, 15] };
+  it('finds the place on a fault that is nearest to a click', () => {
+    let q = spot(SLOPE, 10000, 5000); expect([q.s, q.d, q.x, q.n].map(Math.round)).toEqual([10000, 0, 10000, 5000]); expect(q.v).toBeCloseTo(0.5, 6);
+    q = spot(SLOPE, 5000, -3000); expect([q.s, q.v, q.d, q.x, q.n].map((v) => Math.round(v))).toEqual([5000, 0, 3000, 5000, 0]); q = spot(SLOPE, 30000, 7000); expect(q.d).toBe(0); expect(q.v).toBeCloseTo(0.5, 6); expect(q.x).toBeCloseTo(30000, 3);
+    q = spot(WALL, 12000, 800); expect([q.s, q.d, q.x, q.n].map(Math.round)).toEqual([12000, 800, 12000, 0]); expect(q.v).toBeCloseTo(0.6, 6);
+  });
+  it('breaks a piece of the fault around that place, no longer or wider than the fault', () => {
+    let r = breaks(SLOPE, 5.5, spot(SLOPE, 10000, 5000)); expect(r.long).toBeCloseTo(breakLength(5.5), 6); expect((r.top[0][0] + r.top[1][0]) / 2).toBeCloseTo(10000, 3); expect((r.top[0][1] + r.low[0][1]) / 2).toBeCloseTo(5000, 3); expect(r.z[0]).toBeGreaterThan(2);
+    r = breaks(SLOPE, 6.3, spot(SLOPE, 1000, 0)); expect(r.top[0][0]).toBeCloseTo(0, 6); expect(r.z[0]).toBeCloseTo(2, 6); r = breaks(SLOPE, 7.8, spot(SLOPE, 10000, 5000)); expect(r.top.map((p) => p.map(Math.round))).toEqual(SLOPE.top); expect(r.low.map((p) => p.map(Math.round))).toEqual(SLOPE.low); expect(r.z).toEqual([2, 12]);
+  });
+  it('measures how far a place is from the ground above the break', () => {
+    const d = away(SLOPE); expect(d(10000, 5000)).toBe(0); expect(d(30000, 7000)).toBe(0); expect(d(10000, -4000)).toBeCloseTo(4, 6); expect(d(10000, 13000)).toBeCloseTo(3, 6); expect(d(-3000, -4000)).toBeCloseTo(5, 6); const w = away(WALL); expect(w(10000, 2500)).toBeCloseTo(2.5, 6); expect(w(10000, 0)).toBeCloseTo(0, 6);
+  });
   it('mixes the odds of the types a building may be', () => { const P = [[], [0.5, 0.2, 0.1, 0], [1, 0.8, 0.4, 0.2]]; blend([7, 1, 0.75, 2, 0.25], (t) => P[t]).forEach((v, i) => expect(v).toBeCloseTo([0.625, 0.35, 0.175, 0.05][i], 9)); expect(blend([0, 2, 1], (t) => P[t])).toEqual(P[2]); });
 });

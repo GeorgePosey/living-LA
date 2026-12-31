@@ -22,6 +22,49 @@ export function shake(M: number, km: number, v: number) { const r = Math.exp(roc
 export function mercalli(pga: number, pgv: number) { const a = Math.log10(Math.max(pga * 980.665, 1e-3)), b = Math.log10(Math.max(pgv, 1e-3)); return Math.min(10, Math.max(1, ((a <= 1.57 ? 1.78 + 1.55 * a : -1.6 + 3.7 * a) + (b <= 0.53 ? 3.78 + 1.47 * b : 2.89 + 3.16 * b)) / 2)); }
 /** How long a piece of a fault breaks, km (Wells and Coppersmith 1994, under the ground, all kinds). */
 export const breakLength = (M: number) => 10 ** (-2.44 + 0.59 * M);
+/** How far down the slope of the fault it breaks, km (the same). */
+export const breakWidth = (M: number) => 10 ** (-1.01 + 0.32 * M);
+
+type P = readonly [number, number];
+/** A fault, or a piece of one, seen from above: its upper and its lower edge from end to end, point for point, in metres east and north, and how deep they lie, km. One that goes straight down has both in the same place. */
+export interface Plane { top: P[]; low: P[]; z: readonly [number, number] }
+/** A place on a fault: metres along from its first end, how far down (0 at the upper edge to 1), where that is, and how far from the place asked for. */
+export interface Spot { s: number; v: number; x: number; n: number; d: number }
+/** Where an earthquake starts on a fault that goes straight down: six tenths of the way, as in the scenarios of the USGS. */
+const START = 0.6;
+const mix = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const long = (a: P, b: P) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+/** How far a place is from a line between two points, and how far along that is. */
+const off = (x: number, n: number, a: P, b: P): [number, number] => { const dx = b[0] - a[0], dn = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (n - a[1]) * dn) / (dx * dx + dn * dn || 1e-9))); return [Math.hypot(x - a[0] - t * dx, n - a[1] - t * dn), t]; };
+/** The place on a fault nearest to one on the map. */
+export function spot(f: Plane, x: number, n: number): Spot {
+  let r: Spot = { s: 0, v: START, x, n, d: Infinity }, s = 0;
+  for (let i = 1; i < f.top.length; i++) {
+    const a = f.top[i - 1], b = f.top[i], c = f.low[i], e = f.low[i - 1], L = long(a, b), wx = (e[0] - a[0] + c[0] - b[0]) / 2, wn = (e[1] - a[1] + c[1] - b[1]) / 2, k = (b[0] - a[0]) * wn - (b[1] - a[1]) * wx, put = (t: number, v: number, d: number) => { if (d < r.d) { const q = mix(mix(a, b, t), mix(e, c, t), v); r = { s: s + t * L, v, x: q[0], n: q[1], d }; } };
+    if (Math.hypot(wx, wn) < 300) { const m = mix(a, e, START), [d, t] = off(x, n, m, mix(b, c, START)); put(t, START, d); }
+    else {
+      const t = ((x - a[0]) * wn - (n - a[1]) * wx) / k, v = ((b[0] - a[0]) * (n - a[1]) - (b[1] - a[1]) * (x - a[0])) / k;
+      if (t >= 0 && t <= 1 && v >= 0 && v <= 1) put(t, v, 0); else { let o = off(x, n, a, b); put(o[1], 0, o[0]); o = off(x, n, e, c); put(o[1], 1, o[0]); o = off(x, n, a, e); put(0, o[1], o[0]); o = off(x, n, b, c); put(1, o[1], o[0]); }
+    }
+    s += L;
+  }
+  return r;
+}
+/** The piece of a fault that breaks in an earthquake of magnitude M that starts at a place on it: that place in the middle, as far as the fault goes on. */
+export function breaks(f: Plane, M: number, at: Spot): Plane & { long: number } {
+  const S = [0]; for (let i = 1; i < f.top.length; i++) S.push(S[i - 1] + long(f.top[i - 1], f.top[i])); const all = S[S.length - 1], L = Math.min(all, breakLength(M) * 1000), s0 = Math.min(all - L, Math.max(0, at.s - L / 2)), s1 = s0 + L;
+  const wide = f.top.reduce((q, p, i) => q + long(p, f.low[i]), 0) / f.top.length, W = Math.min(1, (breakWidth(M) * 1000) / Math.hypot(wide, (f.z[1] - f.z[0]) * 1000)), v0 = Math.min(1 - W, Math.max(0, at.v - W / 2)), top: P[] = [], low: P[] = [];
+  const put = (s: number) => { let i = 1; while (i < S.length - 1 && S[i] < s) i++; const t = (s - S[i - 1]) / (S[i] - S[i - 1] || 1), a = mix(f.top[i - 1], f.top[i], t), b = mix(f.low[i - 1], f.low[i], t); top.push(mix(a, b, v0)); low.push(mix(a, b, v0 + W)); };
+  put(s0); for (const s of S) if (s > s0 + 1 && s < s1 - 1) put(s); put(s1); return { top, low, z: [f.z[0] + (f.z[1] - f.z[0]) * v0, f.z[0] + (f.z[1] - f.z[0]) * (v0 + W)], long: L / 1000 };
+}
+/** How far places are from the ground above a fault, km: 0 where it is underneath. The formula for the shaking goes by this. */
+export const away = (f: Plane) => (x: number, n: number) => {
+  let d = Infinity; for (let i = 1; i < f.top.length && d > 0; i++) {
+    const a = f.top[i - 1], b = f.top[i], c = f.low[i], e = f.low[i - 1], R = [a, b, c, e]; let odd = false; for (let j = 0, k = 3; j < 4; k = j++) { const p = R[j], q = R[k]; if (p[1] > n !== q[1] > n && x < ((q[0] - p[0]) * (n - p[1])) / (q[1] - p[1]) + p[0]) odd = !odd; }
+    if (odd) return 0; d = Math.min(d, off(x, n, a, b)[0], off(x, n, e, c)[0], off(x, n, a, e)[0], off(x, n, b, c)[0]);
+  }
+  return d / 1000;
+};
 /** The share of a normal distribution below z. */
 export function below(z: number) { const t = 1 / (1 + 0.2316419 * Math.abs(z)), p = 0.3989422804 * Math.exp((-z * z) / 2) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - p : p; }
 /** The odds of every type of building, as tools/bake/whatif.py wrote them: z, and the steps of s and of l (from, to, how many). */
@@ -45,9 +88,9 @@ export function blend(c: Class, one: (t: number) => readonly number[]): [number,
 }
 
 /** Levels of damage of Hazus from the worst, in plain words. */
-export const DAMAGE: { name: string; is: string; css: string }[] = [
-  { name: 'Complete', is: 'Fallen, or in danger of falling. Most would be torn down.', css: '#7a0177' },
-  { name: 'Heavy', is: 'Not safe to live in until repaired. Wood houses may slide off their foundations.', css: '#c51b8a' },
-  { name: 'Moderate', is: 'Large cracks at doors and windows. Brick chimneys fall.', css: '#f768a1' },
-  { name: 'Slight', is: 'Small cracks in plaster. Usable.', css: '#fbb4b9' },
+export const DAMAGE: { name: string; is: string }[] = [
+  { name: 'Complete', is: 'Fallen, or in danger of falling. Most would be torn down.' },
+  { name: 'Heavy', is: 'Not safe to live in until repaired. Wood houses may slide off their foundations.' },
+  { name: 'Moderate', is: 'Large cracks at doors and windows. Brick chimneys fall.' },
+  { name: 'Slight', is: 'Small cracks in plaster. Usable.' },
 ];

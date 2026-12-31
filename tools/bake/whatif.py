@@ -1,11 +1,11 @@
 """What an earthquake would do that has not happened: what the page needs to work it out by itself for any place and size.
   whatif.py <G> <OUT>     writes <OUT>/whatif/meta.json, base.bin.gz, one <id>.bin.gz for each scenario and k/<tx>_<ty>.bin.gz
-Reads cities/<CITY>/quakes.json ("whatif": which USGS scenarios to offer), the grid of the past earthquakes
+Reads cities/<CITY>/quakes.json ("whatif": which USGS scenarios to offer, and which more of its faults one's own may start on), the grid of the past earthquakes
 (<OUT>/quakes/meta.json) and, in <G>/quakes:
 
   types.npz                what every building may be (cities/la/bake/kinds.py shows how)
   raw/*.grid.xml           a ShakeMap with SVEL, how soft the ground is
-  scen/<id>.xml, .rupture  the shaking map and the broken fault of each scenario, faults/*.json all the faults the USGS has here
+  scen/<id>.xml, .rupture  the shaking map and the broken fault of each scenario, faults/<id>.json the scenario itself: its size, where it starts and its fault
 
 base.bin: g, the speed of shear waves in the top 30 m (m/s) for each cell of the grid; c, t, n: how many buildings of which class
 stand in which cell. A class is a mix of types: where its name stands in names, then type (from 1) and share, in turn (meta.json: classes). A scenario: m, the shaking in hundredths of the Mercalli scale, and s and l, how the ground moves at 0.3 and
@@ -33,27 +33,17 @@ for t in m['tiles']['b']:
 P = np.concatenate(P); assert i0 == len(of), 'types.npz is of another bake: run stock.py and kinds.py again'
 x, n, t = np.r_[P[one, 0], d['x']], np.r_[P[one, 1], d['n']], np.r_[of[one], d['extra']]; none = int((t == 0).sum()); lon, lat = inv(x, n); c, r = np.round((lon - g['w']) / D).astype(int), np.round((g['n'] - lat) / D).astype(int); ok = (t > 0) & (c >= 0) & (c < NX) & (r >= 0) & (r < NY)
 W = 1 << 15; u, num = np.unique((r[ok] * NX + c[ok]) * W + t[ok].astype(int), return_counts=True); codec.write(f'{TO}/base.bin', {}, dict(g=vs.reshape(-1, 1), c=(u // W - 32768).astype('i2').reshape(-1, 1), t=(u % W).astype('i2').reshape(-1, 1), n=num.astype('i2').reshape(-1, 1)))
-def top(r):
-    """The upper edge of each piece of a fault, west to east, [lon, lat]."""
-    L = []
-    for f in r['features']:
-        for poly in f['geometry']['coordinates']:
-            for q in poly:
-                q = np.array(q)[:-1]; z = q[:len(q) // 2]; z = z[np.argsort(z[:, 0])] if abs(z[0, 0] - z[-1, 0]) > 1e-9 else z
-                if len(z) > 1: L.append(shapely.LineString(z[:, :2]).simplify(.004))
-    return [np.round(l.coords, 4).tolist() for l in L]
-sc = []
+def plane(e):
+    """A fault: the size of its scenario, how deep it reaches (km), and its upper and lower edge from end to end, point for point, [lon, lat]."""
+    P = [np.array(q)[:-1] for f in e['r']['features'] for poly in f['geometry']['coordinates'] for q in poly]; T, L = [P[0][0]], [P[0][-1]]
+    for q in P: k = len(q) // 2; assert max(np.abs(q[0] - T[-1])[:2].max(), np.abs(q[-1] - L[-1])[:2].max()) < 2e-3, e['title']; T.append(q[k - 1]); L.append(q[k])
+    T, L = np.array(T), np.array(L); return dict(m=round(e['m'] + 1e-6, 1), z=[round(float(T[:, 2].min()), 1), round(float(L[:, 2].max()), 1)], top=np.round(T[:, :2], 4).tolist(), low=np.round(L[:, :2], 4).tolist())
+sc, F = [], []
 for i, name in SET['scenarios']:
-    e = json.load(open(f'{G}/quakes/faults/{i}.json')); q = read(f'{G}/quakes/scen/{i}.xml'); a = np.stack((np.round(gaussian_filter(q('MMI'), .8, mode='nearest') * 100), np.round(q('PSA03') * 10), np.round(q('PSA10') * 10)), 2).astype('i2'); codec.write(f'{TO}/{i}.bin', {}, {k: a[:, :, j:j + 1].reshape(-1, 1) for j, k in enumerate('msl')})
-    sc.append(dict(id=i, name=name, m=round(e['m'] + 1e-6, 1), lon=round(e['at'][0], 4), lat=round(e['at'][1], 4), line=top(e['r']), v=hashlib.sha256(a.tobytes()).hexdigest()[:8]))
-# every fault once, for the way a break of one's own would run
-F, seen = [], set()
-for f in sorted(glob.glob(f'{G}/quakes/faults/*.json'), key=lambda f: json.load(open(f))['m']):
-    e = json.load(open(f)); name = re.sub(r'\s+', ' ', re.sub(r'^M [\d.]+ Scenario Earthquake - ', '', e['title'])).strip()
-    for l in top(e['r']):
-        k = tuple(np.round((l[0], l[-1]), 2).ravel().tolist())
-        if k in seen or min(p[1] for p in l) > 35.1: continue
-        seen.add(k); F.append([re.sub(r'\s*(alt ?\d|\(.*?\)|:.*)$', '', name).replace('S. San Andreas', 'San Andreas').strip(), l])
+    e = json.load(open(f'{G}/quakes/faults/{i}.json')); F.append(dict(name=name, **plane(e))); q = read(f'{G}/quakes/scen/{i}.xml'); a = np.stack((np.round(gaussian_filter(q('MMI'), .8, mode='nearest') * 100), np.round(q('PSA03') * 10), np.round(q('PSA10') * 10)), 2).astype('i2'); codec.write(f'{TO}/{i}.bin', {}, {k: a[:, :, j:j + 1].reshape(-1, 1) for j, k in enumerate('msl')})
+    sc.append(dict(id=i, name=name, m=F[-1]['m'], lon=round(e['at'][0], 4), lat=round(e['at'][1], 4), deep=round(e['at'][2], 1), v=hashlib.sha256(a.tobytes()).hexdigest()[:8]))
+# the faults one's own may start on: those of the scenarios, in the same order, and any more
+F += [dict(name=name, **plane(json.load(open(f'{G}/quakes/faults/{i}.json')))) for i, name in SET.get('more', [])]
 AX = dict(s=[.03, 5, 45], l=[.01, 4, 51]); gs, gl = np.meshgrid(np.geomspace(*AX['s']), np.geomspace(*AX['l']), indexing='ij')
 z = np.stack([np.stack([ndtri(np.clip(hazus.odds(q, gs, gl, M), 3e-7, 1 - 3e-7)).transpose(2, 0, 1) for M in (5.3, 6.7, 7.8)]) for q in types]); codec.write(f'{TO}/odds.bin', {}, dict(z=np.round(z * 1000).astype('i2').reshape(-1, 1)))
 json.dump(dict(grid=g, types=types, names=names, classes=classes, **AX, count=int(num.sum()), none=none, scenarios=sc, faults=F, v=hashlib.sha256(open(f'{TO}/base.bin.gz', 'rb').read() + open(f'{TO}/odds.bin.gz', 'rb').read()).hexdigest()[:8], kv=hashlib.sha256(of.tobytes()).hexdigest()[:8]), open(f'{TO}/meta.json', 'w'), separators=(',', ':'))

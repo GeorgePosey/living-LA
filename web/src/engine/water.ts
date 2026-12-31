@@ -14,7 +14,7 @@ vec2 slope(vec2 p,float t){
   return s*2.;
 }
 void main(){
-  if(uMode>1.5&&farMasked(vL,uMaskLo)) discard;
+  if(uMode>1.5&&farMasked(vL,uMaskLo)) discard; wet=1.; // on a shaking map the water stays plain, as the USGS has it
   vec3 V=normalize(cameraPosition-vW); float dist=distance(cameraPosition,vW), px=max(length(dFdx(vW)),length(dFdy(vW)));
   float calm=uInland>.5?.55:1., chop=mix(.5,1.7,uWave)*calm, fade=1./(1.+px*.09);
   vec2 sl=slope(vW.xz,uTime*.012)*chop*(.25+.75*fade)*1.7; vec3 N=normalize(vec3(-sl.x,1.,-sl.y));

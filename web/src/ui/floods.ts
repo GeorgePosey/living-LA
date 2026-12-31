@@ -31,7 +31,7 @@ export class FloodPanel {
   }
   private title(): string { const s = this.f.scene; return !s ? '' : s.kind === 'rain' ? `What if: ${rainSays(s.mm)} of rain in a day` : s.kind === 'ahead' ? 'Rain in the next 7 days' : `What if: the ${this.f.meta!.floods[s.flood].name} flood`; }
   // ------------------------------------------------------------ the card of a building
-  says(x: number, z: number): [string, string] | null { const s = this.f.scene, a = s && this.f.at(x, z); if (!s || !a) return null; return [s.kind === 'ahead' ? 'Rain expected' : 'What if', s.kind === 'study' ? `The ${this.f.meta!.floods[s.flood].name} flood` : `${rainSays(a.mm)} in ${s.kind === 'ahead' ? '24 hours' : 'a day'}. Here that comes ${often(a.years)}`]; }
+  says(x: number, z: number): [string, string] | null { const s = this.f.scene, a = s && this.f.at(x, z); if (!s || !a) return null; return [s.kind === 'ahead' ? 'Rain expected' : 'What if', s.kind === 'study' ? `The ${this.f.meta!.floods[s.flood].name} flood` : `${rainSays(a.mm)} of rain in ${s.kind === 'ahead' ? '24 hours' : 'a day'}. Here that comes ${often(a.years)}`]; }
   /** The rest of it: the water on its lot, and what that does to a building of its kind. Fetched, so it comes a moment later. */
   async like(id: string, x: number, z: number): Promise<[string, string][] | null> {
     const b = this.f.on ? await this.f.building(id, x, z) : null; if (!b) return null; if (b.d === null) return [['Water on its lot', 'Not in the study']]; if (b.flood < 0) return [['Water on its lot', 'The study has no flood for rain this common']];

@@ -92,7 +92,7 @@ const signs = defineAdapter({
         id: 'caltrans-message-signs:' + mark(d) + (d === '12' ? `${route}-${l.direction}-${l.postmile}` : x.index), kind: 'sign', source: 'caltrans-message-signs', basis: 'observed',
         label: plain(`${route}${DIR[l.direction] ?? ''}, ${signPlace(d, l.locationName)}`, 80), lat, lon,
         t: localTime(`${r.recordDate}T${r.recordTime}`) ?? now, expires: now + 20 * 60e3,
-        props: { message: plain(pages.join(' / '), 200), route, place: l.nearbyPlace || undefined },
+        props: { message: plain(pages.join(' / '), 200), route, place: spot(l.nearbyPlace) || undefined },
       });
     }
     return out; }));

@@ -12,7 +12,7 @@ describe('Caltrans, three districts', () => {
   it('shows signs however a district writes "in service", each under an id of its own', async () => {
     const out = await run((u) => (u.includes('/d12/') ? [sign('True', 'A', 'CMS 46 - BROOKHURST ST 5.72 E22', '1', '5.72'), sign('True', 'B', 'CMS 98 - HARBOR ST. 8.2 E22', '1', '8.4'), sign('True', 'C', 'TMC Test Modem-CMS 45 (solarmax)'), sign('True', 'D', 'CMS 51 - WARDLOW-(WAN) 0.81 S605', '1', '0.78', 'Not Reported')] : u.includes('/d8/') ? [sign('False', 'E', 'x', '5')] : [sign('true', 'F', 'W/O MAIN ST', '1')]));
     expect(out.map((s) => s.props.message)).toEqual(['F', 'A', 'B', 'D']); expect(new Set(out.map((s) => s.id)).size).toBe(4);
-    expect(out[1].label).toBe('SR-22 eastbound, Brookhurst St'); expect(out[3].label).toBe('Route 605 eastbound, Wardlow');
+    expect(out[1].label).toBe('SR-22 eastbound, Brookhurst St'); expect(out[1].props.place).toBe('Garden Grove'); expect(out[3].label).toBe('Route 605 eastbound, Wardlow');
   });
   it('keeps what a district said last when its file cannot be had', async () => {
     const out = await run((u) => (u.includes('/d7/') ? [sign('true', 'G', 'W/O MAIN ST')] : undefined)); expect(out.map((s) => s.props.message)).toEqual(['G', 'A', 'B', 'D']);

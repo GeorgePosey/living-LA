@@ -79,6 +79,8 @@
       "In Altadena and Pacific Palisades, dark outlines mark where buildings stood before the January 2025 fires. Orange frames are being rebuilt and white buildings are finished. Open Analysis to see the streets before the fires."
     ],
     "moving": "The buses, ships and planes are real and moving where they were last reported, a few seconds behind.",
+    "sky": "The sun and the weather follow the real ones.",
+    "keys": "Press / to search, M for ambient mode.",
     "change": {
       "name": "2025 Wildfires",
       "about": "Altadena and Pacific Palisades before the fires, right after them, and as they are being rebuilt now",

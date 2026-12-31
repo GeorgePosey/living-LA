@@ -33,7 +33,7 @@ log = lambda *a: print(time.strftime('%H:%M:%S'), *a, flush=True)
 FIRES = [dict(id='eaton', fire='Eaton', name='Altadena', county=('Unincorporated',), view=dict(x=11350, z=-15900, dist=2100, az=20, tilt=42)),
          dict(id='palisades', fire='Palisades', name='Pacific Palisades', county=('Unincorporated',), view=dict(x=-25490, z=330, dist=2100, az=20, tilt=42))]
 LOT = {3: 'finished', 2: 'under construction', 1: 'permit issued', -1: 'applied, no permit yet', 0: 'no application found', 8: 'shared lots', 9: 'no record found'}
-BY_HAND = json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8')); MENDED = [shapely.Point(*np.ravel(fwd(*c['at']))) for c in BY_HAND['buildings'] if c['is'] == 'stands' and 'record' in c]; SIZE = {c['permit']: c['area'] for c in BY_HAND['areas']}; BY_HAND = BY_HAND['permits']   # looked into one at a time
+BY_HAND = json.load(open(f'{CITY_DIR}/bake/checked.json', encoding='utf8')); MENDED = [shapely.Point(*np.ravel(fwd(*c['at']))) for c in BY_HAND['buildings'] if c['is'] == 'stands' and 'record' in c]; SIZE = {c['permit']: c['area'] for c in BY_HAND['areas']}; ONCE = {(c['lot'], c['kind']): (c['permits'], c['homes']) for c in BY_HAND['homes']}; BY_HAND = BY_HAND['permits']   # looked into one at a time
 CHECKED = {c['permit']: c['lot'] for c in BY_HAND}; REBUILDS = {c['permit'] for c in BY_HAND if c.get('rebuilds')}; READ = {c['permit']: ({'House': 0, 'Second home on the lot': 1}.get(c['kind'], 2), c['kind']) for c in BY_HAND if 'kind' in c}   # None is not a rebuilding
 SURVEYS = {s['id']: s for s in json.load(open(f'{CITY_DIR}/bake.json', encoding='utf8'))['surveys']}
 KINDS = {v: k for s in SURVEYS.values() for k, v in s.get('say', {}).items()}   # the inspectors' own word for a kind of building
@@ -366,7 +366,16 @@ for F in FIRES:
     chief = lambda a: ahead(a).get('m', lot(a)); hand = sorted({(c['apn'], c['permit_nbr']) for c in UNREAD if c['apn'] in who and c['apn'] not in CONDO and not DEAD.match(c['status_desc']) and chief(who[c['apn']]) in ((0, -1) if 'issue_date' in c else (0,))})
     if hand: log('  marked as wildfire projects and not read as a rebuilding; look at them by hand (checked.json):', hand)
     # the table counts homes once there is a permit, as the county and the news do; a lot whose permits are all for a garage or a shop has none to count
-    HOME = ('House', 'Homes', 'Second home on the lot'); hs = collections.Counter(c['s'] for cs in by.values() for c in cs if c['k'] in HOME); other = sum(lot(a) in (1, 2, 3) and not any(c['k'] in HOME for c in by.get(a['AIN'], [])) for _, a in lots)
+    # permits that repeat one text for one kind of home can be for one home or for several: how many was looked into by hand (checked.json)
+    HOME = ('House', 'Homes', 'Second home on the lot'); hs = collections.Counter(); again = []; TEXT = {c['attributes']['CASENUMBER']: permits.bare(c['attributes']['DESCRIPTION'] or '') for c in CASES['rows']}
+    for ain, cs in by.items():
+        for k in HOME:
+            its = [c for c in cs if c['k'] == k]; n, m = ONCE.get((ain, k), (0, 0))
+            if n == len(its): its = sorted(its, key=lambda c: -c['s'])[:m]
+            elif max(collections.Counter(TEXT[c['n']] for c in its if c['n'] in TEXT).values(), default=0) > 1: again.append((ain, k, len(its)))
+            hs.update(c['s'] for c in its)
+    if again: log('  more than one permit with the same text for the same kind of home; one home or several? (checked.json):', again)
+    other = sum(lot(a) in (1, 2, 3) and not any(c['k'] in HOME for c in by.get(a['AIN'], [])) for _, a in lots)
     X = np.array([b['p'].bounds for b in B_]); AREAS.append(dict(id=F['id'], name=F['name'], event=SURVEYS[F['id']]['name'], view=F['view'], box=[round(X[:, 0].min() - 150), round(-X[:, 3].max() - 150), round(X[:, 2].max() + 150), round(-X[:, 1].min() + 150)], lots=dict(all=len(lots), done=st[3], rising=st[2], permit=st[1], plans=st[-1], none=st[0], condos=st[8], unknown=st[9]), homes=dict(done=hs[3], rising=hs[2], permit=hs[1]), other=other, silent=sorted({a['LCITY'] for _, a in lots if lot(a) == 9})))
 
 # a source that answers with half of what it had is a fault there, not news from here

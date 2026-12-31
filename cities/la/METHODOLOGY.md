@@ -75,15 +75,15 @@ has been repaired. Each lot shows **the furthest step on record for it**:
 - **Only a building counts.** A garden wall, a pool, a deck, a trellis or a pergola is not rebuilding, and neither is a new roof, new windows or a new
   bathroom in a house that stands. The county's list counts them. Where its word for a lot rests on nothing else, we leave it out and show
   what remains (17 lots).
-- **Only the lot's own permits count.** The county puts each permit on its map with a pin, and a few pins sit on a neighbor's lot. The county's word for
-  that lot then comes from the neighbor's permit. The house number shows whose permit it is, so we leave such a word out (5 lots).
+- **Only the lot's own permits count.** The county puts each permit on its map with a pin, and a few pins sit on the wrong lot, mostly the one next door. The county's word for
+  that lot then comes from another lot's permit. The house number shows whose permit it is, so we leave such a word out (5 lots).
 - Otherwise the county's own word for the lot comes first on county land. It can rest on a second home or a garage. Where the permit for the main
   building is further than that word, the permit counts.
 - In the two cities the main building counts first. A second home counts only where there is no permit for a main building. A garage alone never puts a lot further than "Permit issued" where a house was lost.
 - About 250 lots are counted for a second home or a garage because nothing further is on record for a main house. Their cards say so. 29 of them are among the finished ones. Where the main building has its own application (27 lots), the card says that too.
 - **The table in the Analysis panel counts homes** once there is a permit, as the county and the news do, and lots where there is none yet.
   A house and a second home on one lot are two homes. A duplex or an apartment building is one, because the permits do not reliably say how many homes
-  are in it. The 133 lots whose permits are all for a garage or another building that is not a home are named below the table. Homes on shared
+  are in it. Some homes have two permits with the same text. We read those one by one and count such a home once (17 lots). The 133 lots whose permits are all for a garage or another building that is not a home are named below the table. Homes on shared
   lots count as homes too, so the parts of the table do not add up to the number of lots.
 - **Other totals can differ from ours.** Some count permits, or repairs, garages and lots that lost no building. And homes are finished every week,
   so two totals can only be compared for the same day.
@@ -104,8 +104,8 @@ Two kinds of doubt were left after the steps above. Every decision that changes 
 [`bake/checked.json`](bake/checked.json) with its reason and date.
 
 **Permits.** 18 permits were filed under a different lot number from the lot they are for. We compared house numbers and streets to place
-them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 12 are
-filed or worded as the wrong kind of building: 6 are for a house, 5 for a garage or a recreation room, 1 for a second home. 33 are not counted: they are for repairs,
+them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 15 are
+filed or worded as the wrong kind of building: 8 are for a house, 5 for a garage or a recreation room, 2 for a second home. 33 are not counted: they are for repairs,
 additions, landscaping, a wall, a temporary power pole or office, or for another building than the one that was lost.
 
 **Buildings.** 1,719 buildings, each looked at on an aerial photo taken on April 9, 2026 (Esri World Imagery):

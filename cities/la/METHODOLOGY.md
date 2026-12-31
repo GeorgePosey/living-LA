@@ -53,27 +53,39 @@ has been repaired. Each lot shows **the furthest step on record for it**:
 
 | Step | LA County | City of Los Angeles | Pasadena |
 | --- | --- | --- | --- |
-| Finished | The permit is "Finaled" | Certificate of occupancy, or permit marked final | "Finaled" or "Complete" |
-| Under construction | An inspector has been there for this permit | An inspector has checked work on the building itself since the fire. Grading, shoring and garden walls alone do not count | Not recorded |
+| Finished | The permit is "Finaled", after a visit by an inspector | Certificate of occupancy, or permit marked final | "Finaled" |
+| Under construction | An inspector has made a visit for this permit | An inspector has checked work on the building itself since the fire. Grading, shoring and garden walls alone do not count | Not recorded |
 | Permit issued | The permit has a date of issue, no inspection yet | Permit issued, no such check yet | "Issued" |
-| Applied, no permit yet | Plans or an application received | Application submitted | "In Review" |
+| Applied, no permit yet | Plans or an application received | Application submitted | "In Review" or "Complete" |
 | No application found | None in these records | None in these records | None in these records |
 
 - "No application found" does **not** mean that nobody plans to rebuild.
 - **The county's records are read by their facts.** The county also sums up each permit in one word for its progress. That word can be wrong:
   10 of 507 permits called "Construction Completed" have no final approval, and 6 of these were never issued. So we use the final approval, the
-  last inspection and the date of issue. 11 lots are shown less far than the county's word for that reason.
+  last inspection and the date of issue. The list gives the date of the last visit, not what the inspector looked at.
+- **A final approval without any visit** counts only beside another finished building on the same lot. Four garages are like that. One house has a
+  final approval but no visit on record, while its garage and second home are still being built. We do not call it finished.
+- For these two reasons, 12 lots are shown less far than the county's word.
+- **"Complete" in Pasadena's list does not mean built.** The city's other public list has the same permits as "Approved", which is before a permit
+  is issued. So they count as applied for (3 lots).
 - **Only a building counts.** A garden wall, a pool, a deck, a trellis or a pergola is not rebuilding, and neither is a new roof, new windows or a new
   bathroom in a house that stands. The county's list counts them. Where its word for a lot rests on nothing else, we leave it out and show
-  what remains (19 lots).
+  what remains (17 lots).
+- **Only the lot's own permits count.** The county puts each permit on its map with a pin, and a few pins sit on a neighbor's lot. The county's word for
+  that lot then comes from the neighbor's permit. The house number shows whose permit it is, so we leave such a word out (5 lots).
 - Otherwise the county's own word for the lot comes first on county land. It can rest on a second home or a garage. Where the permit for the main
-  building is further than that word, the permit counts. For 7 lots the county gives a word but lists no permit that explains it. We use the word.
+  building is further than that word, the permit counts.
 - In the two cities the main building counts first. A second home counts only where there is no permit for a main building. A garage alone never puts a lot further than "Permit issued" where a house was lost.
-- About 250 lots are counted for a second home or a garage because nothing further is on record for a main house. Their cards say so. 28 of them are among the finished ones. Where the main building has its own application (25 lots), the card says that too.
+- About 250 lots are counted for a second home or a garage because nothing further is on record for a main house. Their cards say so. 29 of them are among the finished ones. Where the main building has its own application (27 lots), the card says that too.
 - The city gives each change to a permit a number of its own, sometimes from another office. We read all of them as one building.
-- **Shared lots** (658) are homes that stand on the same piece of land: condominiums mostly, and a mobile home park of 29. The city files permits there by building. The card gives the furthest step of any building on that land and says that it may be another one.
+- **Shared lots** (849) are homes that stand on the same piece of land: condominiums mostly, and a mobile home park of 29. A permit there can be for one building or for many, and the records do not always say which. The card gives the furthest step of any building on that land and says that it may be another one.
+- Several houses can also stand on one ordinary lot. A visit to one of them makes the whole lot "Under construction", and the map picks an outline for each permit by its size. So a card can show the permit of the house next to it.
 - **Malibu, Sierra Madre and Arcadia**: we found no official list of rebuilding permits, and say so on the card.
-- What a permit is for is read from its own description. The floor area comes from there too, or from the city's own field for it. Where that is unclear, the card leaves it out.
+- What a permit is for is read from its own description. The floor area comes from there too, or from the city's own field for it. Where that is unclear, the card leaves it out. Some projects repeat one text on every permit, for the house, the garage and the second home. There the agency's own field says which building a permit is for.
+- **When the field is the same on all of them** (91 lots), neither the text nor the field says which permit is for the house. We take the one filed first. Where
+  the field does tell them apart, the first is the house in 109 of 113 projects, so this can be wrong for a few lots. No house is called finished for this
+  reason alone.
+- 14 floor areas are set by hand. In most of these the text gives the size of the house that burned before the size of the new one, or only one floor of it.
 - Where a building already had a permit from before the fire, the card says "Permit changed", with the date of the first change to it after the fire, and no floor area.
 
 ### 4. What we checked one by one
@@ -82,8 +94,8 @@ Two kinds of doubt were left after the steps above. Every decision that changes 
 [`bake/checked.json`](bake/checked.json) with its reason and date.
 
 **Permits.** 18 permits were filed under a different lot number from the lot they are for. We compared house numbers and streets to place
-them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 9 have a text
-that names the wrong kind of building: 5 are for a house, 4 for a garage or a recreation room. 31 are not counted: they are for repairs,
+them. 10 more put back something that was lost, though they are filed as an addition, a repair or a conversion. 12 are
+filed or worded as the wrong kind of building: 6 are for a house, 5 for a garage or a recreation room, 1 for a second home. 33 are not counted: they are for repairs,
 additions, landscaping, a wall, a temporary power pole or office, or for another building than the one that was lost.
 
 **Buildings.** 1,719 buildings, each looked at on an aerial photo taken on April 9, 2026 (Esri World Imagery):

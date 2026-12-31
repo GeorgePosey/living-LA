@@ -69,7 +69,28 @@
     {"permit": "26016-10000-31573", "lot": "4415028008", "rebuilds": true, "why": "puts back a garage and patio that lost their roof; walls stand", "on": "2026-12-30"},
     {"permit": "25016-30000-19375", "lot": null, "why": "repairs a restaurant that stands", "on": "2026-12-30"},
     {"permit": "26016-10000-35013", "lot": null, "why": "repairs a house that stands", "on": "2026-12-30"},
-    {"permit": "25014-10000-02946", "lot": null, "why": "renovates the guard house of a gated community, not the house that was lost on this lot", "on": "2026-12-30"}
+    {"permit": "25014-10000-02946", "lot": null, "why": "renovates the guard house of a gated community, not the house that was lost on this lot", "on": "2026-12-30"},
+    {"permit": "UNC-BLDR251103014119", "lot": "5835009027", "kind": "Garage or other small building", "why": "a detached garage of 450 sq ft, filed as a second home", "on": "2026-12-30"},
+    {"permit": "CREB2025001117", "lot": "5846005018", "kind": "House", "why": "the house; the second home of the same project has a permit of its own", "on": "2026-12-30"},
+    {"permit": "CREB2026001682", "lot": null, "why": "the garden wall of a project; its buildings have permits of their own", "on": "2026-12-30"},
+    {"permit": "CREB2026001776", "lot": null, "why": "the retaining wall of a project; its buildings have permits of their own", "on": "2026-12-30"},
+    {"permit": "UNC-BLDR260709006756", "lot": "5833027007", "kind": "Second home on the lot", "why": "a second home of 605 sq ft, filed as a house; the house has a permit of its own", "on": "2026-12-30"}
+  ],
+  "areas": [
+    {"permit": "CREB2025000717", "lot": "5846016037", "area": 3055, "why": "2,812 is the house that burned; the new one is to be 3,055", "on": "2026-12-30"},
+    {"permit": "CREB2026000340", "lot": "5842003027", "area": 1475, "why": "1,275 is the house that burned; the proposed one is 1,475", "on": "2026-12-30"},
+    {"permit": "CREB2026000488", "lot": "5841008010", "area": 1797, "why": "1,597 is the house that burned; the proposed one is 1,797", "on": "2026-12-30"},
+    {"permit": "CREB2026001589", "lot": "5844026008", "area": 2643, "why": "2,679 is the house that burned; the new design is 2,643", "on": "2026-12-30"},
+    {"permit": "CREB2026002007", "lot": "5832008003", "area": 2093, "why": "1,499 is the house that burned; the new design is 2,093", "on": "2026-12-30"},
+    {"permit": "CREB2026001737", "lot": "5846006041", "area": 297, "why": "275 is the shed that burned; the new one is 297", "on": "2026-12-30"},
+    {"permit": "CREB2025000049", "lot": "4448023032", "area": 2773, "why": "1,405 is the first floor; the text gives 2,773 in all", "on": "2026-12-30"},
+    {"permit": "UNC-BLDR250919011918", "lot": "4443010033", "area": 3371, "why": "3,093 is the first floor; with the second, 278, it is 3,371", "on": "2026-12-30"},
+    {"permit": "CREB2025001391", "lot": "4443007004", "area": 2748, "why": "592 is the ground floor; the three floors are 592, 1,085 and 1,071", "on": "2026-12-30"},
+    {"permit": "UNC-BLDR250821010490", "lot": "4443004012", "area": 3432, "why": "written \"3, 432\"", "on": "2026-12-30"},
+    {"permit": "UNC-BLDR250610006864", "lot": "5841026008", "area": null, "why": "the text gives 2,054 and a total of 2,495 that seems to count the garage", "on": "2026-12-30"},
+    {"permit": "CREB2025001504", "lot": "5829020023", "area": 1282, "why": "641 is one of the two homes", "on": "2026-12-30"},
+    {"permit": "CREB2026002137", "lot": "5829020023", "area": 1282, "why": "641 is one of the two homes", "on": "2026-12-30"},
+    {"permit": "CREB2025001273", "lot": "5845020006", "area": 2160, "why": "1,080 is one of the two homes", "on": "2026-12-30"}
   ],
   "buildings": [
     {"at": [-118.161321, 34.20272], "survey": "eaton", "is": "gone", "why": "bare ground or a slab", "on": "2026-12-30"},

@@ -21,6 +21,7 @@ what was decided, "checked": "bake/checked.json", with "photo": { "seen": "April
          "record": [lon, lat],     the inspection that is about it, if there is one; without one it is not called destroyed
             "none",                a shape of today's map that is no building, a pool, say: taken off, with nothing in its place
             "stands",              a building that today's map leaves out, or the survey would take off: drawn
+         "record": [lon, lat],     the inspection that called it destroyed, if it has been repaired since: its card says both
          "part": [[lon, lat], ...] a frame around it, where the shape on the map holds others as well: that shape is cut
             "unclear",             left as the map has it; kept so that nobody looks twice
       "why": "...", "on": "2026-12-30" }]
@@ -154,7 +155,8 @@ def nearest(pt, geoms):
 
 def match(G, surveys, geoms):
     """For the city's own footprints: (set of those that are gone, {footprint: what was found}, outlines to draw).
-    An outline is (polygon, finding). A finding is [event, when, what, kind, 1 if gone]. Two more may follow: how many main
+    An outline is (polygon, finding). A finding is [event, when, what, kind, 1 if gone], or 2 for a building that inspectors
+    called destroyed and that has been repaired since. Two more may follow: how many main
     buildings were inspected in this one shape, by finding, where it was not the same for all of them, [[what, how many], ...]
     or 0; 1 (or 0) for an outline taken from today's map because the old one had none; and when the photo was taken that shows
     it gone, where that is what is known: the finding is then None, or what was found while it still stood.
@@ -234,6 +236,8 @@ def match(G, surveys, geoms):
         shared = [b for b in stays if down[b] and up[b]]; PTS = {b: PT.query(geoms[b], predicate='intersects') for b in shared}
         for b in shared:
             if b not in found: found[b] = say(max((a for a in PTS[b] if big[a] and not dead[a]), key=lambda a: rank[a])); n += 1
+        for c, b in zip([c for c in mine if c['is'] == 'stands'], at['stands']):
+            if 'record' in c and b >= 0: found[b] = say(int(np.argmin(shapely.distance(pt, shapely.Point(*np.ravel(fwd(*c['record'])))))))[:4] + [2]; n += 1
         # a shape that joins buildings with different findings gives the count of each, not the gravest for all of them
         for b in sorted({int(b) for b in by3 if b not in gone} | set(shared)):
             ins = PTS[b] if b in PTS else PT.query(geoms[b], predicate='intersects'); m = mix(ins)

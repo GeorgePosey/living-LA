@@ -131,13 +131,13 @@ export class App {
     // a full record is long, so it is told in parts: the building, who holds it, its past, its energy and what is planned
     const parts: [string, (Node | null)[]][] = [];
     // a building a survey found destroyed is an outline on the ground: it has no height to give, only what stood there
-    const lost = r?.i?.[4] ? r.i : null, photo = lost?.[7];
+    const lost = r?.i?.[4] === 1 ? r.i : null, photo = lost?.[7];
     const says = lost ? this.lotSays(s.x, s.z) : null;
     if (lost) return [h('p', { class: 'kick' }, hood ?? lost[0]), h('h2', {}, photo ? 'No longer standing' : `${lost[5] ? `${lost[5].at(-1)![1]} of ${inspected(lost[5])} buildings here destroyed` : 'Destroyed'} in the ${lost[0]}, ${lost[1]}`), h('dl', {}, ...([this.row('Stood here', lost[3]), this.row(photo && lost[2] ? 'Damage when inspected' : 'Damage', lost[5] ? damages(lost[5]) : lost[2] ?? 'No inspection on record'), photo ? this.row('Aerial photo', `Gone by ${photo}`) : null, this.row('Rebuilding', says)].filter(Boolean) as Node[])),
       photo ? h('p', { class: 'prov soft' }, 'The photo does not show why it is gone.') : null,
       s.recMeta?.sources?.i && lost[2] ? h('p', { class: 'prov soft' }, `Record: ${s.recMeta.sources.i}.${says ? '' : ' What has been built here since is not shown.'}`) : null,
       s.recMeta?.sources?.o ? h('p', { class: 'prov soft' }, `Outline: ${lost[6] ? 'today’s map, because the map from before had none' : s.recMeta.sources.o}`) : null];
-    if (r?.i) parts.push([`${r.i[0]}, ${r.i[1]}`, r.i[5] ? [this.row('Buildings inspected here', inspected(r.i[5])), this.row('Damage', damages(r.i[5])), this.row('Inspected as', r.i[3])] : [this.row('Damage', r.i[2]!), this.row('Inspected as', r.i[3])]]);
+    if (r?.i) parts.push([`${r.i[0]}, ${r.i[1]}`, r.i[5] ? [this.row('Buildings inspected here', inspected(r.i[5])), this.row('Damage', damages(r.i[5])), this.row('Inspected as', r.i[3])] : r.i[4] === 2 ? [this.row('Damage when inspected', r.i[2]!), this.row('Since then', 'Repaired'), this.row('Inspected as', r.i[3])] : [this.row('Damage', r.i[2]!), this.row('Inspected as', r.i[3])]]);
     if (r) {
       const hid = r.h?.[4], hurl = hid && s.recMeta?.links?.h ? s.recMeta.links.h.replace('{id}', encodeURIComponent(hid)) : null, e = r.e, d = r.d, yr = s.recMeta?.year ? ` (${s.recMeta.year})` : '';
       rows.unshift(
@@ -320,7 +320,7 @@ export class App {
     this.changeEl.replaceChildren(...(c.stop === 'before' ? [h('p', {}, 'The homes and other buildings that stood here before the fires of January 2025. Those that survived are drawn as they are today.'), h('p', { class: 'quiet' }, `${this.tap} a building to see what stood here.`)]
       : c.stop === 'after' ? [h('p', {}, `What the fires left. Each dark outline is a building that is gone.${this.words?.after ? ` ${this.words.after}` : ''} Everything else is drawn as it is today.`), h('p', { class: 'quiet' }, `${this.tap} an outline to see what stood there.`)]
       : [h('p', {}, `Rebuilding on the ${n(sum('all'))} lots that lost a building.`),
-        h('table', { class: 'chg' }, two ? h('thead', {}, h('tr', {}, h('td', {}), ...m.areas.map((a) => h('th', { scope: 'col' }, a.event ?? a.name)))) : null, h('tbody', {}, line('done', 'Finished'), line('rising', 'Under construction'), line('permit', 'Permit issued'), line('plans', 'Applied'), line('none', 'No application found'), line('condos', 'Shared lots'), line('unknown', 'No record found'))),
+        h('table', { class: 'chg' }, two ? h('thead', {}, h('tr', {}, h('td', {}), ...m.areas.map((a) => h('th', { scope: 'col' }, a.event ?? a.name)))) : null, h('tbody', {}, line('done', 'Finished'), line('rising', 'Under construction'), line('permit', 'Permit issued'), line('plans', 'Applied, no permit yet'), line('none', 'No application found'), line('condos', 'Shared lots'), line('unknown', 'No record found'))),
         h('p', { class: 'quiet' }, `Some lots are counted for a second home or a garage, not for the main house. Their cards say so.${sum('condos') ? ' Shared lots are homes that stand on the same piece of land, condominiums mostly. The city files their permits by building, not by home.' : ''}`),
         h('p', { class: 'quiet' }, 'New homes are drawn on the old outlines, because the plans are not public. An orange frame means the county or city records show construction, sometimes only of the foundation. Buildings with only a permit are drawn while this panel is open.'),
         silent.length ? h('p', { class: 'quiet' }, `No official list of rebuilding permits was found for ${new Intl.ListFormat(LOCALE).format(silent)}, so new homes there may be missing.`) : null,

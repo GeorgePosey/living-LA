@@ -12,45 +12,71 @@ Best effort, not a forecast. Nothing here says whether one building is safe.
 ## What if
 
 1. **Shaking.** Ten faults use the USGS's own scenario maps. A place of your own uses the formula of Boore, Stewart, Seyhan and Atkinson (2014), with the USGS's map of how soft the ground is. The length that breaks is 10^(0.59 M − 2.44) km. It is a straight line through the place picked, running as the nearest known fault does if one is within 15 km, and otherwise as most faults here do.
-2. **Buildings.** One for each property, the largest, plus each soft-story building the City of Los Angeles lists. Type and age come from the County Assessor; for the parts of the counties around, from the Army Corps' National Structure Inventory, which estimates many of them. About 53,000 properties have no usable record and are left out.
-3. **Damage.** FEMA's Hazus 6.1, the full method, not adjusted (`tools/bake/hazus.py`).
+2. **Buildings.** Sorted the way FEMA sorts California's (`cities/la/bake/kinds.py`, table below). One for each property in Los Angeles County, the largest; elsewhere, every building of the national inventory. About 4,000 properties have no usable record and are left out.
+3. **Damage.** FEMA's Hazus 6.1 (`tools/bake/hazus.py`).
    - Each type of building has a strength, by the code it was built to: how far it bends for how hard it is pushed, where it yields, and where it has nothing left to give.
    - The shaking comes in as two numbers: how the ground moves at 0.3 seconds, which is what bends low buildings, and at 1 second, for taller ones. Longer shaking in a bigger earthquake wears a building down more.
-   - Where the two meet is how far that type bends. FEMA's tables say how far is slight, moderate, heavy and complete damage. The odds spread out around that, because buildings, ground and shaking all vary.
-   - The USGS maps go in as published, which is how FEMA says to use the method: its figures are set for them.
+   - Where the two meet is how far that type bends. FEMA's tables say how far is slight, moderate, heavy and complete damage. The odds spread out around that.
+   - The USGS maps go in as published, which is how FEMA says to use the method.
    - For a place of your own, the shaking comes from the formula. Near a fault the USGS scenario maps come out stronger than it, by 31% at 0.3 seconds and 45% at 1 second over twelve of them. Part of that is that the maps show the stronger of two directions. So the formula is raised by that much, to agree with the named faults.
-   - Brick from before 1934 in the City of Los Angeles counts as strengthened masonry (FEMA's Special Low-Code), as its manual advises for brick strengthened under the City's ordinance. The state counted 6,133 strengthened, 1,942 demolished and 4 left to do; our records have 5,885. About 1,100 more, where brick only fills in a frame, were not strengthened by then, and our records cannot tell which those are. Such brick elsewhere is rated weaker, though other cities had programs too.
-4. **Soft-story apartments.** 12,380 were listed on December 30, 2026, of which 10,977 were finished. 11,878 were placed, through the City's permits. Our assumption: one not yet strengthened is as weak as one built to no code, and one that is strengthened is as strong as other apartments of its age.
+
+## FEMA's recipe, step by step
+
+| Step | What FEMA does | Here |
+| --- | --- | --- |
+| List of buildings | The National Structure Inventory, improved with county Assessor records where a county gives them out: Los Angeles, San Bernardino and Riverside do, Orange and Ventura do not | The same for Los Angeles, Orange and Ventura. For the small part of San Bernardino County we use the inventory alone |
+| What each is made of | The Assessor's material if known, then shares of the types within it, by use, height and age. If not known, shares over all materials | The same tables |
+| Not allowed | No brick that carries its own weight, or as fill in a frame, once there was a code. No wood over 3 floors (5 from 2015). Over 13 floors before 1976, only steel | The same |
+| Height | A building counts as tall only if a second source says so. Otherwise it is low | The same: measured from the air, and 4 to 7 floors need a record that agrees |
+| Code it was built to | By year: before 1941 none, 1941 to 1975 moderate, 1976 to 1996 high. Wood houses before 1941 count as moderate. From 1997, by what the code of the time asked for at that place, its soil and, from 2000 to 2008, its distance to a fault | The same rules, with the USGS design maps. Which faults count as near, and as the fastest, is our reading of the code of 1997 |
+| Hospitals, schools, emergency services | A stronger grade from 1976 | The same |
+| Shaking | A USGS ShakeMap is "strongly recommended". For a place of one's own the program has formulas from 2008 | USGS maps for the named faults. For a place of your own, the 2014 edition of one of those formulas, raised to agree with the USGS maps |
+| Damage | Strength against shaking, by its tables | The same tables, step by step |
+| Spread of the odds | One set is printed in the manual. For USGS maps the program uses smaller ones, which the manual says are only in the software | 0.4 for all types: what the manual gives for the damage thresholds alone. **This is our inference**, tested below |
+| Ground that sinks or slides | Optional, needs extra maps | Left out, as in the State's own runs |
+| Soft-story buildings | No rating of their own. A weak ground floor is one of the ways ordinary wood buildings are damaged. Separate curves are for expert users | None, in any city |
+| Brick strengthened later | In the guidance for expert users only | Not counted, in any city |
+
+## Against the State's own runs
+
+The state geological survey ran FEMA's program, Hazus 6.1, on 87 USGS scenarios. Two of them break under the middle of this map. Heavy or complete damage:
+
+| Type | Puente Hills 7.1, State | Ours | Compton 7.5, State | Ours |
+| --- | --- | --- | --- | --- |
+| Wood | 11,508 | 13,006 | 28,823 | 30,849 |
+| Reinforced masonry | 9,707 | 10,644 | 28,913 | 32,988 |
+| Precast concrete | 2,227 | 1,173 | 6,095 | 7,030 |
+| Steel | 13,670 | 6,876 | 27,492 | 18,625 |
+| Concrete | 11,203 | 1,843 | 22,421 | 9,454 |
+| Old brick | 17,615 | 6,670 | 21,742 | 7,266 |
+| Mobile homes | 7,721 | 2,731 | 19,908 | 6,854 |
+| **All** | **73,652** | **42,943** | **155,394** | **113,067** |
+
+- The State's runs cover 9 and 13 counties, with 6.6 million buildings in the first. This map has 2.6 million, so ours should be lower, and for wood and reinforced masonry it is not quite.
+- Steel, concrete, old brick and mobile homes come out much lower. We count the largest building of a property, the State counts them all, and our records hold fewer of these.
+- With the spreads printed in the manual, ours would be 160,513 and 300,276: about twice the State's from well under half the buildings, and ten times too many wood ones. That is why we take the State's runs to have used the smaller ones. FEMA's user guide says the program does so for a map loaded as this one was.
+- How the 0.4 was found: several spreads were tried against the wood buildings of the State's Puente Hills run, and 0.4 came closest. It is also the figure the manual gives for the damage thresholds. Compton, tried next, agreed. It was not moved to fit any earthquake that happened. San Andreas cannot be compared: most of its damage is off this map.
 
 ## Tried on real earthquakes
 
-Nothing was moved to match these. Run `cities/la/bake/hindcast.py`. It counts buildings that stand today and were there at the time, without the strengthening that came later.
+Nothing was moved to match these. Run `cities/la/bake/hindcast.py`. It counts buildings that stand today and were there at the time.
 
-For an earthquake that was measured, FEMA has the shaking vary less than for one that is imagined. It keeps those figures in its software, so two likely ones were tried, a spread of 0.2 and of 0.3. The third column is the same earthquake treated as a scenario, the way the What if page works.
+| Heavy or complete damage, whole map | Ours | Reported |
+| --- | --- | --- |
+| Northridge 1994 | 6,310 | 13,162 red and yellow tags, whole region |
+| of these, City of Los Angeles | 4,454 | about 10,900 |
+| San Fernando 1971 | 1,430 | 1,381 vacated as unsafe, and 5,405 with major damage in the City of Los Angeles alone |
+| Whittier Narrows 1987 | 49 | 636 houses and 3,387 apartments destroyed or with major damage |
+| Highland Park 2024 | 0 | 0 |
+| Manhattan Beach 2026 | 0 | 13 tags, most for chimneys |
 
-| Heavy or complete damage, whole map | Ours, as measured | Ours, as a scenario | Reported |
-| --- | --- | --- | --- |
-| Northridge 1994 | 11,740 to 18,172 | 34,165 | 13,162 red and yellow tags, whole region |
-| of these, City of Los Angeles | 9,682 to 14,997 | 27,522 | about 10,900 |
-| San Fernando 1971 | 2,513 to 3,904 | 8,254 | 1,381 vacated as unsafe, and 5,405 with major damage in the City of Los Angeles alone |
-| Whittier Narrows 1987 | 94 to 209 | 1,103 | 636 houses and 3,387 apartments destroyed or with major damage |
-| Highland Park 2024 | 0 | 0 | 0 |
-| Manhattan Beach 2026 | 0 | 0 | 13 tags, most for chimneys |
-
-| Complete damage, whole map | Ours, as measured | Ours, as a scenario | Reported |
-| --- | --- | --- | --- |
-| Northridge 1994 | 971 to 1,932 | 7,001 | 2,657 red tags |
-| San Fernando 1971 | 238 to 426 | 1,549 | 1,381 vacated as unsafe |
-| Whittier Narrows 1987 | 1 to 4 | 64 | 123 houses and 1,347 apartments destroyed |
-
-- **Northridge, as measured,** agrees with the tags for heavy or complete damage, and is too low for complete damage alone. A red tag is not quite the same thing.
-- **San Fernando and Whittier Narrows, as measured,** come out too low. Some reported numbers count apartments, not buildings. Much of the damage was to old brick buildings that have since been torn down, and those are not in today's records.
-- **As a scenario** the totals are higher, because the shaking could turn out stronger than the middle guess, and damage climbs faster than shaking. That is how FEMA has it done. For Northridge it gives 2.6 times what was reported; for the other two it is closer to the reports than the measured way.
-- **The record is rough too.** A 2003 study with FEMA's own software points out that only about 100,000 of 3 million buildings were inspected after Northridge, and that tags only arguably stand for heavy damage. It got 14,748 with the maps as published.
+- **Too low for all three big ones:** about half of what was reported for Northridge, and far less for Whittier Narrows. Complete damage for Northridge is 486, against 2,657 red tags.
+- **Some of that is the record.** Tags only arguably stand for heavy damage, some reports count apartments and not buildings, and much of the damage of 1971 and 1987 was to old brick buildings that have since been torn down.
+- With the spreads printed in the manual Northridge would come out at 38,060, three times what was reported. The truth lies between the two.
 
 So the real totals could be less than half of what the page says, or double.
 
-**Earlier versions, both replaced.** The first used a shorter FEMA table, meant for power plants and pipelines, and had to be adjusted by 1.65 to 1.78. The second used the full method but divided the USGS maps by 1.141 and 1.2 first, which FEMA does not ask for. Fed the shaking that the shorter table supposes, the full method agrees with it to within about 10% for the typical type.
+**Earlier versions, all replaced.** The first used a shorter FEMA table, meant for power plants and pipelines, and had to be adjusted. The second divided the USGS maps first, which FEMA does not ask for. The third had the full damage step, but its own sorting of buildings, and rated soft-story apartments and old brick in the City of Los Angeles from the City's lists, which no other city here had.
 
 FEMA means the method for a city, a county or a region. It judges single buildings only for places like hospitals, or with an engineer's details of the building. So a building's color here is the odds for its kind in that place.
 
@@ -58,10 +84,12 @@ The formula for shaking was compared with twelve USGS scenario maps: 86 to 91% o
 
 ## Left out
 
-Fires, landslides, ground that sinks, strengthening of single buildings (other than old brick and the soft-story list in the City of Los Angeles), and the slow sway that very large, distant earthquakes give tall buildings.
+Fires, landslides, ground that sinks, strengthening of single buildings, and the slow sway that very large, distant earthquakes give tall buildings.
 
 ## Sources
 
-How to use the method: FEMA's [Hazus 6.1 user guidance](https://www.fema.gov/sites/default/files/documents/fema-hazus-6.1-earthquake-model-user-guidance.pdf) and [4.2 technical manual](https://www.fema.gov/sites/default/files/2020-10/fema_hazus_earthquake_technical_manual_4-2.pdf). Old brick: [state Seismic Safety Commission, 2006](https://demo2.parks.ca.gov/pages/1054/files/StatusUnreinforcedMasonryLaw2006.pdf). The City's outline: US Census.
+FEMA's method: [earthquake technical manual, Hazus 6.1](https://www.fema.gov/sites/default/files/documents/fema_hazus-earthquake-model-technical-manual-6-1.pdf) (damage: chapter 5; spreads: 5.4.2.3 and 5.4.3), [inventory manual 6.1](https://www.fema.gov/sites/default/files/documents/fema_hazus-inventory-technical-manual-6.1.pdf) (sorting buildings: 5.5, appendices A and C), [user guidance 6.1](https://www.fema.gov/sites/default/files/documents/fema-hazus-6.1-earthquake-model-user-guidance.pdf), and the study its newest code grades rest on, [Building Codes Save, appendices](https://www.fema.gov/sites/default/files/2020-11/fema_building-codes-save_study-appendices.pdf) (F). All of FEMA's: [documentation](https://www.fema.gov/flood-maps/tools-resources/flood-map-products/hazus/documentation).
 
-USGS ShakeMap and BSSC 2014 scenarios; Los Angeles County Assessor parcels; National Structure Inventory; City of Los Angeles Building and Safety lists; FEMA Hazus 6.1 tables as collected by the NHERI SimCenter; tags of 1994: [NISTIR 5396](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf) for the City of Los Angeles, and the state emergency office's count in [Kircher 2003](https://www.conservation.ca.gov/cgs/documents/program-smi/seminar/smip03/Paper5_Kircher.pdf), the study named above; 1971: [National Bureau of Standards, Building Science Series 40](https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience40.pdf), table 1.4; 1987: [USGS](https://web.archive.org/web/20080916024702/http://earthquake.usgs.gov/regional/states/events/1987_10_01.php).
+The State's runs: [report on the 87 scenarios](https://www.caloes.ca.gov/wp-content/uploads/Earthquake-Tsunami-Volcano/Hazus/HAZUS-Scenario-Loss-Estimation-Final-Report.pdf), [Puente Hills](https://www.caloes.ca.gov/wp-content/uploads/Earthquake-Tsunami-Volcano/Hazus/Puente-Hills_combined.pdf), [Compton](https://www.caloes.ca.gov/wp-content/uploads/Earthquake-Tsunami-Volcano/Hazards/Compton/Compton_RPT_global-summary-report.pdf).
+
+USGS ShakeMap, BSSC 2014 scenarios and design maps; Los Angeles County Assessor parcels; National Structure Inventory; the City's outline from the US Census. Tags of 1994: [NISTIR 5396](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf) for the City of Los Angeles, and the state emergency office's count in [Kircher 2003](https://www.conservation.ca.gov/cgs/documents/program-smi/seminar/smip03/Paper5_Kircher.pdf); 1971: [National Bureau of Standards, Building Science Series 40](https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience40.pdf), table 1.4; 1987: [USGS](https://web.archive.org/web/20080916024702/http://earthquake.usgs.gov/regional/states/events/1987_10_01.php).

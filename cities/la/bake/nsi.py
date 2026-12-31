@@ -1,14 +1,13 @@
-"""Buildings of the counties around Los Angeles County, whose assessors do not publish theirs: the National Structure Inventory
-of the US Army Corps of Engineers, a public estimate of what each is made of and how old its neighborhood is.
-  nsi.py <G> <OUT>    writes <G>/quakes/nsi/<cell>.npz for each twentieth of a degree with 50 or more buildings no Los Angeles
-                      County parcel was found for (stock.py first); goes on where it stopped"""
+"""The National Structure Inventory of the US Army Corps of Engineers, the list of buildings FEMA's Hazus starts from: what each is
+used for, its size and floors, and how old its neighborhood is. Los Angeles County's Assessor knows more, the counties around publish less.
+  nsi.py <G> <OUT>    writes <G>/quakes/nsi/<cell>.npz for each twentieth of a degree with 20 or more buildings (stock.py first);
+                      goes on where it stopped"""
 import json, os, ssl, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import certifi, numpy as np
 from geo import inv
 G = sys.argv[1]; TO = f'{G}/quakes/nsi'; os.makedirs(TO, exist_ok=True); CTX = ssl.create_default_context(cafile=certifi.where()); D = .05; t0 = time.time()
-d = np.load(f'{G}/quakes/stock.npz'); lon, lat = inv(d['x'].astype('f8'), d['n'].astype('f8')); i, j = np.floor(lon / D).astype(int), np.floor(lat / D).astype(int); C, c = np.unique(np.stack((i, j), 1)[d['lot'] < 0], axis=0, return_counts=True); A = {tuple(k): v for k, v in zip(*(lambda u: (u[0].tolist(), u[1]))(np.unique(np.stack((i, j), 1), axis=0, return_counts=True)))}
-C = [tuple(k) for k, v in zip(C.tolist(), c) if v >= 50 and v > .4 * A[tuple(k)]]; print(len(C), 'squares', flush=True)
+d = np.load(f'{G}/quakes/stock.npz'); lon, lat = inv(d['x'].astype('f8'), d['n'].astype('f8')); i, j = np.floor(lon / D).astype(int), np.floor(lat / D).astype(int); C, c = np.unique(np.stack((i, j), 1), axis=0, return_counts=True); C = [tuple(k) for k, v in zip(C.tolist(), c) if v >= 20]; print(len(C), 'squares', flush=True)
 def one(k):
     f = f'{TO}/{k[0]}_{k[1]}.npz'
     if os.path.exists(f): return 0

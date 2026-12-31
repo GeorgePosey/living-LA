@@ -41,7 +41,7 @@ def level(year, use, size, tall, lon, lat):
     c = np.where((year >= 2000) & (year < 2009), np.where(house & (size <= 1500), 2, np.where(tall & ~house, high, low)), c)
     fa = lambda s: np.choose(g, [np.interp(s, [.25, .5, .75, 1], q) for q in ([2.5, 1.7, 1.2, .9], [1.6, 1.4, 1.2, 1.1], [1.2, 1.2, 1.1, 1], [1, 1, 1, 1], [.8, .8, .8, .8])]); fa_ = lambda s: np.where((g == 1) & (s > 1), np.interp(s, [1, 1.25], [1.1, 1]), fa(s))
     fv = lambda s: np.choose(g, [np.interp(s, [.1, .2, .3, .4, .5], q) for q in ([3.5, 3.2, 2.8, 2.4, 2.4], [2.4, 2, 1.8, 1.6, 1.5], [1.7, 1.6, 1.5, 1.4, 1.3], [1] * 5, [.8] * 5)])
-    for a, b, e in ((2009, 2015, 'asce7-05'), (2012, 2021, 'asce7-10'), (2021, 9999, 'nehrp-2020')):
+    for a, b, e in ((2009, 2015, 'asce7-05'), (2015, 2021, 'asce7-10'), (2021, 9999, 'nehrp-2020')):
         s, l = design.at(G, e)(lon, lat); 
         if e != 'nehrp-2020': s, l = s * fa_(s) * 2 / 3, l * fv(l) * 2 / 3
         low, high, small = 1 + np.digitize(s, [.45, .9, 1.4, 1.75]), 1 + np.digitize(l, [.2, .4, .8, 1.15]), 1 + np.digitize(s, [.5, 1.17, 1.4, 1.75])

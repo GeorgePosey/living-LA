@@ -19,8 +19,9 @@ what was decided, "checked": "bake/checked.json", with "photo": { "seen": "April
    "buildings": [{ "at": [lon, lat], "survey": "eaton", a place inside the building, and the survey it belongs to
       "is": "gone",                a building of today's map that is no longer there: taken off, with an outline in its place
          "record": [lon, lat],     the inspection that is about it, if there is one; without one it is not called destroyed
+            "none",                a shape of today's map that is no building, a pool, say: taken off, with nothing in its place
             "stands",              a building that today's map leaves out, or the survey would take off: drawn
-         "part": [[lon, lat], ...] a frame around it, where the shape on the map holds others as well
+         "part": [[lon, lat], ...] a frame around it, where the shape on the map holds others as well: that shape is cut
             "unclear",             left as the map has it; kept so that nobody looks twice
       "why": "...", "on": "2026-12-30" }]
 
@@ -103,9 +104,10 @@ def around(at, geoms, tree=None, p=None):
     k = (tree or STRtree(geoms)).query(p or shapely.Point(*np.ravel(fwd(*at))), predicate='intersects') if len(geoms) else []
     return int(min(k, key=lambda j: geoms[j].area)) if len(k) else -1
 def extra(G, surveys, geoms):
-    """The buildings that stand and that today's map leaves out or joins to what is gone, by the outlines of the day before:
-    (outlines, height of each or None). Heights come from <G>/survey/<id>-tags.json, [[ring, tags], ...], if a city has it."""
-    out, tall = [], []
+    """The buildings that stand and that today's map leaves out or joins to what is gone: (outlines, height of each or None, the
+    footprint of today's map each is cut from or -1). What today's map leaves out has the outline of the day before. Heights
+    come from <G>/survey/<id>-tags.json, [[ring, tags], ...], if a city has it."""
+    out, tall, src = [], [], []
     for s in surveys:
         mine = [c for c in looked()[1] if c['survey'] == s['id'] and c['is'] == 'stands']
         if not mine: continue
@@ -114,10 +116,10 @@ def extra(G, surveys, geoms):
         def height(q): k = around(None, tq, p=q.representative_point()) if len(T) else -1; return float(T[k][1]) if k >= 0 else None
         for c in mine:
             if 'part' in c:
-                f = Polygon(np.column_stack(fwd(*np.array(c['part']).T))); k = around(c['at'], old, to); assert k >= 0, f"{s['id']}: no outline at {c['at']}"
-                out.append(max(shapely.get_parts(old[k].intersection(f)), key=lambda q: q.area)); tall.append(height(out[-1]))
-            elif around(c['at'], geoms, tt) < 0: k = around(c['at'], old, to); assert k >= 0, f"{s['id']}: no outline at {c['at']}"; out.append(old[k]); tall.append(height(old[k]))
-    return np.array(out, dtype=object), tall
+                f = Polygon(np.column_stack(fwd(*np.array(c['part']).T))); b = around(c['at'], geoms, tt); k = around(c['at'], old, to); assert b >= 0 or k >= 0, f"{s['id']}: no outline at {c['at']}"
+                out.append(max(shapely.get_parts((geoms[b] if b >= 0 else old[k]).intersection(f)), key=lambda q: q.area)); tall.append(height(out[-1])); src.append(b)
+            elif around(c['at'], geoms, tt) < 0: k = around(c['at'], old, to); assert k >= 0, f"{s['id']}: no outline at {c['at']}"; out.append(old[k]); tall.append(height(old[k])); src.append(-1)
+    return np.array(out, dtype=object), tall, src
 
 def small(kind): return 'utility' in (kind or '').lower() or 'motor home' in (kind or '').lower()
 def assign(P, kinds, rank, geoms, held=()):
@@ -144,6 +146,11 @@ def assign(P, kinds, rank, geoms, held=()):
             for a in l:
                 if a != best and rank[a] != rank[best]: of[a] = -1                 # says something the footprint does not
     return of, by
+
+def nearest(pt, geoms):
+    """{footprint: metres to the nearest of these points}, for the footprints that have one within NEAR."""
+    if not len(pt) or not len(geoms): return {}
+    b = np.unique(STRtree(geoms).query(pt, predicate='dwithin', distance=NEAR)[1]); return dict(zip(b.tolist(), shapely.distance(geoms[b], pt[STRtree(pt).nearest(geoms[b])]).tolist()))
 
 def match(G, surveys, geoms):
     """For the city's own footprints: (set of those that are gone, {footprint: what was found}, outlines to draw).
@@ -175,10 +182,16 @@ def match(G, surveys, geoms):
         for a, b in zip(*tree.query(pt, predicate='intersects')) if tree is not None else []:
             all_[int(b)].append(bool(dead[a]))
             if big[a]: (down if dead[a] else up)[int(b)] += 1
-        mine = [c for c in one if c['survey'] == s['id']]; at = {k: [around(c['at'], geoms, tree) for c in mine if c['is'] == k] for k in ('gone', 'stands')}
-        stays = ({b for b in up if up[b] >= down[b]} | set(at['stands'])) - {-1}
-        # what the outlines of before do not have, the city's own footprints may
-        left = np.where(of < 0)[0]; of2, by2 = assign(P[left], [kinds[a] for a in left], rank[left], geoms, stays); taken = STRtree([q for q, _ in shapes]) if shapes else None
+        mine = [c for c in one if c['survey'] == s['id']]; at = {k: [around(c['at'], geoms, tree) for c in mine if c['is'] == k] for k in ('gone', 'stands', 'none')}
+        # a shape that was cut, because only a part of it stands, makes way for that part
+        cut = {int(b) for c in mine if 'part' in c for b in tree.query(shapely.Point(*np.ravel(fwd(*c['at']))), predicate='intersects')} - set(at['stands'])
+        stays = ({b for b in up if up[b] >= down[b]} | set(at['stands'])) - {-1} - cut; gone |= cut | {b for b in at['none'] if b >= 0}
+        # What the outlines of before do not have, the city's own footprints may. Not one that inspectors found standing: a point
+        # that says so is inside it, or lies nearer to it than any that says destroyed and is not about another building.
+        inn = np.zeros(len(P), bool); inn[tree.query(pt, predicate='intersects')[0]] = True
+        near_dead, near_up = nearest(pt[dead & (of < 0)], geoms), nearest(pt[~dead & ~inn], geoms); near_up.update((b, 0.0) for b, l in all_.items() if not all(l))
+        spared = {b for b, d in near_dead.items() if near_up.get(b, NEAR) < d}
+        left = np.where(of < 0)[0]; of2, by2 = assign(P[left], [kinds[a] for a in left], rank[left], geoms, stays | spared | gone); taken = STRtree([q for q, _ in shapes]) if shapes else None
         for b, k in by2.items():
             a = int(left[k])
             if not dead[a] or (taken is not None and any(shapes[j][0].intersection(geoms[b]).area > .2 * min(shapes[j][0].area, geoms[b].area) for j in taken.query(geoms[b], predicate='intersects'))): continue

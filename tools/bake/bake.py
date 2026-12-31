@@ -552,8 +552,8 @@ bg = np.concatenate(bg) if bg else np.array([], dtype=object); _part = None
 if len(bg):
     bg = shapely.transform(bg, lambda c: np.column_stack(fwd(c[:, 0], c[:, 1])))
 # buildings that inspectors found standing and that today's map leaves out (surveys.py)
-_x, _h = surveys.extra(GEO, BAKE.get('surveys', []), bg)
-if len(_x): bg = np.concatenate([bg, _x]); rows += [(h, *[None] * 7) for h in _h]; log('buildings added from the map of before', len(_x))
+_x, _h, _k = surveys.extra(GEO, BAKE.get('surveys', []), bg)
+if len(_x): bg = np.concatenate([bg, _x]); rows += [rows[k] if k >= 0 else (h, *[None] * 7) for h, k in zip(_h, _k)]; log('buildings added from the map of before', len(_x))
 cent = shapely.get_coordinates(shapely.centroid(bg)) if len(bg) else np.zeros((0, 2))
 bt = np.floor(cent / TILE).astype(int) if len(bg) else np.zeros((0, 2), int)
 BYT = collections.defaultdict(list)
@@ -810,7 +810,8 @@ def outlines(man, tot):
         for r in [q.exterior, *q.interiors]: trace(by[k], shapely.get_coordinates(r.simplify(.3))[:, :2])
     for (tx, ty), m in by.items(): level(tx, ty, 4000); write(f'{OUT}/x/{tx}_{ty}.bin', {}, secs('x', m, tx * 4000 + 2000, ty * 4000 + 2000)); man['x'].append((tx, ty)); tot['outlines'] += m.n
 def surveyed():
-    json.dump(dict(v=str(int(time.time())), built=time.strftime('%Y-%m-%d'), by='survey', sources=dict(i='; '.join(dict.fromkeys(s['source'] for s in BAKE['surveys'])), o='; '.join(dict.fromkeys(f"OpenStreetMap as of {s['before']}" for s in BAKE['surveys'] if s.get('before'))))), open(f'{OUT}/r/meta.json', 'w'), separators=(',', ':'))
+    day = lambda d: (lambda t: f"{time.strftime('%B', t)} {t.tm_mday}, {t.tm_year}")(time.strptime(d, '%Y-%m-%d'))
+    json.dump(dict(v=str(int(time.time())), built=time.strftime('%Y-%m-%d'), by='survey', sources=dict(i='; '.join(dict.fromkeys(s['source'] for s in BAKE['surveys'])), o='; '.join(dict.fromkeys(f"OpenStreetMap, {day(s['before'])}" for s in BAKE['surveys'] if s.get('before'))))), open(f'{OUT}/r/meta.json', 'w'), separators=(',', ':'))
     json.dump(SURVEYED, open(f'{GEO}/survey/report.json', 'w'), indent=1)
 def decks():
     """decks.json: the height of every deck that vehicles use, so that a bus is drawn on the bridge and not under it.

@@ -41,7 +41,8 @@ January 1, 2025. Where that map lacks a building, we use today's outline and say
 CAL FIRE inspectors placed a point at each building and wrote down what they found: 30,509 points for the two fires, of which 16,264 say
 "Destroyed (>50%)".
 
-- A point inside an outline belongs to that building. Otherwise it belongs to the nearest building within **6 meters** (20 feet).
+- We match an inspection to the building it was made in. If it fell just outside a building's outline, we match it to the nearest one within
+  **6 meters** (20 feet).
 - A house is not removed because the shed beside it burned.
 - A building that inspectors found standing is not removed for a burned one next to it.
 - A shape of today's map that holds only destroyed buildings is removed, even where the older outline has another shape.

@@ -20,7 +20,7 @@
    "at": "2026-12-30",
    "result": "18,428 inspections: 9,419 destroyed, 8,969 standing, 40 inaccessible"
   },
-  "limitations": "Points are placed at the building or its door, so each is matched to a footprint within 6 m. A few buildings were never inspected."
+  "limitations": "Some points fall just outside the outline of a building, so each is matched to the nearest footprint within 6 m. A few buildings were never inspected."
  },
  {
   "id": "calfire-dins-palisades",

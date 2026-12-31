@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
 import { harmAt, LEVELS } from '../../../shared/shaking.ts';
-import { away, blend, breaks, type Class, mercalli, odds, type Odds, place, type Plane, shake, spot, type Spot } from '../../../shared/whatif.ts';
+import { away, blend, breaks, type Class, mercalli, odds, type Odds, place, type Plane, shake, spot, type Spot, unpack } from '../../../shared/whatif.ts';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
 import { drawn } from './overlays.ts';
@@ -19,7 +19,7 @@ export interface Fault extends Plane { name: string; m: number }
 export interface Scenario { id: string; name: string; m: number; lon: number; lat: number; deep: number; v: string }
 /** A place on a fault. */
 export interface Hit { f: Fault; at: Spot }
-interface Meta { grid: Grid; types: string[]; names: string[]; classes: Class[]; s: Odds['s']; l: Odds['l']; count: number; none: number; scenarios: Scenario[]; faults: { name: string; m: number; z: [number, number]; top: Line; low: Line }[]; v: string; kv: string }
+interface Meta { grid: Grid; types: string[]; names: string[]; classes: Class[]; m: Odds['m']; s: Odds['s']; l: Odds['l']; count: number; none: number; scenarios: Scenario[]; faults: { name: string; m: number; z: [number, number]; top: Line; low: Line }[]; v: string; kv: string }
 /** What it would do: buildings by the shaking where they stand, whole numbers of the scale from 0; those with no, slight, moderate, heavy and complete damage; then by kind, and by town, how many with heavy damage or worse. */
 export interface Harm { felt: number[]; by: number[]; kinds: { name: string; n: number; heavy: number }[]; places: { name: string; n: number; heavy: number }[] }
 export interface Shown { q: Quake; scenario?: Scenario; fault: Fault; /** what of the fault breaks, and for one's own how long that is, km */ piece: Plane & { long?: number }; /** where one's own starts */ hit?: Hit; harm: Harm }
@@ -33,7 +33,7 @@ export class WhatIf {
   private base: { g: Int16Array; c: Int16Array; t: Int16Array; n: Int16Array } | null = null; private mmi: Int16Array = new Int16Array(0); private s = new Float32Array(0); private l = new Float32Array(0); private table: Odds | null = null; private line: THREE.Group | null = null; private kinds = new Map<string, Promise<Int16Array | null>>(); private town: Int16Array | null = null; private asked = 0; private zones: THREE.CanvasTexture | null = null; faults: Fault[] = [];
   constructor(private en: Engine, private quakes: Quakes) { quakes.onShow.push(() => { if (!quakes.current?.sim) this.drop(); }); }
   async load() { try { const r = await fetch('/city/whatif/meta.json', { cache: 'no-cache' }); if (r.ok) { this.meta = (await r.json()) as Meta; const m = (l: Line): [number, number][] => l.map(([a, b]) => [toX(a), -toZ(b)]); this.faults = this.meta.faults.map((f) => ({ ...f, top: m(f.top), low: m(f.low) })); } } catch { /* a city without */ } return !!this.meta; }
-  private async ready() { if (!this.base) { const M = this.meta!, [a, b] = await Promise.all(['base', 'odds'].map((f) => this.en.city.decode(`/city/whatif/${f}.bin?v=${M.v}`))); this.table = { z: b.s.z as Int16Array, s: M.s, l: M.l }; this.base = a.s as any; } return this.base!; }
+  private async ready() { if (!this.base) { const M = this.meta!, [a, b] = await Promise.all(['base', 'odds'].map((f) => this.en.city.decode(`/city/whatif/${f}.bin?v=${M.v}`))); this.table = unpack({ z: b.s.z as Int16Array, m: M.m, s: M.s, l: M.l }); this.base = a.s as any; } return this.base!; }
   private drop() { if (this.shown) { this.shown = null; this.paint(); } this.aim(false); this.asked++; this.draw(null); }
   /** One the USGS worked out. */
   async scenario(c: Scenario) {

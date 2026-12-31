@@ -24,8 +24,8 @@ def reach(t, code, long, M):
     A = np.where(D <= Dy, D * K, np.where(D >= Du, Au, x + B * np.sqrt(np.clip(1 - ((np.minimum(D, Du) - Du) / C)**2, 0, 1)))); S = np.clip(np.gradient(A, D), 0, K * .98)
     # what it swallows swinging that far, as damping in percent; and by how much that lessens the shaking (Newmark and Hall 1982)
     e = np.where(A < D * K * .9995, 4 * (D * K - A) * (A - D * S) / (K - S), 0); d = np.clip(b['damping'] + 100 * b['kappa'].get(code, b['kappa']['HC'])[long] * e / (2 * np.pi * D * A), 5, 60)
-    P = 2 * np.pi * np.sqrt(D / (A * 386.09)); far = 10**((M - 5) / 2)
-    return np.maximum.accumulate(A * np.maximum(1, 2.12 / (3.21 - .68 * np.log(d)))), np.maximum.accumulate(A * np.maximum(1, 1.65 / (2.31 - .41 * np.log(d))) * np.where(P <= far, P, P * P / far))
+    P = 2 * np.pi * np.sqrt(D / (A * 386.09)); far = 10**((M - 5) / 2); dl = np.where(P <= far, d, np.interp(far, np.maximum.accumulate(P), d))  # past that period, the damping there (equation 5-13)
+    return np.maximum.accumulate(A * np.maximum(1, 2.12 / (3.21 - .68 * np.log(d)))), np.maximum.accumulate(A * np.maximum(1, 1.65 / (2.31 - .41 * np.log(dl))) * np.where(P <= far, P, P * P / far))
 def odds(type, s, l, M):
     """The odds of slight, moderate, heavy and complete damage or worse, in an earthquake of magnitude M."""
     t, code = type.split('.'); h = np.array(T['types'][t]['harm'][code]); q = lambda x, a: np.interp(np.log(np.maximum(x, 1e-6)), np.log(a) + np.arange(len(a)) * 1e-12, np.log(D)); n = reach(t, code, LONG(M), M)

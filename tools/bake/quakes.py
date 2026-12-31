@@ -4,7 +4,7 @@
 Needs the baked city in <OUT>: the shaking is counted over the buildings that stand on the map. What to show is in
 cities/<CITY>/quakes.json:
 
-  least, years, km    magnitude and up, how far back, and how far from the middle of the map an earthquake may have started
+  least, years, km    magnitude and up (3.95 is 4.0 as the USGS writes it), how far back, and how far from the middle of the map an earthquake may have started
   here                the shaking (Modified Mercalli) it must have reached at some building on the map to be listed
   past                earlier ones worth having whatever their age: id at the USGS, and the name they go by
   notes               by id, what was damaged: t, a sentence or two, and by, who says so [name, address]

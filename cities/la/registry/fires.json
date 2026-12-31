@@ -202,7 +202,7 @@
   "status": "baked",
   "tested": {
    "at": "2026-12-30",
-   "result": "215 buildings looked at, and 96 with a known record as a test: 93 agreed"
+   "result": "1,717 buildings looked at, and 96 with a known record as a test: 93 agreed"
   },
   "limitations": "Shows whether a building is there, not why it is gone. Trees and shade hide some."
  }

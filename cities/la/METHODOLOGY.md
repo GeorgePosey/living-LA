@@ -21,7 +21,7 @@ then **How we know**.
 | Ordinary building | It stands on today's map. It is drawn without its damage; the damage found is on its card | Overture Maps, OpenStreetMap, CAL FIRE |
 | Orange frame | Under construction, sometimes only the foundation | The county's list, or a visit by a city inspector |
 | White building | Finished | Final approval in the county's, Los Angeles' or Pasadena's records |
-| Clear blue shape (only while the panel is open) | A permit is issued, no work is on record yet | The same records |
+| Clear blue shape (only while the panel is open) | A permit is issued. The records show no work on the building itself yet | The same records |
 
 New buildings are drawn on the outline of the old one, because the plans are not public. Their real shape will differ.
 
@@ -30,7 +30,7 @@ New buildings are drawn on the outline of the old one, because the plans are not
 ### 1. What stood here
 
 OpenStreetMap keeps a copy of its map for the first of January of each year. We use the outlines, heights and years built in the copy of
-January 1, 2025. Where that map lacks a building that inspectors recorded, we use today's outline and say so on the card.
+January 1, 2025. Where that map lacks a building, we use today's outline and say so on the card (460 of 15,302 outlines).
 
 ### 2. What was lost
 
@@ -41,8 +41,9 @@ CAL FIRE inspectors placed a point at each building and wrote down what they fou
 - A house is not removed because the shed beside it burned.
 - A building that inspectors found standing is not removed for a burned one next to it.
 - A shape of today's map that holds only destroyed buildings is removed, even where the older outline has another shape.
-- Some outlines join several buildings, such as the wings of a school. Where some of them burned and some did not, we cut the shape by
-  hand, as told in step 4.
+- Some outlines join several buildings, such as two homes or the wings of a school. Where some of them burned and some did not, we cut
+  the shape by hand, as told in step 4. Where all of them stand but inspectors found different damage, the card gives the number of
+  buildings with each finding (17 outlines).
 
 ### 3. What is being rebuilt
 
@@ -63,30 +64,37 @@ Each of the 11,965 lots that lost a building shows **the furthest step on record
 - The city gives each change to a permit a number of its own, sometimes from another office. We read all of them as one building.
 - **Shared lots** (658) are homes that stand on the same piece of land: condominiums mostly, and a mobile home park of 29. The city files permits there by building. The card gives the furthest step of any building on that land and says that it may be another one.
 - **Malibu, Sierra Madre and Arcadia**: we found no official list of rebuilding permits, and say so on the card.
-- What a permit is for, and its floor area, are read from the permit's own description. Where that is unclear, the card leaves it out.
+- What a permit is for is read from its own description. The floor area comes from there too, or from the city's own field for it. Where that is unclear, the card leaves it out.
+- Where a building already had a permit from before the fire, the card gives the date of the first change to it after the fire, and no floor area.
 
 ### 4. What we checked one by one
 
-Two kinds of doubt were left after the steps above. Every decision is written down in [`bake/checked.json`](bake/checked.json) with its
-reason and date.
+Two kinds of doubt were left after the steps above. Every decision that changes the map is written down in
+[`bake/checked.json`](bake/checked.json) with its reason and date.
 
 **Permits.** 18 permits were filed under a different lot number from the lot they are for. We compared house numbers and streets to place
-them. One more turned out not to be a rebuilding.
+them. 3 more are for rebuilding, though the city files them as an addition or a conversion. 10 more are for repairs, or for another
+building than the one that was lost, and are not counted.
 
-**Buildings.** 1,098 buildings, each looked at on an aerial photo taken on April 9, 2026 (Esri World Imagery). Most of them, 825, had no
-inspection on record and are within 60 meters (200 feet) of a building that is gone. We looked at every one of that kind that the map
-draws. Further out, up to 150 meters, we looked at 52 picked at random, to learn what we could still be missing. None of them looked
-like a lost building. 42 stand, 6 were hidden by trees or shade, and 4 were a slope, a terrace or a lawn.
+**Buildings.** 1,717 buildings, each looked at on an aerial photo taken on April 9, 2026 (Esri World Imagery):
+
+- **No inspection on record.** 825 of them had none and are within 60 meters (200 feet) of a building that is gone. We looked at every one
+  of that kind that the map draws. Further out, up to 150 meters, we looked at 52 picked at random, to learn what we could still be
+  missing. None of them looked like a lost building. 42 stand, 6 were hidden by trees or shade, and 4 were a slope, a terrace or a lawn.
+- **Found standing, but perhaps taken down since.** We looked at every drawn building rated "Major" or "Minor" that was not
+  checked yet, 408 in all. 14 were gone. So were 5 small buildings at a school. Of 204 others picked at random, 1 was gone. All of these
+  are listed in [`bake/standing-check.json`](bake/standing-check.json).
+- **Other doubts**, such as an outline that joins several buildings, or an inspection that fits no building.
 
 | Result | Buildings | What the map does |
 | --- | ---: | --- |
 | Gone, and a CAL FIRE "Destroyed" record close by fits no other building | 8 | "Destroyed" |
-| Gone, no such record. Inspectors had found 6 of these damaged but standing | 400 | "No longer standing", never "Destroyed", with what inspectors found if they looked |
-| Standing, and on today's map already | 384 | Left as it is |
+| Gone, no such record. Inspectors had found 26 of these standing | 420 | "No longer standing", never "Destroyed", with what inspectors found if they looked |
+| Standing, and on today's map already | 964 | Left as it is |
 | Standing, but missing from today's map | 66 | Drawn, with what inspectors found |
-| Standing, but joined to a burned building in one shape | 11 | The shape is cut: the part that stands is drawn, the part that burned is an outline |
+| Standing, but joined to a burned building in one shape | 11 | 10 shapes are cut: the part that stands is drawn, the part that burned is an outline. The other is drawn whole, because only a small part at its end burned |
 | No building there, and no sign of a lost one: a pool, a court, a lawn, a patio | 42 | Taken off the map |
-| Cannot tell: trees, shade, a new building going up, or something else there | 187 | Left as today's map has it |
+| Cannot tell: trees, shade, a new building going up, or something else there | 206 | Left as today's map has it |
 
 The 66 are drawn because inspectors found them standing. The photo agreed wherever it could be read. For 8 of them it could not.
 
@@ -94,7 +102,7 @@ The 66 are drawn because inspectors found them standing. The photo agreed wherev
 
 - It was shown 96 buildings with a clear CAL FIRE record, shuffled, without being told the record. Its reading matched the record for
   93. It could not tell for 1. The other 2 had changed since the inspection. Those 96 were easier than the doubtful ones, because
-  small sheds and buildings under trees are harder to read.
+  small sheds and buildings under trees are harder to read. The whole test is in [`bake/photo-test.json`](bake/photo-test.json).
 - A second AI model read some of the same photos on its own. Of 49 buildings it called gone or probably gone, the first had called 45
   gone. After a closer look at the other 4, both agreed.
 
@@ -110,11 +118,14 @@ alone never leads to the word "Destroyed".
 - Inspectors did not record every building. One that they missed can still be drawn although it is gone, if it is more than 60 meters
   from a building that is gone, or if the photo could not be read.
 - Today's map can also show a building where there is only a terrace or a lawn. We took off the ones we found.
-- A building that inspectors found standing can have been taken down since. We found 6, but we did not look at all of them.
+- A building that inspectors found standing can have been taken down since. We found 26 and marked them. We did not look at about 12,000
+  buildings with little or no damage. If our sample of 204 is typical, about 60 of them are gone but still drawn. The sample is small, so
+  the true number could be a few or a few hundred.
 - Seven garages and sheds that inspectors found standing share one outline with a burned building, so they are drawn as lost with it.
   In the photo six of them are gone, and one could not be told.
 - Buildings finished after the fires can also appear in "Before" and "Aftermath", where today's map already has them.
 - The county calls some lots "in construction" that have no permit in its own list. We use the county's word.
+- Some homes go up without a visit in the city's list. Their lots say "Permit issued" although the work may be further along.
 - Heights that no source gives are estimated.
 - All records can be late or wrong. The Analysis panel gives the date of each.
 

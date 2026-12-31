@@ -83,7 +83,7 @@
     "keys": "Press / to search, M for ambient mode.",
     "quakes": {
       "name": "Earthquakes",
-      "about": "How hard each recent earthquake shook the county, and what it damaged",
+      "about": "How hard recent earthquakes shook the county, and what the next one could do",
       "how": [
         ["A best effort", "This is a best-effort analysis, not an official record. The shaking and most of the facts come from the US Geological Survey (USGS)."],
         ["Which earthquakes", "The slider has every earthquake of magnitude 4 or more in the past five years that began within 100 miles of downtown Los Angeles and could be felt somewhere on this map. Aftershocks count too. Four bigger ones from before are listed below it."],
@@ -91,7 +91,19 @@
         ["Damage", "The table says what damage the USGS expects at each level of shaking. It does not say which buildings were damaged, because there is no public list of them. Where we found a published report, we sum it up and link to it. Where we did not, we give the USGS rating."],
         ["Buildings", "We count the buildings on this map by the shaking at the middle of each one."],
         ["How it is drawn", "The ring shows the shaking spreading from where the earthquake began, about six times faster than it really does. The sky is drawn clear so that clouds do not hide the colors."]
-      ]
+      ],
+      "whatif": {
+        "soft": "The City of Los Angeles lists about 12,400 wood apartment buildings with a weak ground floor, often parking, that must be strengthened. As of December 2026, about 11,000 are done and 1,400 are not.",
+        "how": [
+          ["A best effort", "This is a best-effort estimate of what could happen, not a forecast. The real numbers could be half or double. Nobody can say when or where the next earthquake will be, and it does not tell you whether one building is safe. Only an engineer who inspects it can."],
+          ["Shaking", "For the named faults, the shaking is a scenario the US Geological Survey worked out. For your own earthquake we use a published formula (Boore and others, 2014). It goes by the magnitude, the distance to the part of the fault that breaks, and how soft the ground is. Compared with twelve USGS scenarios here, it is within half a level of shaking in about nine places out of ten."],
+          ["Your own fault", "A bigger earthquake breaks a longer piece of ground: about 10 miles at magnitude 6.2 and about 60 at 7.5. We center that line on the place you pick and turn it the way the nearest known fault runs."],
+          ["Buildings", "The Los Angeles County Assessor lists the year, the kind of construction and the number of homes for about 1.8 million properties. We count one building for each, the largest. For the parts of Orange, Ventura and San Bernardino counties on this map we use estimates from the US Army Corps of Engineers. About 53,000 properties, many of them public, have no record and are left out."],
+          ["Damage", "FEMA publishes how hard the ground must shake to damage each kind of building. Tried on the 1994 Northridge earthquake, those numbers gave several times as much heavy damage as inspectors found. So we adjusted them until they matched the number of red and yellow tags in the City of Los Angeles. Tried next on the 1987 Whittier Narrows earthquake, they came within that margin."],
+          ["Soft-story apartments", "The City of Los Angeles lists the wood apartment buildings whose ground floor is weak, and when each was strengthened. We placed about 11,900 of the 12,400 by their permits. We assume that one not yet strengthened is as weak as one built to no code, and that one strengthened is as strong as other apartments of its age. Other cities have such buildings too, and some have lists, which are not in here."],
+          ["What is left out", "Fires, landslides, ground that turns soft and sinks, and strengthening work done on a building since it was built. Very large earthquakes far away can also sway tall buildings in ways this does not show."]
+        ]
+      }
     },
     "change": {
       "name": "2025 Wildfires",
@@ -118,7 +130,7 @@
         ]
       }
     ],
-    "credits": ["Map: © ", ["OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"], " and Overture Maps Foundation. Fire damage: ", ["California Department of Forestry and Fire Protection (CAL FIRE)", "https://www.fire.ca.gov/"], ", damage inspections of 2025. Rebuilding: ", ["County of Los Angeles", "https://recovery.lacounty.gov/"], ", ", ["City of Pasadena", "https://www.cityofpasadena.net/"], " and ", ["City of Los Angeles, Department of Building and Safety", "https://data.lacity.org/d/pi9x-tg5x"], ", whose permits are used under ", ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"], " and were sorted and simplified for this map. Aerial photos looked at to check single buildings, not shown here: Esri, Vantor, Earthstar Geographics, and the GIS User Community."],
+    "credits": ["Map: © ", ["OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"], " and Overture Maps Foundation. Fire damage: ", ["California Department of Forestry and Fire Protection (CAL FIRE)", "https://www.fire.ca.gov/"], ", damage inspections of 2025. Rebuilding: ", ["County of Los Angeles", "https://recovery.lacounty.gov/"], ", ", ["City of Pasadena", "https://www.cityofpasadena.net/"], " and ", ["City of Los Angeles, Department of Building and Safety", "https://data.lacity.org/d/pi9x-tg5x"], ", whose permits are used under ", ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"], " and were sorted and simplified for this map. Earthquakes: ", ["US Geological Survey", "https://earthquake.usgs.gov/"], ". What-if damage: building records of the ", ["Los Angeles County Assessor", "https://assessor.lacounty.gov/"], " and the ", ["US Army Corps of Engineers", "https://www.hec.usace.army.mil/confluence/nsi"], ", the City of Los Angeles' ", ["soft-story list", "https://data.lacity.org/d/dqq4-799r"], ", and damage tables of ", ["FEMA's Hazus", "https://www.fema.gov/flood-maps/products-tools/hazus"], " as collected by the NHERI SimCenter.", " Aerial photos looked at to check single buildings, not shown here: Esri, Vantor, Earthstar Geographics, and the GIS User Community."],
     "standing": "An independent experiment. Not affiliated with or endorsed by any data provider. Not for navigation, safety or travel decisions."
   }
 }

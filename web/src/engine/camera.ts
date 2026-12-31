@@ -77,6 +77,20 @@ export class CameraRig {
     if (!WHOLE) { g.x = clamp(g.x, EDGE.w, EDGE.e); g.z = clamp(g.z, EDGE.n, EDGE.s); return; }
     const f = this.fit(g); g.dist = Math.min(g.dist, this.far(g)); const k = 1 - Math.max(0, Math.min(1, (g.dist / f.dist - 0.3) / 0.7)); g.x = clamp(g.x, f.x + (EDGE.w - f.x) * k, f.x + (EDGE.e - f.x) * k); g.z = clamp(g.z, f.z + (EDGE.n - f.z) * k, f.z + (EDGE.s - f.z) * k);
   }
+  /**
+   * From where, looking north, these places lie within one part of the window (left, top, right, bottom, px): no nearer than told, and
+   * no farther than the camera may go. The first counts most: if the edge of the map would keep it out of there, go nearer.
+   */
+  frame(P: [number, number][], [l, t, r, b]: number[], w: number, h: number, least: number, tilt = 58): Pose {
+    const e = (tilt * Math.PI) / 180, v = Math.tan((this.cam.fov * Math.PI) / 360), most = Math.max(least, this.far({ x: 0, z: 0, dist: FARTHEST, az: 0, tilt })), L = (2 * l) / w - 1, R = (2 * r) / w - 1, B = 1 - (2 * b) / h, T = 1 - (2 * t) / h;
+    // where a place is in the window, from -1 to 1: what is near takes up more of a slanted view
+    const at = (g: Pose, [x, z]: [number, number]) => { const deep = Math.max(g.dist * 0.2, g.dist - (z - g.z) * Math.cos(e)) * v; return [(x - g.x) / (deep * (w / h)), (-(z - g.z) * Math.sin(e)) / deep]; }, move = (g: Pose, x: number, y: number) => { const m = g.dist * v; g.x += x * m * (w / h); g.z -= y * (m / Math.sin(e)); };
+    const from = (dist: number, wider: boolean) => {
+      const g = { x: P[0][0], z: P[0][1], dist, az: 0, tilt }; for (let k = 0; k < 24; k++) { const q = P.map((p) => at(g, p)), X = q.map((o) => o[0]), Y = q.map((o) => o[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y); move(g, (x0 + x1 - L - R) / 2, (y0 + y1 - B - T) / 2); if (wider) g.dist = clamp(g.dist * Math.max((x1 - x0) / (R - L), (y1 - y0) / (T - B)), least, most); }
+      for (let k = 0; k < 4; k++) { const [x, y] = at(g, P[0]); move(g, x - clamp(x, L, R), y - clamp(y, B, T)); } if (WHOLE) this.fence(g); const [x, y] = at(g, P[0]), o = 0.01; return { g, seen: x > L - o && x < R + o && y > B - o && y < T + o };
+    };
+    const all = from(least, true); for (let d = all.g.dist, k = all; d >= Math.max(least, all.g.dist * 0.5); d *= 0.94, k = from(d, false)) if (k.seen) return k.g; return all.g;
+  }
   get wasDrag() { return this.moved > 6; }
   private user(keepFollow = false) { this.fly = null; this.drift = 0; if (!keepFollow && this.follow) { this.follow = null; this.onFollowLost?.(); } this.onUser?.(); }
   ray(cx: number, cy: number) { const r = this.el.getBoundingClientRect(), v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), rc = new THREE.Raycaster(); rc.setFromCamera(v, this.cam); return rc.ray; }

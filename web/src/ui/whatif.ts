@@ -4,7 +4,7 @@ import { HARM, harmAt, LEVELS, percent } from '../../../shared/shaking.ts';
 import { LOCALE, METRIC } from '../../../shared/units.ts';
 import { DAMAGE } from '../../../shared/whatif.ts';
 import type { Engine } from '../engine/engine.ts';
-import { type Hit, slants, type WhatIf } from '../live/whatif.ts';
+import { type Hit, type Shown, slants, type WhatIf } from '../live/whatif.ts';
 import { h } from './dom.ts';
 
 const WORDS = CITY.text?.quakes?.whatif;
@@ -21,13 +21,15 @@ const dist = (km: number) => { const n = Math.max(1, Math.round(METRIC ? km : km
 /** The color of a share; under the first band none. */
 export const harmCss = (share: number) => HARM[Math.floor(harmAt(share)) - 2]?.css ?? 'transparent';
 
+/** The areas most at risk, the worst first. */
+export const risky = (P: Shown['harm']['places']) => P.filter((p) => p.n >= 1500 && p.heavy >= 5).sort((a, b) => b.heavy / b.n - a.heavy / a.n).slice(0, 5);
 const touch = () => matchMedia('(pointer:coarse)').matches;
 /** The half of the earthquake panel that asks what one would do: pick a place on a fault and a size, or a scenario of the USGS. */
 export class WhatIfPane {
   readonly el = h('div', { class: 'qw' }); private out = h('div', { class: 'qe' }); private size = h('b', {}); private row = h('label', { class: 'qm' }); private slide: HTMLInputElement; private put: HTMLButtonElement; private wide: HTMLButtonElement; private hint = h('p', { class: 'quiet' }); private busy = 0; /** on a phone: the panel is out of the way */ full = false;
-  constructor(private en: Engine, private w: WhatIf, /** say on the map that a place is asked for, or no longer */ private said: () => void) {
+  constructor(private en: Engine, private w: WhatIf, /** say on the map that a place is asked for, or no longer */ private said: () => void, /** show on the map where this one is, or with none all of the map */ private look: (s?: Shown) => void) {
     this.slide = h('input', { type: 'range', min: String(w.low), max: String(w.top), step: '0.1', 'aria-label': 'Magnitude', oninput: () => { w.m = +this.slide.value; this.label(); const s = w.shown; if (s?.hit) { cancelAnimationFrame(this.busy); this.busy = requestAnimationFrame(() => void w.own(s.hit!)); } } }) as HTMLInputElement;
-    this.row.append(h('span', {}, 'Magnitude'), this.slide, this.size); this.put = h('button', { class: 'chip', onclick: () => this.aim(!w.placing, true) }) as HTMLButtonElement; this.wide = h('button', { class: 'chip slim', onclick: () => this.aim(true, true) }, 'See the whole map') as HTMLButtonElement;
+    this.row.append(h('span', {}, 'Magnitude'), this.slide, this.size); this.put = h('button', { class: 'chip', onclick: () => { if (!w.placing) this.look(); this.aim(!w.placing, true); } }) as HTMLButtonElement; this.wide = h('button', { class: 'chip slim', onclick: () => this.aim(true, true) }, 'See the whole map') as HTMLButtonElement;
   }
   /** Ask for a place, or leave it. */
   aim(on: boolean, full = false) { this.full = full && on; this.w.aim(on); this.draw(); this.said(); }
@@ -38,11 +40,11 @@ export class WhatIfPane {
   }
   /** A click on the map while a place is asked for. False if no zone is there. */
   place(x: number, z: number) { const t = this.w.hit(x, z, this.en.mpp * 14); if (t) this.start(t); return !!t; }
-  start(t: Hit) { this.full = false; void this.w.own(t); }
+  start(t: Hit) { this.full = false; void this.w.own(t).then(() => { const n = this.w.shown; if (n?.hit === t) this.look(n); }); }
   render() {
     const S = this.w.meta!.scenarios;
     this.el.replaceChildren(h('h3', {}, 'Pick a place and a magnitude'), this.hint, this.row, h('div', { class: 'chips' }, this.put, this.wide),
-      h('h3', {}, 'Pick a USGS shaking scenario'), h('div', { class: 'chips' }, ...S.map((s) => h('button', { 'data-s': s.id, onclick: () => { void this.w.scenario(s); } }, s.name, h('small', {}, ` ${s.m.toFixed(1)}`)))), this.out);
+      h('h3', {}, 'Pick a USGS shaking scenario'), h('div', { class: 'chips' }, ...S.map((s) => h('button', { 'data-s': s.id, onclick: () => void this.w.scenario(s).then(() => { const n = this.w.shown; if (n?.scenario === s) this.look(n); }) }, s.name, h('small', {}, ` ${s.m.toFixed(1)}`)))), this.out);
     if (!this.w.shown) this.aim(true); else this.draw();
   }
   draw() {
@@ -50,7 +52,7 @@ export class WhatIfPane {
     const { by, kinds, places, felt } = s.harm, own = !!s.hit, bad = by[3] + by[4], many = rough(bad), harm = this.w.view === 'damage', view = (v: 'shaking' | 'damage', t: string) => h('button', { class: this.w.view === v ? 'on' : '', 'aria-pressed': String(this.w.view === v), onclick: () => { this.w.setView(v); } }, t), deep = `about ${dist(s.q.deep)} down`;
     // few buildings say little, and those whose material no record gives are many kinds in one
     const worst = kinds.filter((k) => k.n >= 500 && !k.name.endsWith(UNSURE)).map((k) => [k.name, k.heavy / k.n] as [string, number]).sort((a, b) => b[1] - a[1]);
-    const towns = places.filter((p) => p.n >= 1500 && p.heavy >= 5).sort((a, b) => b.heavy / b.n - a.heavy / a.n).slice(0, 5);
+    const towns = risky(places);
     const odds = (rows: [string, number][], a: string) => h('table', { class: 'chg qt' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, a), h('th', { scope: 'col' }, 'Heavy damage or worse'))), h('tbody', {}, ...rows.map(([t, p]) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${harmCss(p)}` }), t), h('td', {}, cap(percent(p)))))));
     const where = h('p', {}, `It would start at the star, ${deep}. ${slants(s.piece) ? `This fault slants. The thick red line is the upper edge of the part that would break${own ? `, ${dist(s.piece.long!)} long` : ''}, and the thin line is as far as it reaches underground.` : `The red line is the part of the fault that would break${own ? `, ${dist(s.piece.long!)} of it` : ''}.`}`);
     this.out.replaceChildren(...([

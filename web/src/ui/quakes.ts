@@ -3,10 +3,11 @@ import { CITY } from '../../../shared/city.ts';
 import { HM, LOCALE, METRIC } from '../../../shared/units.ts';
 import { HARM, LEVELS, percent } from '../../../shared/shaking.ts';
 import type { Engine } from '../engine/engine.ts';
+import { U } from '../engine/env.ts';
 import type { Quake, Quakes } from '../live/quakes.ts';
-import type { WhatIf } from '../live/whatif.ts';
+import type { Shown, WhatIf } from '../live/whatif.ts';
 import { h, safeUrl, svg } from './dom.ts';
-import { WhatIfPane, shakeTable } from './whatif.ts';
+import { WhatIfPane, risky, shakeTable } from './whatif.ts';
 
 const WORDS = CITY.text?.quakes, STAR = 'M12 2.500l2.800 6.200 6.700.700-5 4.500 1.400 6.600L12 17.100l-5.900 3.400 1.400-6.600-5-4.500 6.700-.700z';
 const POINT: Record<string, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
@@ -20,9 +21,9 @@ export const levelOf = (m: number) => LEVELS[Math.min(LEVELS.length - 1, Math.ma
 
 /** The earthquakes of the Analysis panel: a slider of the recent ones, the great ones from before, and what each did. */
 export class QuakePanel {
-  readonly name = WORDS?.name ?? 'Earthquakes'; readonly about = WORDS?.about ?? 'How hard recent earthquakes shook each place'; private el = h('div', { class: 'qe' }); private bar = h('div', { class: 'qbar' });
+  readonly name = WORDS?.name ?? 'Earthquakes'; readonly about = WORDS?.about ?? 'How hard recent earthquakes shook each place'; private el = h('div', { class: 'qe' }); private bar = h('div', { class: 'qbar' }); private big = h('div', { class: 'qp' });
   private mark = h('div', { class: 'epi', 'aria-hidden': 'true', hidden: true }, svg(STAR, 26), h('b', {})); private v = new THREE.Vector3(); private tab: 'past' | 'whatif' = 'past'; private pane: WhatIfPane | null = null;
-  constructor(private en: Engine, private q: Quakes, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, private w?: WhatIf, /** close the panel */ private shut: () => void = () => {}) { q.onShow.push(() => { this.draw(); this.changed(); }); if (w) this.pane = new WhatIfPane(en, w, () => this.note()); document.querySelector('.labels')?.after(this.mark, this.edge, this.flts); en.onFrame.push(() => this.place()); if (w) en.canvas.addEventListener('pointermove', (e) => this.over(e)); }
+  constructor(private en: Engine, private q: Quakes, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, private w?: WhatIf, /** close the panel */ private shut: () => void = () => {}) { q.onShow.push(() => { this.draw(); this.changed(); }); if (w) this.pane = new WhatIfPane(en, w, () => this.note(), (s) => (s ? this.look(s) : this.stepBack())); document.querySelector('.labels')?.after(this.mark, this.edge, this.flts); en.onFrame.push(() => this.place()); if (w) en.canvas.addEventListener('pointermove', (e) => this.over(e)); }
   title = (q: Quake) => (q.sim ? `${q.name} ${q.m.toFixed(1)}` : q.past ? `${q.name} ${year(q.t)}` : `Magnitude ${q.m.toFixed(1)}`);
   /** For the card of a building: how hard it was shaken. */
   says(x: number, z: number): [string, string] | null { const q = this.q.current, m = this.q.felt(x, z); if (!q || m == null) return null; const l = levelOf(m); if (q.sim) return ['What if', `${l.name} shaking here`]; return [q.past ? this.title(q) : `Quake of ${day(q.t, 'short')}`, l.mmi === 'I' ? 'Not felt here' : `${l.name} shaking here`]; }
@@ -34,6 +35,13 @@ export class QuakePanel {
   private tabs(): Node[] { return this.w?.meta ? [h('div', { class: 'seg', role: 'tablist' }, ...([['past', 'Looking back'], ['whatif', 'What if']] as const).map(([k, t]) => h('button', { role: 'tab', class: this.tab === k ? 'on' : '', 'aria-selected': String(this.tab === k), onclick: () => { if (this.tab === k) return; this.tab = k; this.w!.aim(false); document.body.classList.remove('aiming', 'aimfull'); void this.q.show(null); this.render(); this.note(); } }, t)))] : []; }
   /** From where the whole of the map is in view: one street shows one color. */
   private stepBack() { const r = this.en.rig, all = { x: 0, z: 0, az: 0, tilt: 58 }; if (r.goal.dist < 60000) r.flyTo({ ...all, dist: Math.min(150000, r.far({ ...all, dist: 150000 })) }); }
+  /** Another one: from where its star, what breaks and the areas most at risk are in view beside the panel. One's own starts where one looks; the map moves only if the panel covers that. */
+  private look(s: Shown) {
+    const c = this.en.canvas, [l, t, r, b] = this.free(), at = this.q.at(s.q), m = U.uHeightBox.value, on = ([x, n]: readonly [number, number]): [number, number] => [Math.min(m.x + m.z, Math.max(m.x, x)), Math.min(m.y + m.w, Math.max(m.y, -n))], T = this.w!.towns();
+    if (s.hit) { const [X, Y, seen] = this.on(at.x, at.z); if (seen && X > l && X < r && Y > t && Y < b) return; }
+    const P = [...(at.past < 25000 ? [[at.x, at.z] as [number, number]] : []), ...[...s.piece.top, ...s.piece.low].map(on), ...risky(s.harm.places).flatMap((p) => { const o = T.find((q) => q.n === p.name); return o ? [[o.x, o.z] as [number, number]] : []; })];
+    const side = Math.min(60, (r - l) * 0.1); this.en.rig.flyTo(this.en.rig.frame(P, [l + side, t + 100, r - side, b - (b < c.clientHeight ? 30 : 70)], c.clientWidth, c.clientHeight, 120000));
+  }
   render() {
     if (this.w?.meta && this.q.current) this.tab = this.q.current.sim ? 'whatif' : 'past';
     if (this.tab === 'whatif' && this.pane) { this.drawer.replaceChildren(...this.head(this.name), ...this.tabs(), this.pane.el, ...this.pane.how()); if (!this.q.current) this.stepBack(); this.pane.render(); return; }
@@ -41,13 +49,14 @@ export class QuakePanel {
     const inp = h('input', { type: 'range', min: '0', max: String(L.length - 1), step: '1', 'aria-label': 'Earthquake', oninput: (e: Event) => void this.q.show(L[+(e.target as HTMLInputElement).value]) });
     this.bar.replaceChildren(h('div', { class: 'qs' }, ...L.map((q, i) => h('button', { style: `${at(i)};height:${Math.round(10 + (q.m - this.q.meta!.least) * 34)}px;--c:${levelOf(q.top).css}`, tabindex: '-1', title: `Magnitude ${q.m.toFixed(1)}, ${day(q.t)}`, onclick: () => void this.q.show(q) }))), inp,
       h('div', { class: 'ys' }, ...L.map((q, i) => (i && year(L[i - 1].t) === year(q.t) ? null : h('small', { style: at(i) }, `’${year(q.t).slice(2)}`))).filter(Boolean) as Node[]));
-    this.drawer.replaceChildren(...this.head(this.name), ...this.tabs(), ...(L.length ? [this.bar] : []), this.el, ...(WORDS?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...WORDS.how.flatMap(([t, p]) => [h('h3', {}, t), h('p', {}, p)]))] : []));
+    this.big.replaceChildren(h('h3', {}, 'Bigger ones from before'), h('div', { class: 'chips' }, ...this.q.past.map((p) => h('button', { onclick: () => void this.q.show(p) }, `${p.name} ${year(p.t)}`))));
+    this.drawer.replaceChildren(...this.head(this.name), ...this.tabs(), ...(L.length ? [this.bar] : []), ...(this.q.past.length ? [this.big] : []), this.el, ...(WORDS?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...WORDS.how.flatMap(([t, p]) => [h('h3', {}, t), h('p', {}, p)]))] : []));
     if (this.q.current) { this.draw(); return; }
     this.stepBack();
     void this.q.show([...L].sort((a, b) => b.top - a.top)[0] ?? this.q.past.at(-1) ?? null);
   }
   private draw() {
-    const q = this.q.current; if (this.tab === 'whatif') { if (this.open()) this.pane?.draw(); return; } if (!q || !this.open()) return; const L = this.q.recent, i = L.indexOf(q), inp = this.bar.querySelector('input'), at = this.q.at(q); this.bar.classList.toggle('off', i < 0); this.bar.querySelectorAll('.qs button').forEach((b, k) => b.classList.toggle('on', k === i));
+    const q = this.q.current; if (this.tab === 'whatif') { if (this.open()) this.pane?.draw(); return; } if (!q || !this.open()) return; const L = this.q.recent, i = L.indexOf(q), inp = this.bar.querySelector('input'), at = this.q.at(q); this.bar.classList.toggle('off', i < 0); this.bar.querySelectorAll('.qs button').forEach((b, k) => b.classList.toggle('on', k === i)); this.big.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', this.q.past[k] === q));
     if (inp) { if (i >= 0) inp.value = String(i); inp.setAttribute('aria-valuetext', `${this.title(q)}, ${day(q.t)}`); }
     const where = q.from ? `${whole(q.from[0])} ${compass(q.from[1])} of ${q.from[2]}` : q.near ?? '', link = q.said && safeUrl(q.said[1]);
     this.el.replaceChildren(...([
@@ -58,7 +67,6 @@ export class QuakePanel {
       q.felt ? h('p', {}, `${q.felt.toLocaleString(LOCALE)} people told the USGS they felt it.`) : null,
       shakeTable(q.by),
       h('p', { class: 'quiet' }, `Buildings are those on the map today${q.past ? ', and many were built since' : ''}. ${this.q.meta!.quakes.length ? `Earthquakes up to ${day(Date.parse(this.q.meta!.of + 'T20:00:00Z'))}.` : ''}`),
-      this.q.past.length ? h('div', { class: 'qp' }, h('h3', {}, 'Bigger ones from before'), h('div', { class: 'chips' }, ...this.q.past.map((p) => h('button', { class: p === q ? 'on' : '', onclick: () => void this.q.show(p) }, `${p.name} ${year(p.t)}`)))) : null,
     ].filter(Boolean) as Node[]));
   }
   /** While the map is colored and the panel is shut, say by what, with a way out. */

@@ -58,3 +58,19 @@ describe('the ground under the cursor', () => {
   });
   it('is nowhere when looking at the sky', async () => { const { castGround } = await import('../web/src/engine/cast.ts'); expect(castGround(new THREE.Ray(new THREE.Vector3(0, 500, 0), new THREE.Vector3(0, 0.2, -1).normalize()), hills)).toBeNull(); });
 });
+
+describe('looking at several places at once', () => {
+  beforeEach(() => vi.resetModules()); afterEach(() => vi.unstubAllGlobals());
+  const flat = () => 0, room = [60, 100, 1040, 790];
+  const seen = (r: any, at: any, P: [number, number][]) => P.map(([x, z]) => at(new THREE.Vector3(x, 0, z)) as [number, number]);
+  it('puts them all in the free part of the window, and no nearer than told', async () => {
+    const { r, at } = await rig(flat, from(40)); for (const [P, least] of [[[[4000, 2000], [-9000, 6000], [12000, -7000]], 20000], [[[1000, 1000], [1500, 1200]], 30000]] as [[number, number][], number][]) {
+      const g = r.frame(P, room, W, H, least); expect(g.dist).toBeGreaterThanOrEqual(least); r.snap(g); for (let i = 0; i < 240; i++) r.update(1 / 60);
+      for (const [x, y] of seen(r, at, P)) { expect(x).toBeGreaterThan(room[0] - 12); expect(x).toBeLessThan(room[2] + 12); expect(y).toBeGreaterThan(room[1] - 12); expect(y).toBeLessThan(room[3] + 12); }
+    }
+  });
+  it('keeps the first of them in view when they lie too far apart', async () => {
+    const { r, at } = await rig(flat, from(40)), P: [number, number][] = [[20000, 15000], [-300000, -200000], [300000, 1000]]; r.snap(r.frame(P, room, W, H, 20000)); for (let i = 0; i < 240; i++) r.update(1 / 60);
+    const [[x, y]] = seen(r, at, P); expect(x).toBeGreaterThan(room[0] - 20); expect(x).toBeLessThan(room[2] + 20); expect(y).toBeGreaterThan(room[1] - 20); expect(y).toBeLessThan(room[3] + 20);
+  });
+});

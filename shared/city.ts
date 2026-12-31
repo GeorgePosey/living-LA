@@ -87,6 +87,8 @@ export interface City {
     welcome?: string[];
     /** About's sentence on what moves here, for a place whose feeds are not trains, buses, ferries and planes */
     moving?: string;
+    /** In About, what of the sky and the water follows the real one, and the keys worth knowing; the usual ones when unset. */
+    sky?: string; keys?: string;
     /** sections of About on this place alone: a heading and its paragraphs, with "{Click}" as above */
     about?: { title: string; text: string[] }[];
     /** What Analysis calls the before-and-after layer (docs/NEW_CITY.md), a line on what it shows, and the word and the date for each of its three stops. "Now" takes its date from the records. */

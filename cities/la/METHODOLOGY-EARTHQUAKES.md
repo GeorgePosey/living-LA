@@ -112,6 +112,8 @@ FEMA means the method for a city, a county or a region. It judges single buildin
 
 The shaking as the page works it out for your own earthquake was compared with the ten USGS scenarios, each fault breaking as a whole (`tools/dev/own-vs-usgs.ts`). 96% of the buildings, and 88 to 91% of the built-up land, are within half a level of the USGS map. The estimates of heavy or complete damage are 2 to 12% lower than with the USGS maps, 7% on average. We leave that gap as it is. It comes mostly from the ground: the USGS's newer map has firmer ground in and near the hills than the one its scenarios were made with.
 
+That is with the whole fault breaking. On the page an earthquake of your own breaks a piece of the usual size for its magnitude (see "What breaks"), also at the magnitude of the scenario, where the USGS has the whole fault break. Picked near the middle of each fault at that magnitude, the estimates are 2 to 21% lower than with the USGS maps, 9% on average. The two furthest off are Hollywood (21%) and Palos Verdes (17%). It also depends on the place you pick.
+
 Until December 31, 2026 the page used Boore's formula alone and raised it by 31% and 45% to agree with the USGS maps. Those two numbers were ours, and they are gone.
 
 ## Left out

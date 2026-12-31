@@ -180,7 +180,15 @@ maps may already have dropped the buildings. `tools/bake/surveys.py` explains ea
 
 A building the inspectors found standing keeps its place even when a shed beside it was lost. Where the map has several buildings in
 one shape, a school, say, the shape is taken off only if more of them were destroyed than were not, and its card gives the count of
-each finding. To rebuild only the squares a survey covers, over a map already baked by the same code: `bake.py <G> <OUT> surveys`,
+each finding.
+
+What the records leave open can be looked into one building at a time, on an aerial photo, say. Name a file of the decisions in
+`bake.json`, `"checked": "bake/checked.json"`. Each entry gives a place, what was decided (`gone`, `stands` or `unclear`), why and when.
+A building that a photo shows to be gone, and that no inspection is about, is never called destroyed: its card says that it no longer
+stands and when the photo was taken. `cities/la/bake/checked.json` is an example, and `cities/la/METHODOLOGY.md` explains the whole
+method in plain words. A short version can go on the site, as `text.change.how` in `city.json`: headings, each with a paragraph.
+
+To rebuild only the squares a survey covers, over a map already baked by the same code: `bake.py <G> <OUT> surveys`,
 then `codec.py <OUT>`.
 
 ## 6c. Bridges (optional)

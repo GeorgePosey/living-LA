@@ -14,8 +14,8 @@ export interface BuildingRecord {
   /** landmark: name, status, year designated, report */ l?: [string, string, number | null, string | null];
   /** historic inventory: name, year, style, architect or builder, inventory id, designation */ h?: [string | null, number | null, string | null, string | null, string, string | null];
   /** development project: name, status, link, homes, sq ft, year approved */ d?: [string, string, string | null, number | null, number | null, number | null];
-  /** damage survey: event, when it was, what was found, kind of building, 1 if the building is gone; where one shape holds several buildings that did not all fare the same, how many were found in each state (or 0); 1 if the outline is from today's map */
-  i?: [string, string, string, string | null, 0 | 1, ([string, number][] | 0)?, 1?];
+  /** damage survey: event, when it was, what was found, kind of building, 1 if the building is gone; where one shape holds several buildings that did not all fare the same, how many were found in each state (or 0); 1 if the outline is from today's map; and when the photo was taken that shows it gone, where that is how it is known: then what was found is null, or what was found while it still stood */
+  i?: [string, string, string | null, string | null, 0 | 1, ([string, number][] | 0)?, (0 | 1)?, string?];
   /** a structure here that Wikipedia knows: Wikidata id, name, has an article, has a picture */ wk?: [string, string, number, number];
 }
 /** Several buildings in one shape that did not all fare the same: how many were inspected, and what was found at how many. */

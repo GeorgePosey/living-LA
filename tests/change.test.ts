@@ -65,7 +65,11 @@ describe('before, after and now', () => {
 
   it('says of a lot only what its permits say', async () => {
     const { lotSays } = await import('../web/src/live/change.ts');
-    expect(lotSays({ s: 3 })).toBe('Finished on this lot'); expect(lotSays({ s: 0 })).toBe('No rebuilding application found'); expect(lotSays({ s: 9, c: 'Malibu' })).toBe('No public record found for Malibu');
+    expect(lotSays({ s: 3 })).toBe('Finished on this lot'); expect(lotSays({ s: 0 })).toBe('No application for a new building found'); expect(lotSays({ s: 9, c: 'Malibu' })).toBe('No official lot-by-lot record found for Malibu');
+    // a list that does not tell whether work has begun is not made to say that it has not
+    expect(lotSays({ s: 1 })).toBe('Permit issued, no work recorded yet'); expect(lotSays({ s: 1, c: 'Pasadena' })).toBe('Permit issued. Pasadena’s list does not say whether work has begun');
+    // a condominium has its building's permit, not one of its own
+    expect(lotSays({ s: 8, u: 2 })).toBe('This is a condominium. The permit for its building: under construction'); expect(lotSays({ s: 8 })).toBe('This is a condominium. The permit for its building: no application found');
     // a finished second home does not finish the house
     expect(lotSays({ s: 3, o: 3 })).toBe('A second home or small building is finished'); expect(lotSays({ s: 3, o: 3, m: 2 })).toBe('Under construction on this lot. A second home or small building is finished');
     expect(lotSays(null)).toBeNull(); expect(lotSays({ k: 'House' })).toBeNull();

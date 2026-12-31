@@ -12,20 +12,23 @@ import type { Engine } from '../engine/engine.ts';
  */
 export const STOPS = ['before', 'after', 'now'] as const;
 export type Stop = (typeof STOPS)[number];
-export interface ChangeArea { id: string; name: string; /** what happened there, as the table of lots is headed */ event?: string; view: { x: number; z: number; dist: number; az: number; tilt: number }; /** x0, z0, x1, z1 */ box: [number, number, number, number]; /** lots that lost a building, by how far along they are; "unknown" where no record is published, which is so in the cities named in "silent" */ silent: string[]; lots: { all: number; done: number; rising: number; permit: number; plans: number; none: number; unknown: number } }
-/** what is said of one building: kind, year built, height in metres, floors, floor area in sq ft, permit issued, finished, which of the records says so; of one that was lost, how its lot is doing (3 finished, 2 under construction, 1 permit issued, -1 applied, 0 no application found, 9 no record), the stage a second home or small building has reached where the main building is not as far, and the main building's own, the city without a record, and 1 if the outline is from today's map */
-export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; o?: number; m?: number; c?: string; t?: 1 }
+export interface ChangeArea { id: string; name: string; /** what happened there, as the table of lots is headed */ event?: string; view: { x: number; z: number; dist: number; az: number; tilt: number }; /** x0, z0, x1, z1 */ box: [number, number, number, number]; /** lots that lost a building, by how far along they are; "unknown" where no record is published, which is so in the cities named in "silent" */ silent: string[]; lots: { all: number; done: number; rising: number; permit: number; plans: number; none: number; /** condominiums, whose permits are filed by building */ condos?: number; unknown: number } }
+/** what is said of one building: kind, year built, height in metres, floors, floor area in sq ft, permit issued, finished, which of the records says so; of one that was lost, how its lot is doing (3 finished, 2 under construction, 1 permit issued, -1 applied, 0 no application found, 8 a condominium, 9 no record), for a condominium the stage of its building, the stage a second home or small building has reached where the main building is not as far, and the main building's own, the city without a record or whose record does not say whether work has begun, and 1 if the outline is from today's map */
+export interface ChangeCard { k?: string; y?: number; h?: number; f?: number; a?: number; i?: string; d?: string; r?: number; s?: number; u?: number; o?: number; m?: number; c?: string; t?: 1 }
 /** x0, z0, x1, z1, base, top, stage (0 stood before, 1 permit issued, 2 under construction, 3 finished), card, outline (x, z, x, z... in decimetres from x0, z0) */
 export type Box = [number, number, number, number, number, number, number, number, number[]?];
-interface Meta { v: string; name: string; records: { name: string; of: string }[]; credit: string; areas: ChangeArea[]; tiles: [number, number][] }
+interface Meta { v: string; name: string; records: { name: string; of: string; /** what a permit in it leaves open */ note?: string }[]; credit: string; areas: ChangeArea[]; tiles: [number, number][] }
 interface Part { m: THREE.Mesh; at: 'before' | 'now' | 'plan' }
 interface Tile { c: THREE.Vector3; parts: Part[]; was: Box[]; now: Box[]; cards: ChangeCard[] }
 
-const LOT: Record<number, string> = { 3: 'Finished on this lot', 2: 'Under construction on this lot', 1: 'Permit issued, no work recorded yet', [-1]: 'Applied, no permit yet', 0: 'No rebuilding application found' };
+const LOT: Record<number, string> = { 3: 'Finished on this lot', 2: 'Under construction on this lot', 1: 'Permit issued, no work recorded yet', [-1]: 'Applied, no permit yet', 0: 'No application for a new building found' };
 const SMALL: Record<number, string> = { 3: 'A second home or small building is finished', 2: 'A second home or small building is under construction', 1: 'Permit issued for a second home or small building' };
+const CONDO: Record<number, string> = { 3: 'finished', 2: 'under construction', 1: 'permit issued, no work recorded yet', [-1]: 'applied, no permit yet', 0: 'no application found' };
 /** How the lot of a lost building is doing, in words. Where a second home or a garage is further on than the main building, that is what is said of it, not of the lot. */
 export function lotSays(c: ChangeCard | null): string | null {
-  if (!c || c.s === undefined) return null; if (c.s === 9) return `No public record found for ${c.c}`;
+  if (!c || c.s === undefined) return null; if (c.s === 9) return `No official lot-by-lot record found for ${c.c}`;
+  if (c.s === 8) return `This is a condominium. The permit for its building: ${CONDO[c.u ?? 0]}`;
+  if (c.s === 1 && c.c && !c.o) return `Permit issued. ${c.c}’s list does not say whether work has begun`;
   return c.o ? [c.m ? LOT[c.m] : null, SMALL[c.o]].filter(Boolean).join('. ') : LOT[c.s] ?? null;
 }
 

@@ -13,11 +13,24 @@ bake.json:  "surveys": [{ "id": "eaton", "name": "Eaton Fire", "when": "January 
    "say": { "No Damage": "None found" },       plainer words for a finding or a kind of building, optional
    "source": "CAL FIRE damage inspections, early 2025" }]
 
+What the records leave open can be looked into one building at a time, on an aerial photo, say. bake.json then names a file of
+what was decided, "checked": "bake/checked.json", with "photo": { "seen": "April 2026" } and
+
+   "buildings": [{ "at": [lon, lat], "survey": "eaton", a place inside the building, and the survey it belongs to
+      "is": "gone",                a building of today's map that is no longer there: taken off, with an outline in its place
+         "record": [lon, lat],     the inspection that is about it, if there is one; without one it is not called destroyed
+            "stands",              a building that today's map leaves out, or the survey would take off: drawn
+         "part": [[lon, lat], ...] a frame around it, where the shape on the map holds others as well
+            "unclear",             left as the map has it; kept so that nobody looks twice
+      "why": "...", "on": "2026-12-30" }]
+
 surveys.py <G>     downloads each survey and its outlines to <G>/survey/, once
-match()            is used by bake.py: which footprints are gone, and what was found at the ones that stand"""
+extra()            is used by bake.py: the buildings that stand and that today's map leaves out
+match()            the same: which footprints are gone, and what was found at the ones that stand"""
 import sys, os, json, time, collections, subprocess, urllib.request, urllib.parse
 import numpy as np, shapely
 from shapely import STRtree
+from shapely.geometry import Polygon
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from geo import *
 
@@ -76,6 +89,36 @@ def fetch(G, surveys):
     for s in todo:
         f = f"{G}/survey/{s['id']}.json"; json.dump(dict(taken=time.strftime('%Y-%m-%d'), points=pts[s['id']], outlines=rings.get(s['id'], [])), open(f + '.part', 'w')); os.replace(f + '.part', f)
 
+def looked():
+    """What was decided about single buildings: (when the photo was taken, the entries)."""
+    f = json.load(open(os.path.join(CITY_DIR, 'bake.json'), encoding='utf8')).get('checked')
+    d = json.load(open(os.path.join(CITY_DIR, f), encoding='utf8')) if f else {}
+    return d.get('photo', {}).get('seen', ''), d.get('buildings', [])
+def before(G, s):
+    """The outlines of the day before, in metres."""
+    rings = [q for q in (shapely.polygons(np.column_stack(fwd(*np.array(o).T))) for o in json.load(open(f"{G}/survey/{s['id']}.json"))['outlines']) if q.area >= 6]
+    old = np.array([q if q.is_valid else q.buffer(0) for q in rings], dtype=object); return old[[q.geom_type == 'Polygon' for q in old]] if len(old) else old
+def around(at, geoms, tree=None, p=None):
+    """The smallest footprint that holds a place, or -1."""
+    k = (tree or STRtree(geoms)).query(p or shapely.Point(*np.ravel(fwd(*at))), predicate='intersects') if len(geoms) else []
+    return int(min(k, key=lambda j: geoms[j].area)) if len(k) else -1
+def extra(G, surveys, geoms):
+    """The buildings that stand and that today's map leaves out or joins to what is gone, by the outlines of the day before:
+    (outlines, height of each or None). Heights come from <G>/survey/<id>-tags.json, [[ring, tags], ...], if a city has it."""
+    out, tall = [], []
+    for s in surveys:
+        mine = [c for c in looked()[1] if c['survey'] == s['id'] and c['is'] == 'stands']
+        if not mine: continue
+        old = before(G, s); to, tt = STRtree(old), STRtree(geoms) if len(geoms) else None; f = f"{G}/survey/{s['id']}-tags.json"
+        T = [(shapely.polygons(np.column_stack(fwd(*np.array(r).T))), t['height']) for r, t in json.load(open(f)) if t.get('height', '').replace('.', '', 1).isdigit()] if os.path.exists(f) else []; tq = np.array([q for q, _ in T], dtype=object)
+        def height(q): k = around(None, tq, p=q.representative_point()) if len(T) else -1; return float(T[k][1]) if k >= 0 else None
+        for c in mine:
+            if 'part' in c:
+                f = Polygon(np.column_stack(fwd(*np.array(c['part']).T))); k = around(c['at'], old, to); assert k >= 0, f"{s['id']}: no outline at {c['at']}"
+                out.append(max(shapely.get_parts(old[k].intersection(f)), key=lambda q: q.area)); tall.append(height(out[-1]))
+            elif around(c['at'], geoms, tt) < 0: k = around(c['at'], old, to); assert k >= 0, f"{s['id']}: no outline at {c['at']}"; out.append(old[k]); tall.append(height(old[k]))
+    return np.array(out, dtype=object), tall
+
 def small(kind): return 'utility' in (kind or '').lower() or 'motor home' in (kind or '').lower()
 def assign(P, kinds, rank, geoms, held=()):
     """The footprint each point is about, or -1. A point inside a footprint is about it. Others take the nearest within
@@ -106,12 +149,14 @@ def match(G, surveys, geoms):
     """For the city's own footprints: (set of those that are gone, {footprint: what was found}, outlines to draw).
     An outline is (polygon, finding). A finding is [event, when, what, kind, 1 if gone]. Two more may follow: how many main
     buildings were inspected in this one shape, by finding, where some of them stood and some did not, [[what, how many], ...]
-    or 0; and 1 for an outline taken from today's map because the old one had none.
+    or 0; 1 (or 0) for an outline taken from today's map because the old one had none; and when the photo was taken that shows
+    it gone, where that is what is known: the finding is then None, or what was found while it still stood.
     What inspectors found standing is not taken off. A house keeps its footprint from the point of a shed beside it, and a
-    shape that holds several buildings, a school, say, is gone only if more of them were destroyed than were not."""
+    shape that holds several buildings, a school, say, is gone only if more of them were destroyed than were not. What was looked
+    into by itself (above) goes before all of it."""
     gone, found, lost, report = set(), {}, [], {}
     if not surveys: return gone, found, lost, report
-    tree = STRtree(geoms) if len(geoms) else None
+    tree = STRtree(geoms) if len(geoms) else None; seen, one = looked()
     for s in surveys:
         d = json.load(open(f"{G}/survey/{s['id']}.json")); skip = set(s.get('skip', [])); g_ = set(s['gone'])
         # only what lies inside the frame being baked
@@ -122,17 +167,16 @@ def match(G, surveys, geoms):
         num = lambda t: float(''.join(c if c.isdigit() else ' ' for c in t).split()[0]) if any(c.isdigit() for c in t) else 0.0
         rank = np.array([1e3 if k else num(p[2]) for p, k in zip(pts, dead)])
         w = s.get('say', {}); say = lambda a: [s['name'], s['when'], w.get(pts[a][2], pts[a][2]), w.get(kinds[a], kinds[a]), 1 if dead[a] else 0]
-        rings = [q for q in (shapely.polygons(np.column_stack(fwd(*np.array(o).T))) for o in d['outlines']) if q.area >= 6]
-        old = np.array([q if q.is_valid else q.buffer(0) for q in rings], dtype=object); old = old[[q.geom_type == 'Polygon' for q in old]] if len(old) else old
+        old = before(G, s)
         of, by = assign(P, kinds, rank, old); shapes = [(old[b], a) for b, a in by.items() if dead[a]]; newer = set()
         # the main buildings in each shape, those found standing and those destroyed: of before, and of today's map
         big = np.array([not small(k) for k in kinds]); pt = shapely.points(P)
-        def mains(tr):
-            up, down = collections.Counter(), collections.Counter()
-            for a, b in zip(*tr.query(pt, predicate='intersects')) if tr is not None else []:
-                if big[a]: (down if dead[a] else up)[int(b)] += 1
-            return up, down
-        up, down = mains(tree); stays = {b for b in up if up[b] >= down[b]}
+        up, down, all_ = collections.Counter(), collections.Counter(), collections.defaultdict(list)
+        for a, b in zip(*tree.query(pt, predicate='intersects')) if tree is not None else []:
+            all_[int(b)].append(bool(dead[a]))
+            if big[a]: (down if dead[a] else up)[int(b)] += 1
+        mine = [c for c in one if c['survey'] == s['id']]; at = {k: [around(c['at'], geoms, tree) for c in mine if c['is'] == k] for k in ('gone', 'stands')}
+        stays = ({b for b in up if up[b] >= down[b]} | set(at['stands'])) - {-1}
         # what the outlines of before do not have, the city's own footprints may
         left = np.where(of < 0)[0]; of2, by2 = assign(P[left], [kinds[a] for a in left], rank[left], geoms, stays); taken = STRtree([q for q, _ in shapes]) if shapes else None
         for b, k in by2.items():
@@ -144,8 +188,8 @@ def match(G, surveys, geoms):
         shapes.sort(key=lambda t: -t[0].area); once = STRtree([q for q, _ in shapes]) if shapes else None
         shapes = [(q, a) for k, (q, a) in enumerate(shapes) if not any(j < k and shapes[j][0].intersection(q).area > .6 * q.area for j in once.query(q, predicate='intersects'))]
         # A footprint of today's map that lies on one that is gone is gone too, unless inspectors found that very building
-        # standing. One in which they found only a destroyed building is gone even where the old outline has another shape.
-        gone |= {b for b in down if b not in stays}; whole = shapes; shapes = []
+        # standing. One in which they found nothing but destroyed buildings is gone even where the old outline has another shape.
+        gone |= {b for b, l in all_.items() if b not in stays and (b in down or all(l))}; whole = shapes; shapes = []
         def mix(ins):
             """What was found at each main building in one shape, where it was not the same for all: the gravest last."""
             c = collections.Counter(int(a) for a in ins if big[a])
@@ -159,13 +203,22 @@ def match(G, surveys, geoms):
             # where part of the shape still stands, only what is beside it and holds a destroyed building is drawn as lost
             for r in [q] if not keep else [r for r in shapely.get_parts(q.difference(shapely.union_all([geoms[b] for b in keep]).buffer(.5))) if r.geom_type == 'Polygon' and r.area >= 12 and any(dead[k] for k in PT.query(r, predicate='dwithin', distance=1))]:
                 m = mix(PT.query(r, predicate='intersects')); shapes.append((r, a)); lost.append((r, say(a) + ([m or 0] if m or fresh else []) + ([1] if fresh else [])))
+        # what a photo shows to be gone, by the outline of the day before if it is of the same building
+        ot = STRtree(old) if len(old) else None; shown = collections.Counter()
+        for c, b in zip([c for c in mine if c['is'] == 'gone'], at['gone']):
+            k = around(c['at'], old, ot); q = old[k] if k >= 0 and (b < 0 or old[k].intersection(geoms[b]).area > .5 * old[k].union(geoms[b]).area) else geoms[b]; fresh = q is not (old[k] if k >= 0 else None)
+            assert k >= 0 or b >= 0, f"{s['id']}: nothing at {c['at']}"; stays.discard(b); gone.update({b} - {-1})
+            a = int(np.argmin(shapely.distance(pt, shapely.Point(*np.ravel(fwd(*c['record'])))))) if 'record' in c else None
+            if a is not None and dead[a]: shapes.append((q, a)); lost.append((q, say(a) + ([0, 1] if fresh else []))); shown['photo_record'] += 1
+            else: lost.append((q, ([s['name'], s['when'], None, None] if a is None else say(a)[:4]) + [1, 0, int(fresh), seen])); shown['photo_gone'] += 1
+        shown['photo_stands'] = len(at['stands'])
         # what was found at the ones that stand
         ok = np.where(~dead)[0]
         of3, by3 = assign(P[ok], [kinds[a] for a in ok], rank[ok], geoms)
         n = 0
         for b, k in by3.items():
             if b not in gone: found[b] = say(int(ok[k])); n += 1
-        shared = [b for b in stays if down[b]]; PTS = {b: PT.query(geoms[b], predicate='intersects') for b in shared}
+        shared = [b for b in stays if down[b] and up[b]]; PTS = {b: PT.query(geoms[b], predicate='intersects') for b in shared}
         for b in shared:
             if b not in found: found[b] = say(max((a for a in PTS[b] if big[a] and not dead[a]), key=lambda a: rank[a])); n += 1
             found[b].append(mix(PTS[b]))
@@ -173,7 +226,7 @@ def match(G, surveys, geoms):
         T = STRtree([q for q, _ in shapes] + [geoms[b] for b in shared]) if shapes or shared else None; D = np.where(dead)[0]
         hit = set(T.query(shapely.points(P[D]), predicate='dwithin', distance=NEAR)[0].tolist()) if T is not None else set()
         homes = [i for i, a in enumerate(D) if not small(kinds[a])]
-        report[s['id']] = dict(destroyed=len(D), marked=len(hit), unmarked=len(D) - len(hit), buildings=len(homes), buildings_marked=sum(i in hit for i in homes), outlines=len(shapes), from_today=sum(len(v) > 6 for _, v in lost[-len(shapes):]) if shapes else 0, stands_in_part=len(shared), standing=len(ok), standing_matched=int((of3 >= 0).sum()), standing_shown=n)
+        report[s['id']] = dict(destroyed=len(D), marked=len(hit), unmarked=len(D) - len(hit), buildings=len(homes), buildings_marked=sum(i in hit for i in homes), outlines=len(shapes), from_today=sum(len(v) == 7 for _, v in lost if v[0] == s['name']), stands_in_part=len(shared), standing=len(ok), standing_matched=int((of3 >= 0).sum()), standing_shown=n, **shown)
     return gone, found, lost, report
 
 if __name__ == '__main__':

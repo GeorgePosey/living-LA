@@ -551,6 +551,9 @@ while _part := _q.fetchmany(200000): bg.append(shapely.from_wkb([bytes(r[8]) for
 bg = np.concatenate(bg) if bg else np.array([], dtype=object); _part = None
 if len(bg):
     bg = shapely.transform(bg, lambda c: np.column_stack(fwd(c[:, 0], c[:, 1])))
+# buildings that inspectors found standing and that today's map leaves out (surveys.py)
+_x, _h = surveys.extra(GEO, BAKE.get('surveys', []), bg)
+if len(_x): bg = np.concatenate([bg, _x]); rows += [(h, *[None] * 7) for h in _h]; log('buildings added from the map of before', len(_x))
 cent = shapely.get_coordinates(shapely.centroid(bg)) if len(bg) else np.zeros((0, 2))
 bt = np.floor(cent / TILE).astype(int) if len(bg) else np.zeros((0, 2), int)
 BYT = collections.defaultdict(list)

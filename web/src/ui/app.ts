@@ -17,7 +17,7 @@ import { damages, inspected, recordOf, type BuildingRecord, type RecordsMeta } f
 import type { PastMaps } from '../live/pastmaps.ts';
 import type { Future } from '../live/future.ts';
 import type { Tours } from '../live/tours.ts';
-import { lotSays, STOPS, type Change, type Stop } from '../live/change.ts';
+import { lotSays, STOPS, type Change, type ChangeArea, type Stop } from '../live/change.ts';
 const TEXT = CITY.text ?? {};
 /** The signup belongs to the city's own address: a copy published somewhere else does not show it. */
 const AT_HOME = (() => { if (!CITY.home) return true; try { return [new URL(CITY.home).hostname, 'localhost', '127.0.0.1'].includes(location.hostname); } catch { return false; } })();
@@ -316,12 +316,16 @@ export class App {
   private drawChange() {
     const c = this.hooks.change!, m = c.meta!, n = (v: number) => v.toLocaleString(LOCALE), sum = (k: keyof typeof m.areas[0]['lots']) => m.areas.reduce((s, a) => s + (a.lots[k] ?? 0), 0), two = m.areas.length > 1, silent = [...new Set(m.areas.flatMap((a) => a.silent))].sort();
     const inp = this.drawer.querySelector<HTMLInputElement>('.stops input'), i = STOPS.indexOf(c.stop); if (inp && +inp.value !== i) inp.value = String(i); inp?.setAttribute('aria-valuetext', this.stopName[c.stop]); this.drawer.querySelectorAll<HTMLElement>('.stops button').forEach((b) => b.classList.toggle('on', b.dataset.s === c.stop));
-    const line = (k: 'done' | 'rising' | 'permit' | 'plans' | 'none' | 'condos' | 'unknown', name: string) => (sum(k) ? h('tr', { class: 'ch-' + k }, h('th', { scope: 'row' }, h('i'), name), ...m.areas.map((a) => h('td', {}, n(a.lots[k] ?? 0)))) : null);
+    const line = (name: string, k: string, of: (a: ChangeArea) => number) => (m.areas.some(of) ? h('tr', { class: 'ch-' + k }, h('th', { scope: 'row' }, h('i'), name), ...m.areas.map((a) => h('td', {}, n(of(a))))) : null);
+    const group = (name: string, ...rows: (Node | null)[]) => (rows.some(Boolean) ? h('tbody', {}, h('tr', {}, h('th', { scope: 'rowgroup', colspan: String(m.areas.length + 1) }, name)), ...rows) : null), other = m.areas.reduce((s, a) => s + a.other, 0);
     this.changeEl.replaceChildren(...(c.stop === 'before' ? [h('p', {}, 'The homes and other buildings that stood here before the fires of January 2025. Those that survived are drawn as they are today.'), h('p', { class: 'quiet' }, `${this.tap} a building to see what stood here.`)]
       : c.stop === 'after' ? [h('p', {}, `What the fires left. Each dark outline is a building that is gone.${this.words?.after ? ` ${this.words.after}` : ''} Everything else is drawn as it is today.`), h('p', { class: 'quiet' }, `${this.tap} an outline to see what stood there.`)]
       : [h('p', {}, `Rebuilding on the ${n(sum('all'))} lots that lost a building.`),
-        h('table', { class: 'chg' }, two ? h('thead', {}, h('tr', {}, h('td', {}), ...m.areas.map((a) => h('th', { scope: 'col' }, a.event ?? a.name)))) : null, h('tbody', {}, line('done', 'Finished'), line('rising', 'Under construction'), line('permit', 'Permit issued'), line('plans', 'Applied, no permit yet'), line('none', 'No application found'), line('condos', 'Shared lots'), line('unknown', 'No record found'))),
-        h('p', { class: 'quiet' }, `Some lots are counted for a second home or a garage, not for the main house. Their cards say so.${sum('condos') ? ' Shared lots are homes that stand on the same piece of land, condominiums mostly. Permits there are often filed by building, not by home.' : ''}`),
+        h('table', { class: 'chg' }, two ? h('thead', {}, h('tr', {}, h('td', {}), ...m.areas.map((a) => h('th', { scope: 'col' }, a.event ?? a.name)))) : null,
+          group('Homes being rebuilt', line('Finished', 'done', (a) => a.homes.done), line('Under construction', 'rising', (a) => a.homes.rising), line('Permit issued', 'permit', (a) => a.homes.permit)),
+          group('Lots with no permit yet', line('Applied', 'plans', (a) => a.lots.plans), line('No application found', 'none', (a) => a.lots.none)),
+          group('Other lots', line('Shared lots', 'condos', (a) => a.lots.condos ?? 0), line('No record found', 'unknown', (a) => a.lots.unknown))),
+        h('p', { class: 'quiet' }, `A house and a second home on one lot count as two. A duplex or apartment building counts as one.${other ? ` ${n(other)} lots that are not in the table have a permit only for a garage or another building that is not a home.` : ''}${sum('condos') ? ' Shared lots are homes that stand on the same piece of land, condominiums mostly. Permits there are often filed by building, not by home.' : ''}`),
         h('p', { class: 'quiet' }, 'New homes are drawn on the old outlines, because the plans are not public. An orange frame means the county or city records show construction, sometimes only of the foundation. Buildings with only a permit are drawn while this panel is open.'),
         silent.length ? h('p', { class: 'quiet' }, `No official list of rebuilding permits was found for ${new Intl.ListFormat(LOCALE).format(silent)}, so new homes there may be missing.`) : null,
         h('p', { class: 'quiet' }, m.records.map((r) => `${r.name}, as of ${this.onDay(r.of)}.`).join(' '))]).filter(Boolean) as Node[], ...(c.stop === 'before' ? [h('p', { class: 'quiet' }, `${m.credit}.`)] : []));

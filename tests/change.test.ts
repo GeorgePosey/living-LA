@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U } from '../web/src/engine/env.ts';
 
 // A place before something happened to it, after, and as it is being rebuilt: one stop is shown at a time.
-const META = { v: 'v1', name: 'The fires', records: [{ name: 'County', of: '2026-12-29' }], credit: 'Map', tiles: [[0, 0], [50, 0]], areas: [{ id: 'a', name: 'Hillside', view: { x: 500, z: -500, dist: 900, az: 0, tilt: 45 }, box: [0, -1000, 1000, 0], silent: [], lots: { all: 2, done: 1, rising: 0, permit: 1, plans: 0, none: 0, unknown: 0 } }] };
+const META = { v: 'v1', name: 'The fires', records: [{ name: 'County', of: '2026-12-29' }], credit: 'Map', tiles: [[0, 0], [50, 0]], areas: [{ id: 'a', name: 'Hillside', view: { x: 500, z: -500, dist: 900, az: 0, tilt: 45 }, box: [0, -1000, 1000, 0], silent: [], lots: { all: 2, done: 1, rising: 0, permit: 1, plans: 0, none: 0, unknown: 0 }, homes: { done: 1, rising: 0, permit: 0 }, other: 1 }] };
 const TILE = { was: [[400, -600, 420, -580, 0, 5, 0, 0]], now: [[400, -600, 420, -580, 0, 8, 3, 1], [600, -600, 620, -580, 0, 5, 1, 2]], cards: [{ k: 'House', y: 1925, s: 1 }, { k: 'House', f: 2 }, { k: 'Garage' }] };
 const down = (x: number, z: number) => new THREE.Ray(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
 async function make(has = true, homes = 6400) {

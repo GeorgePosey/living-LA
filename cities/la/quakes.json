@@ -17,8 +17,7 @@
     "ci40664632": { "t": "There were no immediate reports of major damage or injuries.", "by": ["AP, February 9, 2024", "https://www.pbs.org/newshour/nation/a-4-6-magnitude-earthquake-shakes-greater-los-angeles-no-reports-of-major-damage"] }
   },
   "whatif": {
-    "about": "What-if earthquakes (tools/bake/whatif.py). fit: how much harder the ground must shake than FEMA's tables say, found so that Northridge 1994 gives the 2,076 red and about 8,800 yellow tags of the City of Los Angeles. scenarios: the USGS's own, BSSC 2014.",
-    "fit": {"wood": 1.78, "other": 1.65},
+    "about": "What-if earthquakes (tools/bake/whatif.py). scenarios: the USGS's own, BSSC 2014.",
     "scenarios": [
       ["bssc2014ssanandreasbbnmsmnsb_m7p8_se", "San Andreas"],
       ["bssc2014puentehillsellbgeol_m7p08_se", "Puente Hills"],

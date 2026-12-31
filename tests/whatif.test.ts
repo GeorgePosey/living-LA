@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HARM, harmAt, percent } from '../shared/shaking.ts';
 import { away, below, blend, breakLength, breaks, mercalli, odds, type Odds, place, type Plane, shake, spot } from '../shared/whatif.ts';
 
 const REF = [[5, 3, 300, 0.188602, 7.73129, 0.313879, 0.0731808], [6, 10, 250, 0.247796, 19.8506, 0.691146, 0.302761], [6.7, 0, 400, 0.527393, 56.5121, 1.53454, 0.750487], [7.1, 20, 760, 0.150159, 13.1836, 0.381483, 0.148003], [7.8, 50, 200, 0.163711, 23.0647, 0.448738, 0.290345], [7.8, 5, 1400, 0.271573, 30.94, 0.653546, 0.336322]];
@@ -36,4 +37,8 @@ describe('an earthquake that has not happened', () => {
     const d = away(SLOPE); expect(d(10000, 5000)).toBe(0); expect(d(30000, 7000)).toBe(0); expect(d(10000, -4000)).toBeCloseTo(4, 6); expect(d(10000, 13000)).toBeCloseTo(3, 6); expect(d(-3000, -4000)).toBeCloseTo(5, 6); const w = away(WALL); expect(w(10000, 2500)).toBeCloseTo(2.5, 6); expect(w(10000, 0)).toBeCloseTo(0, 6);
   });
   it('mixes the odds of the types a building may be', () => { const P = [[], [0.5, 0.2, 0.1, 0], [1, 0.8, 0.4, 0.2]]; blend([7, 1, 0.75, 2, 0.25], (t) => P[t]).forEach((v, i) => expect(v).toBeCloseTo([0.625, 0.35, 0.175, 0.05][i], 9)); expect(blend([0, 2, 1], (t) => P[t])).toEqual(P[2]); });
+  it('gives a share the band its rounded percent names', () => {
+    const band = (p: number) => HARM[Math.floor(harmAt(p)) - 2]?.name; expect([0, 0.0009, 0.001, 0.0091, 0.0094, 0.0096, 0.024, 0.026, 0.094, 0.096, 0.29, 0.296, 0.8, 1].map(band)).toEqual([undefined, undefined, 'Under 1%', 'Under 1%', 'Under 1%', '1–2%', '1–2%', '3–9%', '3–9%', '10–29%', '10–29%', '30%+', '30%+', '30%+']);
+    expect([0.0002, 0.001, 0.0091, 0.0094, 0.0096, 0.024, 0.026, 0.094, 0.096, 0.296].map(percent)).toEqual(['under 0.1%', '0.1%', '0.9%', '0.9%', '1%', '2%', '3%', '9%', '10%', '30%']); for (let p = 0, a = 0; p <= 1; p += 0.0005) { const m = harmAt(p); expect(m).toBeGreaterThanOrEqual(a); expect(m).toBeLessThan(7); a = m; }
+  });
 });

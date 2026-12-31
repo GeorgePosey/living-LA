@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { CITY } from '../../../shared/city.ts';
 import { HM, LOCALE, METRIC } from '../../../shared/units.ts';
-import { LEVELS } from '../../../shared/shaking.ts';
+import { HARM, LEVELS, percent } from '../../../shared/shaking.ts';
 import type { Engine } from '../engine/engine.ts';
 import type { Quake, Quakes } from '../live/quakes.ts';
 import type { WhatIf } from '../live/whatif.ts';
 import { h, safeUrl, svg } from './dom.ts';
-import { WhatIfPane, oneIn, shakeTable } from './whatif.ts';
+import { WhatIfPane, shakeTable } from './whatif.ts';
 
 const WORDS = CITY.text?.quakes, STAR = 'M12 2.500l2.800 6.200 6.700.700-5 4.500 1.400 6.600L12 17.100l-5.900 3.400 1.400-6.600-5-4.500 6.700-.700z';
 const POINT: Record<string, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
@@ -27,7 +27,7 @@ export class QuakePanel {
   /** For the card of a building: how hard it was shaken. */
   says(x: number, z: number): [string, string] | null { const q = this.q.current, m = this.q.felt(x, z); if (!q || m == null) return null; const l = levelOf(m); if (q.sim) return ['What if', `${l.name} shaking here`]; return [q.past ? this.title(q) : `Quake of ${day(q.t, 'short')}`, l.mmi === 'I' ? 'Not felt here' : `${l.name} shaking here`]; }
   /** The rest of that row for a what-if: the odds for a building like this one. Fetched, so it comes a moment later. */
-  async like(id: string, x: number, z: number): Promise<string | null> { const b = this.q.current?.sim ? await this.w!.building(id, x, z) : null; return b ? `${b.name}: ${oneIn(b.heavy).toLowerCase().replace(/^1 in/, 'about 1 in')} would have heavy damage or worse` : null; }
+  async like(id: string, x: number, z: number): Promise<[string, string] | null> { const b = this.q.current?.sim ? await this.w!.building(id, x, z) : null; return b ? [b.name, `${b.heavy < HARM[0].from ? 'Fewer than 0.1%' : `About ${percent(b.heavy)}`} of buildings like this would have heavy damage or worse`] : null; }
   /** A click on the map while a place for an earthquake is asked for. */
   aimed(x: number, z: number) { if (!this.w?.placing) return false; if (!this.pane!.place(x, z)) this.note(`No main fault there. ${this.ask()}`); return true; }
   private ask() { return `${matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click'} a light red zone to choose where it starts`; }

@@ -23,7 +23,7 @@ export const U = {
 };
 
 /** the colors of the scale, as light */
-const glsl = (L: string[]) => L.map((s) => new THREE.Color().setStyle(s, THREE.SRGBColorSpace)).map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(',')})`), QK = glsl(LEVELS.map((l) => l.css)), QH = glsl(HARM);
+const glsl = (L: string[]) => L.map((s) => new THREE.Color().setStyle(s, THREE.SRGBColorSpace)).map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(',')})`), QK = glsl(LEVELS.map((l) => l.css)), QH = glsl([0, 0, 0, 1, 2, 3, 4, 4].map((i) => HARM[i].css)); // by harmAt(): the colors begin at 2
 
 export const COMMON_FRAG = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler2DShadow;
@@ -79,10 +79,10 @@ vec3 shaken(vec3 c, vec3 wp, vec3 cam){
   // zones to click: how many lie over a place, their edges, and the line of each fault (paintZones() in live/whatif.ts)
   if(uQkHarm>1.5){ vec2 u=(wp.xz-uQkBox.xy)/uQkBox.zw; vec3 z=textureLod(uQk,u,0.).rgb*uQkOn*step(0.,min(min(u.x,u.y),min(1.-u.x,1.-u.y))); float b=dot(c,vec3(.25,.6,.15))*1.1+.1+.05*uNight; c=mix(c,vec3(1.,.20,.17)*b,min(z.r*1.15,.8)); return mix(c,vec3(.62,.02,.03)*(b*.7+.12),max(z.g*.8,z.b*.9)); }
   if(uQkHarm>.5&&own<0.) return c; float r=distance(wp.xz,uQkAt.xy), px=uPx*distance(wp,cam), has; vec2 q=qk(wp); has=smoothstep(.1,.75,q.g); float m=clamp(q.r,1.,${QK.length - 0.01}), l=dot(c,vec3(.25,.6,.15)), d=fract(m+.5); if(uQkHarm>.5&&own>0.) m=min(own,${(QK.length-.01).toFixed(2)});
-  // shaking: one color to a level, so that neighbors do not run together; damage runs smoothly
-  float e=clamp(fwidth(m),.05,.45), n=max(m,1.); int i=int(uQkHarm>.5?m:min(n,${(QK.length-.01).toFixed(2)}))-1; vec3 t=uQkHarm>.5?mix(QH[i],QH[i+1],fract(m)):mix(QK[i],QK[i+1],smoothstep(.5-e,.5+e,fract(n))); float w=max(900.,px*3.), k=(r-uQkAt.z)/w, on=uQkOn*smoothstep(0.,-1.,k);
+  // one color to a level, or to a band of the damage, so that neighbors do not run together
+  float e=clamp(fwidth(m),.05,.45), n=uQkHarm>.5?m-.5:max(m,1.); int i=int(min(n,${(QK.length-.01).toFixed(2)})); float s=smoothstep(.5-e,.5+e,fract(n)); vec3 t=uQkHarm<.5?mix(QK[i-1],QK[i],s):own>0.?QH[int(m)]:mix(QH[i],QH[i+1],s); float w=max(900.,px*3.), k=(r-uQkAt.z)/w, on=uQkOn*smoothstep(0.,-1.,k);
   // damage: the worst are the darkest, so they are laid on more plainly; close by, each building tells its own and the ground steps back
-  if(uQkHarm>.5) return mix(c,t*(l*1.15+.16+.05*uNight)*mix(1.,own>0.?1.25:2.1-uNight,smoothstep(5.5,9.5,m)),on*(own>0.?.88:has*mix(.12,.82,smoothstep(1.3,4.,px)))*smoothstep(1.2,2.4,m))+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
+  if(uQkHarm>.5) return mix(c,t*(l*1.15+.16+.05*uNight)*mix(own>0.?1.22:1.,own>0.?1.25+1.1*uNight:2.1-uNight,smoothstep(4.5,6.5,m)),on*(own>0.?.9*step(2.,m):(1.-wet)*has*mix(.12-.1*uNight,.82,smoothstep(1.3,4.,px))*smoothstep(2.-e,2.+e,m)))+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
   on*=1.-wet; c=mix(c,t*(l*1.2+.12+.03*uNight)*mix(1.45,.62,smoothstep(5.6,9.2,m)),on*mix(.74,.94,smoothstep(1.,14.,px))*smoothstep(1.5,2.6,m)); c=mix(c,t*(l*.5),on*.5*smoothstep(1.6,.6,min(d,1.-d)/max(fwidth(m),1e-5))*smoothstep(12.,40.,px)*step(1.6,m));
   return c+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
 }

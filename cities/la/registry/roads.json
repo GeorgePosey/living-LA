@@ -51,7 +51,7 @@
  },
  {
   "id": "caltrans-lane-closures",
-  "name": "Caltrans lane closures, District 7",
+  "name": "Caltrans lane closures",
   "provider": "California Department of Transportation (Caltrans)",
   "category": "traffic",
   "docs": "https://cwwp2.dot.ca.gov/documentation/",
@@ -62,10 +62,10 @@
   "license": "Caltrans Conditions of Use (dot.ca.gov/conditions-of-use, dated 2021-07-19), read 2026-12-21: information is in the public domain unless marked otherwise; no warranty of accuracy; no implied endorsement",
   "class": "live",
   "status": "integrated",
-  "endpoint": "https://cwwp2.dot.ca.gov/data/d7/lcs/lcsStatusD07.json",
+  "endpoint": "https://cwwp2.dot.ca.gov/data/d7/lcs/lcsStatusD07.json, and the same for districts 12 and 8",
   "dataType": "JSON: every closure request with times, lanes, kind of work and both ends",
-  "coverage": "State highways in Los Angeles and Ventura counties; closures inside the city's bounds and in force now are shown",
-  "updateFrequency": "minutes; polled every 15 min (the file is 8 MB)",
+  "coverage": "State highways in Los Angeles, Ventura, Orange and San Bernardino counties; closures inside the city's bounds and in force now are shown",
+  "updateFrequency": "minutes; polled every 15 min (the three files are 12 MB)",
   "tested": {
    "at": "2026-12-21",
    "result": "npm run probe on a Monday at 7:20 pm: ok in 4 s, 87 closures in force inside the bounds (72 full, 15 lane), among them the long-term closure of the Vincent Thomas Bridge"
@@ -75,7 +75,7 @@
  },
  {
   "id": "caltrans-message-signs",
-  "name": "Caltrans changeable message signs, District 7",
+  "name": "Caltrans changeable message signs",
   "provider": "California Department of Transportation (Caltrans)",
   "category": "traffic",
   "docs": "https://cwwp2.dot.ca.gov/documentation/",
@@ -86,9 +86,9 @@
   "license": "Caltrans Conditions of Use (dot.ca.gov/conditions-of-use, dated 2021-07-19), read 2026-12-21: information is in the public domain unless marked otherwise; no warranty of accuracy; no implied endorsement",
   "class": "live",
   "status": "integrated",
-  "endpoint": "https://cwwp2.dot.ca.gov/data/d7/cms/cmsStatusD07.json",
+  "endpoint": "https://cwwp2.dot.ca.gov/data/d7/cms/cmsStatusD07.json, and the same for districts 12 and 8",
   "dataType": "JSON: each sign's place and the text on it",
-  "coverage": "Freeway signs in Los Angeles and Ventura counties; those inside the city's bounds are shown",
+  "coverage": "Freeway signs in Los Angeles, Ventura, Orange and San Bernardino counties; those inside the city's bounds are shown",
   "updateFrequency": "minutes; polled every 5 min",
   "tested": {
    "at": "2026-12-21",

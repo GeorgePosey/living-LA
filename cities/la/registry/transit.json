@@ -336,6 +336,78 @@
   "adapter": "cities/la/adapters/transit/agencies.ts"
  },
  {
+  "id": "transit-octa",
+  "name": "OC Bus",
+  "provider": "Orange County Transportation Authority (OCTA)",
+  "category": "transit",
+  "docs": "https://www.octa.net/about/about-octa/open-data",
+  "endpoint": "https://api.octa.net/GTFSRealTime/protoBuf/VehiclePositions.aspx",
+  "dataType": "GTFS-realtime vehicle positions",
+  "coverage": "Orange County; only vehicles inside the map are shown, which is the county north of about Irvine",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; polled every 15 s",
+  "updateFrequency": "seconds",
+  "observedLatency": null,
+  "license": "OCTA open data page, read 2026-12-31: data feeds are offered free to developers, without warranty; OCTA keeps its rights in the data. The page names the timetable, not this live address, which is in the Mobility Database",
+  "class": "live",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-31",
+   "result": "read at half past midnight: 25 buses, 22 on the map, seconds old. The timetable has about 200 on the map at once on a weekday"
+  },
+  "limitations": "A bus on its way to or from its line has no route, and is shown under the agency's name.",
+  "adapter": "cities/la/adapters/transit/agencies.ts"
+ },
+ {
+  "id": "transit-irvine",
+  "name": "Irvine Connect shuttle",
+  "provider": "City of Irvine",
+  "category": "transit",
+  "docs": "https://www.cityofirvine.org/irvine-connect",
+  "endpoint": "https://passio3.com/irvine/passioTransit/gtfs/realtime/vehiclePositions",
+  "dataType": "GTFS-realtime vehicle positions",
+  "coverage": "One line in Irvine, partly on the map",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; polled every 15 s",
+  "updateFrequency": "seconds",
+  "observedLatency": null,
+  "license": "Public address in the Mobility Database, no key; no terms page found",
+  "class": "live",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-31",
+   "result": "read at half past midnight: the feed answers; no shuttle was running"
+  },
+  "limitations": "Not yet seen with a shuttle running.",
+  "adapter": "cities/la/adapters/transit/agencies.ts"
+ },
+ {
+  "id": "transit-ventura",
+  "name": "Ventura County buses",
+  "provider": "Ventura County Transportation Commission and local agencies",
+  "category": "transit",
+  "docs": "https://www.goventura.org/",
+  "endpoint": "https://govcbus.com/gtfs-rt/vehiclepositions",
+  "dataType": "GTFS-realtime vehicle positions",
+  "coverage": "Thousand Oaks, Simi Valley, Moorpark, Kanan Shuttle and VCTC Intercity buses, among others; only vehicles inside the map are shown",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; polled every 15 s",
+  "updateFrequency": "seconds",
+  "observedLatency": null,
+  "license": "Public address (its timetable is in the Mobility Database), no key; no terms page found",
+  "class": "live",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-31",
+   "result": "read at half past midnight: the feed answers; the few buses in it had last reported in the afternoon. The timetable has about 20 on the map at once on a weekday"
+  },
+  "limitations": "Buses that have not reported for ten minutes are left out.",
+  "adapter": "cities/la/adapters/transit/agencies.ts"
+ },
+ {
   "id": "transit-metro-bus",
   "name": "LA Metro buses",
   "provider": "Los Angeles County Metropolitan Transportation Authority, served by Swiftly",

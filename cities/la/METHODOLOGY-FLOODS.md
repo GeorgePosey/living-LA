@@ -4,12 +4,26 @@ Best effort, not a forecast of flooding and not an official map. For safety, go 
 
 ## In short
 
-1. **How much rain.** The National Weather Service's forecast for the next three days, or an amount you choose.
+**Forecast** shows the National Weather Service's own warnings, its flood risk map and its rain forecast. The study's floods are not shown there: most storms bring more common rain than it covers, and an empty map looked as if nothing could flood.
+
+**What if** works in four steps:
+
+1. **How much rain.** An amount you choose.
 2. **How rare that is at each place.** NOAA's tables.
 3. **Which flood goes with it.** A study by the University of California, Irvine, worked out two floods for the Los Angeles basin: a smaller one with a 5% chance in any year (1-in-20) and a bigger one with a 1% chance (1-in-100). Where the rain is as rare as the smaller flood, we show that one. Where it is as rare as the bigger one or rarer, we show the bigger one.
 4. **What it does to buildings.** FEMA's damage curves, from Hazus 7.0.
 
 **Step 3 is partly our own link,** and the weakest part of the chain. The study's flood from rain is driven by the same NOAA tables, so there it holds. Its floods from rivers and from the sea are not driven by rain, see "What is ours".
+
+## The flood risk map
+
+The National Weather Service's [Excessive Rainfall Outlook](https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer), from its Weather Prediction Center, as published.
+
+- **What it says:** the chance that rain will exceed flash flood guidance within 40 km (25 miles) of a place. Guidance is the rain in 1, 3 or 6 hours that is estimated to fill rivers and streams to their banks.
+- **Levels:** Marginal 5% or more (isolated flash floods possible), Slight 15% (scattered, possible), Moderate 40% (numerous, likely), High 70% (widespread, expected). The names, percentages and colors are the service's. On the map the colors are mixed with the ground so that the place stays readable.
+- **Days:** the first three of its five, like the rain forecast. Each ends at 12:00 UTC, which is 4 AM here, 5 AM in summer. The page opens on the day with the most risk over this map.
+- **How old it may be:** we ask every 20 minutes. The service redraws the first day at least three times a day and the next two twice. A day that is over is not shown, and after six hours without an answer the page says the map could not be loaded.
+- **What it is not:** a map of streets or buildings. Its outlines are drawn for wide areas.
 
 ## The rain
 

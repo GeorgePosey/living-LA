@@ -108,7 +108,7 @@
     },
     "floods": {
      "name": "Floods",
-     "about": "How rare the coming rain is, and what heavy rain could flood",
+     "about": "The flood risk in the next days, and what heavy rain could flood",
      "by": "UC Irvine",
      "towns": ["Los Angeles", "Santa Monica", "Long Beach", "Pomona", "Santa Clarita", "Palmdale", "Anaheim"],
      "water": "These are estimates, not predictions, from a flood study by the University of California, Irvine. Each depth is the average over a lot, not the depth at the door, and the study does not show the water in the streets. In the bigger flood most water over 3.3 ft would come from rivers rising over their levees. Water under 1 inch is not counted.",
@@ -116,7 +116,11 @@
      "how": [
       [
        "A best effort",
-       "This is a best-effort estimate of what heavy rain could flood, not a prediction and not an official map. For your own safety go by the National Weather Service. To find out whether you need flood insurance, go by FEMA’s official maps.\n\nIt joins four public sources: the rain forecast, NOAA’s tables of how rare heavy rain is, a flood study by the University of California, Irvine, and FEMA’s flood damage method, called Hazus. The makers of the study and FEMA did not check what we did with their work."
+       "Under Forecast, the warnings and the flood risk map are the National Weather Service’s own. Go by them for your safety. Everything under What if is a best-effort estimate of what heavy rain could flood, not a prediction and not an official map. To find out whether you need flood insurance, go by FEMA’s official maps.\n\nThe estimate joins three public sources: NOAA’s tables of how rare heavy rain is, a flood study by the University of California, Irvine, and FEMA’s flood damage method, called Hazus. The makers of the study and FEMA did not check what we did with their work."
+      ],
+      [
+       "The flood risk",
+       "This map is the National Weather Service’s Excessive Rainfall Outlook, made by its Weather Prediction Center. We show it as it is published, with its levels and colors. Each level is the chance of rain heavy enough for flash floods within 25 miles of a place: Marginal is at least 5%, Slight 15%, Moderate 40% and High 70%. Heavy enough means more rain in one, three or six hours than it takes to fill rivers and streams to their banks.\n\nIt covers wide areas and does not say which street or building floods. Each day is drawn by itself and runs from 4 AM to 4 AM, or from 5 AM in summer. The Weather Service updates it several times a day, and we look for a new one every 20 minutes.\n\nThis map and the Water map under What if answer different questions. The risk map says how likely flash floods are in the coming storm. The Water map shows how deep two example floods would stand on each lot, whatever the weather is now. We do not show the example floods for a forecast, because most storms bring more common rain than the study covers, and an empty map would look as if nothing could flood."
       ],
       [
        "The rain",
@@ -124,7 +128,7 @@
       ],
       [
        "The water",
-       "The depths are from a study by Jochen Schubert, Katharine Mach and Brett Sanders, published in the journal Earth’s Future in 2024. They modeled the whole Los Angeles basin in squares of 3 meters (10 feet) and published the average depth on about 1.8 million lots. We use their version that counts storm drains.\n\nTheir maps show two example floods, not any one storm: a smaller one with a 5% chance of happening in any year (about once in 20 years) and a bigger one with a 1% chance (about once in 100 years). For each place we look up how rare the rain is there, forecast or chosen by you. Where it falls about once in 20 to 100 years, we show the smaller flood. Where it falls once in 100 years or less often, we show the bigger one, and the real flood could be worse. Where it falls more often than once in 20 years, we show none, because the study has no flood for that.\n\nTheir flood from rain uses the same NOAA tables, with the rain falling evenly over 24 hours, so there the rain and the flood belong together. Their floods from rivers and from the sea depend on more than the rain in one place: on rain over the whole river basin, on the dams and on the tide. Showing those by the rain in one place is our own shortcut."
+       "The depths are from a study by Jochen Schubert, Katharine Mach and Brett Sanders, published in the journal Earth’s Future in 2024. They modeled the whole Los Angeles basin in squares of 3 meters (10 feet) and published the average depth on about 1.8 million lots. We use their version that counts storm drains.\n\nTheir maps show two example floods, not any one storm: a smaller one with a 5% chance of happening in any year (about once in 20 years) and a bigger one with a 1% chance (about once in 100 years). You choose an amount of rain, and for each place we look up how rare that is there. Where it falls about once in 20 to 100 years, we show the smaller flood. Where it falls once in 100 years or less often, we show the bigger one, and the real flood could be worse. Where it falls more often than once in 20 years, we show none, because the study has no flood for that.\n\nTheir flood from rain uses the same NOAA tables, with the rain falling evenly over 24 hours, so there the rain and the flood belong together. Their floods from rivers and from the sea depend on more than the rain in one place: on rain over the whole river basin, on the dams and on the tide. Showing those by the rain in one place is our own shortcut."
       ],
       [
        "What the depths mean",
@@ -132,7 +136,7 @@
       ],
       [
        "Where no study was made",
-       "The study covers the Los Angeles basin and the San Fernando and San Gabriel valleys. It does not cover Santa Clarita, the Antelope Valley, most of Malibu, or Orange, San Bernardino, Ventura, Riverside and Kern counties. Those areas have gray stripes in the Water and Damage views. We did not fill them in from another source. The rain and FEMA’s flood zones cover the whole map."
+       "The study covers the Los Angeles basin and the San Fernando and San Gabriel valleys. It does not cover Santa Clarita, the Antelope Valley, most of Malibu, or Orange, San Bernardino, Ventura, Riverside and Kern counties. Those areas have gray stripes in the Water and Damage views. We did not fill them in from another source. The flood risk, the rain and FEMA’s flood zones cover the whole map."
       ],
       [
        "Damage",

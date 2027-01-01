@@ -118,5 +118,29 @@
   },
   "limitations": "Named by area as the service words it; San Bernardino County reaches far past this map.",
   "adapter": "server/src/adapters/env/_warnings.ts"
+ },
+ {
+  "id": "flood-risk",
+  "name": "Flash flood risk for the next 3 days (Excessive Rainfall Outlook)",
+  "provider": "National Weather Service, Weather Prediction Center",
+  "category": "weather",
+  "docs": "https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer",
+  "endpoint": "https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/0/query",
+  "dataType": "GeoJSON, outlines of four levels for each day",
+  "coverage": "The contiguous United States",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; three requests every 20 minutes",
+  "updateFrequency": "the first day three times a day or more, the next two twice",
+  "observedLatency": "0.5 s",
+  "license": "US public domain",
+  "class": "near-real-time",
+  "status": "integrated",
+  "tested": {
+   "at": "2026-12-31",
+   "result": "HTTP 200, three days, 6 KB or less each; the Los Angeles basin at Moderate until Friday 4 AM and High after that"
+  },
+  "limitations": "Drawn for wide areas: the chance is for anywhere within 25 miles of a place, not for a street or a building.",
+  "adapter": "server/src/adapters/env/_warnings.ts"
  }
 ]

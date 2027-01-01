@@ -74,3 +74,21 @@ describe('looking at several places at once', () => {
     const [[x, y]] = seen(r, at, P); expect(x).toBeGreaterThan(room[0] - 20); expect(x).toBeLessThan(room[2] + 20); expect(y).toBeGreaterThan(room[1] - 20); expect(y).toBeLessThan(room[3] + 20);
   });
 });
+
+describe('a panel over the map', () => {
+  beforeEach(() => vi.resetModules()); afterEach(() => vi.unstubAllGlobals());
+  const flat = () => 0, corners = async () => { const [{ BOUNDS: b }, { toX, toZ }] = await Promise.all([import('../shared/model.ts'), import('../shared/geo.ts')]); return { e: toX(b.east), w: toX(b.west), s: toZ(b.south), n: toZ(b.north) }; };
+  /** Pull the map over until it goes no farther. */
+  const drag = (r: any, mouse: any, dx: number, dy: number) => { for (let k = 0; k < 14; k++) { mouse('down', 500, 400); for (let i = 1; i <= 10; i++) { mouse('move', 500 + dx * i, 400 + dy * i); r.update(1 / 60); } mouse('up', 500 + dx * 10, 400 + dy * 10); for (let i = 0; i < 90; i++) r.update(1 / 60); } };
+  for (const az of [0, 90, 215]) it(`hides nothing that cannot be brought out from under it, looking toward ${az}`, async () => {
+    const { r, mouse, at } = await rig(flat, { x: 0, z: 0, dist: 100000, az, tilt: 58 }), b = await corners(), a = (az * Math.PI) / 180, mid = [(b.w + b.e) / 2, (b.n + b.s) / 2], X = (b.e - b.w) / 2, Z = (b.s - b.n) / 2, right = [Math.cos(a), Math.sin(a)], t = Math.min(X / Math.max(1e-9, Math.abs(right[0])), Z / Math.max(1e-9, Math.abs(right[1])));
+    r.cover.right = 334; r.goal.dist = r.far(); for (let i = 0; i < 240; i++) r.update(1 / 60); drag(r, mouse, -30, 0); expect(at(new THREE.Vector3(mid[0] + right[0] * t, 0, mid[1] + right[1] * t))[0]).toBeLessThan(W - 334);
+  });
+  it('covers the lower half of a phone without hiding the south', async () => {
+    const { r, mouse, at } = await rig(flat, { x: 0, z: 0, dist: 100000, az: 0, tilt: 58 }), b = await corners(); r.cover.bottom = H / 2; r.goal.dist = r.far(); for (let i = 0; i < 240; i++) r.update(1 / 60); drag(r, mouse, 0, -30); expect(at(new THREE.Vector3((b.w + b.e) / 2, 0, b.s))[1]).toBeLessThan(H / 2);
+  });
+  it('goes back to the whole map when it closes, and puts a place in the middle of the free part', async () => {
+    const { r, mouse, at } = await rig(flat, { x: 0, z: 0, dist: 100000, az: 0, tilt: 58 }); r.goal.dist = r.far(); for (let i = 0; i < 240; i++) r.update(1 / 60); drag(r, mouse, -30, 0); const most = r.pose.x; r.cover.right = 334; drag(r, mouse, -30, 0); expect(r.pose.x).toBeGreaterThan(most + 10000); r.cover.right = 0; for (let i = 0; i < 300; i++) r.update(1 / 60); expect(Math.abs(r.pose.x - most)).toBeLessThan(100);
+    r.cover.right = 334; r.snap(r.beside({ x: 9000, z: -4000, dist: 9000, az: 40, tilt: 50 })); for (let i = 0; i < 60; i++) r.update(1 / 60); const [x, y] = at(new THREE.Vector3(9000, 0, -4000)); expect(x).toBeCloseTo((W - 334) / 2, 0); expect(Math.abs(y - H / 2)).toBeLessThan(40);
+  });
+});

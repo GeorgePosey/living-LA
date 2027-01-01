@@ -19,6 +19,8 @@ const whole = (km: number) => { const n = Math.max(1, Math.round(METRIC ? km : k
 const ALERT: Record<string, string> = { green: 'The USGS rated deaths and damage unlikely.', yellow: 'The USGS rated some deaths or damage possible.', orange: 'The USGS rated deaths or serious damage likely.', red: 'The USGS rated many deaths or severe damage likely.' };
 export const levelOf = (m: number) => LEVELS[Math.min(LEVELS.length - 1, Math.max(0, Math.floor(m + 0.5) - 1))];
 
+/** To where most of the map lies beside the panel, unless one is that far off already: one street shows one color. */
+export function stepBack(en: Engine) { const r = en.rig; r.measure(); const all = { x: 0, z: -8000, az: 0, tilt: 58 }, dist = 170000 / (1 - r.cover.right / en.canvas.clientWidth); if (r.goal.dist < 60000) r.flyTo(r.beside({ ...all, dist: Math.min(dist, r.far({ ...all, dist })) })); }
 /** The earthquakes of the Analysis panel: a slider of the recent ones, the great ones from before, and what each did. */
 export class QuakePanel {
   readonly name = WORDS?.name ?? 'Earthquakes'; readonly about = WORDS?.about ?? 'How hard recent earthquakes shook each place'; private el = h('div', { class: 'qe' }); private bar = h('div', { class: 'qbar' }); private big = h('div', { class: 'qp' });
@@ -33,8 +35,7 @@ export class QuakePanel {
   aimed(x: number, z: number) { if (!this.w?.placing) return false; if (!this.pane!.place(x, z)) this.note(`No main fault there. ${this.ask()}`); return true; }
   private ask() { return `${matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click'} a light red zone to choose where it starts`; }
   private tabs(): Node[] { return this.w?.meta ? [h('div', { class: 'seg', role: 'tablist' }, ...([['past', 'Looking back'], ['whatif', 'What if']] as const).map(([k, t]) => h('button', { role: 'tab', class: this.tab === k ? 'on' : '', 'aria-selected': String(this.tab === k), onclick: () => { if (this.tab === k) return; this.tab = k; this.w!.aim(false); document.body.classList.remove('aiming', 'aimfull'); void this.q.show(null); this.render(); this.note(); } }, t)))] : []; }
-  /** From where the whole of the map is in view: one street shows one color. */
-  private stepBack() { const r = this.en.rig, all = { x: 0, z: 0, az: 0, tilt: 58 }; if (r.goal.dist < 60000) r.flyTo({ ...all, dist: Math.min(150000, r.far({ ...all, dist: 150000 })) }); }
+  private stepBack() { stepBack(this.en); }
   /** Another one: from where its star, what breaks and the areas most at risk are in view beside the panel. One's own starts where one looks; the map moves only if the panel covers that. */
   private look(s: Shown) {
     const c = this.en.canvas, [l, t, r, b] = this.free(), at = this.q.at(s.q), m = U.uHeightBox.value, on = ([x, n]: readonly [number, number]): [number, number] => [Math.min(m.x + m.z, Math.max(m.x, x)), Math.min(m.y + m.w, Math.max(m.y, -n))], T = this.w!.towns();
@@ -61,7 +62,7 @@ export class QuakePanel {
     const where = q.from ? `${whole(q.from[0])} ${compass(q.from[1])} of ${q.from[2]}` : q.near ?? '', link = q.said && safeUrl(q.said[1]);
     this.el.replaceChildren(...([
       h('h3', { class: 'qh' }, this.title(q), h('small', {}, q.past ? `Magnitude ${q.m.toFixed(1)}, ${day(q.t)}` : `${day(q.t)}, ${new Date(q.t).toLocaleTimeString(LOCALE, { timeZone: CITY.tz, ...HM })}`)),
-      h('p', {}, `It began ${where}, ${whole(q.deep)} deep.${at.on ? ' ' : ` That is ${whole(at.past / 1000)} past the edge of this map.`}`, at.on ? h('button', { class: 'qgo', onclick: () => this.en.rig.flyTo({ x: at.x, z: at.z, dist: Math.min(this.en.rig.goal.dist, 16000) }) }, 'Go there') : null),
+      h('p', {}, `It began ${where}, ${whole(q.deep)} deep.${at.on ? ' ' : ` That is ${whole(at.past / 1000)} past the edge of this map.`}`, at.on ? h('button', { class: 'qgo', onclick: () => this.en.rig.flyTo(this.en.rig.beside({ ...this.en.rig.goal, x: at.x, z: at.z, dist: Math.min(this.en.rig.goal.dist, 16000) })) }, 'Go there') : null),
       q.note ? h('p', {}, `${q.note} `, link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, `Source: ${q.said![0]}`) : null) : null,
       !q.note && !q.past ? h('p', {}, ALERT[q.alert ?? ''] ?? 'The USGS did not rate its damage.') : null,
       q.felt ? h('p', {}, `${q.felt.toLocaleString(LOCALE)} people told the USGS they felt it.`) : null,

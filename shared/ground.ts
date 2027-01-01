@@ -36,7 +36,7 @@ const soils = new Map<number, ReturnType<typeof soilOf>>(); const soil = (v: num
 
 /** The four formulas for one earthquake: give it how far a place is from what breaks and the ground there (m/s), and it gives the shaking. */
 export function shaker(M: number, f: { rake: number; deep: number; z: readonly [number, number]; dip: number; wide: number }) {
-  const up = f.rake > 30 && f.rake < 150, slant = f.dip < 90, cos = slant ? Math.cos(f.dip * rad) : 0, top = f.z[0], out = f.wide * cos, dm = M - ASK.m1, ch = Math.cosh(2 * Math.max(M - 4.5, 0));
+  const up = f.rake > 30 && f.rake < 150, lift = f.rake >= 30 && f.rake <= 150, /* Chiou and Youngs count a slip of just 30 or 150 as upward, the others do not */ slant = f.dip < 90, cos = slant ? Math.cos(f.dip * rad) : 0, top = f.z[0], out = f.wide * cos, dm = M - ASK.m1, ch = Math.cosh(2 * Math.max(M - 4.5, 0));
   // Abrahamson, Silva and Kamai
   const aM = four((i) => ASK.a1[i] + (dm <= 0 ? ASK.a4 : ASK.a5) * dm + ASK.a8[i] * (8.5 - M) ** 2 + ASK.a15[i] * clip(top / 20, 0, 1)), aR = four((i) => ASK.a2[i] + ASK.a3 * dm), rock = four((i) => askSoil(1180, i)!);
   const over = (Math.min(90 - f.dip, 60) / 45) * (M <= 5.5 ? 0 : M < 6.5 ? 1 + 0.2 * (M - 6.5) - 0.8 * (M - 6.5) ** 2 : 1 + 0.2 * (M - 6.5)) * clip(1 - top ** 2 / 100, 0, 1);
@@ -46,8 +46,8 @@ export function shaker(M: number, f: { rake: number; deep: number; z: readonly [
   const cM = four((i) => CB.c0[i] + CB.c1[i] * M + CB.c2[i] * Math.max(M - 4.5, 0) + CB.c3[i] * Math.max(M - 5.5, 0) + CB.c4[i] * Math.max(M - 6.5, 0) + clip(f.deep - 7, 0, 13) * (CB.c17[i] + (CB.c18[i] - CB.c17[i]) * clip(M - 5.5, 0, 1)) + CB.c19[i] * f.dip * clip(5.5 - M, 0, 1)), cR = four((i) => CB.c5[i] + CB.c6[i] * M), cRock = cbSoil(1100, 0);
   const cH = four((i) => (M <= 5.5 || top > 16.66 ? 0 : CB.c10[i] * Math.min(M - 5.5, 1) * (1 + CB.a2[i] * (M - 6.5)) * (1 - 0.06 * top) * ((90 - f.dip) / 45))), far = 62 * M - 350;
   // Chiou and Youngs
-  const yTop = top - (up ? Math.max(2.704 - 1.226 * Math.max(M - 5.849, 0), 0) : Math.max(2.673 - 1.136 * Math.max(M - 4.97, 0), 0)) ** 2;
-  const yM = four((i) => CY.c1[i] + (up ? CY.c1a * (1 - 1 / ch) : 0) + CY.c2 * (M - 6) + ((CY.c2 - CY.c3[i]) / CY.cn[i]) * Math.log(1 + Math.exp(CY.cn[i] * (CY.cm[i] - M))) + (CY.c7[i] + CY.c7b[i] / ch) * yTop + (CY.c11b[i] / ch) * cos * cos), yN = four((i) => CY.c5[i] * Math.cosh(CY.c6[i] * Math.max(M - CY.chm[i], 0))), yR = four((i) => CY.g1[i] + CY.g2[i] / Math.cosh(Math.max(M - CY.g3[i], 0)));
+  const yTop = top - (lift ? Math.max(2.704 - 1.226 * Math.max(M - 5.849, 0), 0) : Math.max(2.673 - 1.136 * Math.max(M - 4.97, 0), 0)) ** 2;
+  const yM = four((i) => CY.c1[i] + (lift ? CY.c1a * (1 - 1 / ch) : 0) + CY.c2 * (M - 6) + ((CY.c2 - CY.c3[i]) / CY.cn[i]) * Math.log(1 + Math.exp(CY.cn[i] * (CY.cm[i] - M))) + (CY.c7[i] + CY.c7b[i] / ch) * yTop + (CY.c11b[i] / ch) * cos * cos), yN = four((i) => CY.c5[i] * Math.cosh(CY.c6[i] * Math.max(M - CY.chm[i], 0))), yR = four((i) => CY.g1[i] + CY.g2[i] / Math.cosh(Math.max(M - CY.g3[i], 0)));
   const o = [0, 0, 0, 0], { log, exp, sqrt } = Math;
   /** jb: from the ground above the break, rup: from the break itself, x: across the fault from its upper edge, more than 0 on the side it slopes to; km. */
   return (jb: number, rup: number, x: number, v: number): Shaking => {

@@ -24,8 +24,10 @@ export const RISK: { name: string; least: number; css: string; means: string }[]
 ];
 /** The rain of a whole storm that is over, mm from which each color begins: 1, 2, 3, 4, 6, 8 and 10 inches, or as many times 25 mm. */
 export const SOAK: { from: number; css: string }[] = ([[1, '#cdeef0'], [2, '#86d3d6'], [3, '#3fa9cf'], [4, '#2f6fc0'], [6, '#4038ac'], [8, '#7a25a8'], [10, '#c0148a']] as const).map(([n, css]) => ({ from: n * (METRIC ? 25 : 25.4), css }));
-/** The same as a place on a scale, whole numbers where a color begins. */
-export function soakAt(mm: number) { const k = bandOf(mm, SOAK); if (!k) return Math.max(0, mm / SOAK[0].from); const a = SOAK[k - 1].from, b = SOAK[k]?.from ?? a * 2; return k + Math.min(0.999, (mm - a) / (b - a)); }
+/** The rain of one day of the forecast, in the same colors with smaller steps, for a day brings less than a whole storm: 0.1, 0.5, 1, 2, 3, 4 and 6 inches, or 2.5, 10, 25, 50, 75, 100 and 150 mm. */
+export const FALL: { from: number; css: string }[] = (METRIC ? [2.5, 10, 25, 50, 75, 100, 150] : [0.1, 0.5, 1, 2, 3, 4, 6].map((n) => n * 25.4)).map((from, i) => ({ from, css: SOAK[i].css }));
+/** Either as a place on its scale, whole numbers where a color begins. */
+export function soakAt(mm: number, S = SOAK) { const k = bandOf(mm, S); if (!k) return Math.max(0, mm / S[0].from); const a = S[k - 1].from, b = S[k]?.from ?? a * 2; return k + Math.min(0.999, (mm - a) / (b - a)); }
 /** How high the risk is at a place on one of its days: 0 under the first step, else its number from 1. */
 export function riskAt(d: RiskDay, lon: number, lat: number) { let top = 0; for (const a of d.areas) { if (a.level <= top) continue; let on = false; for (const r of a.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > lat !== r[j][1] > lat && lon < ((r[j][0] - r[i][0]) * (lat - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; if (on) top = a.level; } return top; }
 /** The same for a whole grid at once, row by row from the north: a place for every `d` degrees from `w` and `n`. */
@@ -51,6 +53,9 @@ export function rareAt(mm: number, r: ArrayLike<number>, years: number[], o = 0)
 }
 /** Which of the study's floods rain this rare brings: -1 none, else its number. */
 export const floodAt = (rare: number, floods: { years: number }[]) => { let k = -1; floods.forEach((f, i) => { if (rare >= bandOf(f.years, RARE)) k = i; }); return k; };
+/** One day of the rain forecast: from when to when, and mm at each of its points. Those that are over are left out. */
+export interface RainDay { from: number; to: number; mm: number[] }
+export const rainDays = (f: RainAhead, now: number): RainDay[] => f.days.map((from, i) => ({ from, to: f.days[i + 1] ?? f.to, mm: f.mm[i] })).filter((d) => d.to > now);
 /** The most rain expected in any 24 hours at a place, between the points of the forecast, mm. */
 export function aheadAt(f: RainAhead, lon: number, lat: number, v: number[] = f.peak) {
   const u = Math.min(f.nx - 1, Math.max(0, ((lon - f.w) / (f.e - f.w)) * (f.nx - 1))), w = Math.min(f.ny - 1, Math.max(0, ((lat - f.s) / (f.n - f.s)) * (f.ny - 1))), i = Math.min(f.nx - 2, Math.floor(u)), j = Math.min(f.ny - 2, Math.floor(w)), a = u - i, b = w - j, k = j * f.nx + i;

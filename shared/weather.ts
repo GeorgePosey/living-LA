@@ -123,7 +123,7 @@ export class Field {
   }
 }
 
-/** The rain that is forecast at points across the map, rows from the south, columns from the west, from `t`, when it was asked for, to `to`: mm on each day of the calendar here (`days`, when each begins), the most in any 24 hours and when those begin, and for each step of the forecast when it begins and ends and the average over the map. */
+/** The rain that is forecast at points across the map, rows from the south, columns from the west, from `t`, when it was asked for, to `to`: mm on each of the Weather Service's days, which run from 12:00 to 12:00 UTC as on its flood risk map (`days`, when each begins: the first at `t`; the last may end early, at `to`), the most in any 24 hours and when those begin, and for each step of the forecast when it begins and ends and the average over the map. */
 export interface RainAhead { t: number; to: number; w: number; s: number; e: number; n: number; nx: number; ny: number; days: number[]; mm: number[][]; peak: number[]; when: number[]; steps: [number, number, number][] }
 /**
  * The National Weather Service's flood risk map, its Excessive Rainfall Outlook: for each of the coming days from when to when it holds, when it was drawn (0: not said), and where

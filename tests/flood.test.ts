@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, RISK, rainOf, rareAt, riskAt, riskGrid, yearsOf, SOAK, soakAt } from '../shared/flood.ts';
+import { aheadAt, bandOf, DEEP, FALL, floodAt, HURT, rainDays, RARE, RISK, rainOf, rareAt, riskAt, riskGrid, yearsOf, SOAK, soakAt } from '../shared/flood.ts';
 import { floodWarnings, riskDay } from '../server/src/adapters/env/_warnings.ts';
 import { rainSteps, rainToCome, wettest } from '../server/src/adapters/env/_weathermap.ts';
 import { CENTER } from '../shared/model.ts';
+import * as THREE from 'three';
 
 const Y = [2, 5, 10, 25, 50, 100, 200, 500, 1000], R = [600, 850, 1050, 1330, 1550, 1780, 2020, 2350, 2620], FL = [{ years: 19.5 }, { years: 99.5 }];
 
@@ -37,8 +38,8 @@ describe('the rain ahead', () => {
     expect(() => rainSteps(xml(ONE, TWO), 3)).toThrow(/3 places, got 2/); expect(() => rainSteps('<html>busy</html>', 2)).toThrow(); expect(() => rainSteps(xml(ONE, ['1']), 2)).toThrow();
   });
   it('counts what is still to come, by day here, and the wettest 24 hours', () => {
-    const now = Date.UTC(2026, 11, 31, 21, 20), f = rainToCome(rainSteps(xml(ONE, TWO), 2), now, 'America/Los_Angeles'); // 1:20 PM, in the first step: the three hours from 1 PM are left of it
-    expect(f.to).toBe(Date.UTC(2027, 0, 2, 6)); expect(f.days).toEqual([Date.UTC(2026, 11, 31, 21), Date.UTC(2027, 0, 1, 8)]); expect(f.mm.map((d) => d[0])).toEqual([30 + 12 + 24 / 3, 16 + 0 + 6 + 30]); expect(f.peak[0]).toBe(30 + 12 + 24 + 3); expect(f.when[0]).toBe(Date.UTC(2026, 11, 31, 21)); expect(f.peak[1]).toBe(6); expect(f.steps[0]).toEqual([Date.UTC(2026, 11, 31, 21), Date.UTC(2027, 0, 1, 0), 15]); expect(f.steps.at(-1)).toEqual([Date.UTC(2027, 0, 2, 0), Date.UTC(2027, 0, 2, 6), 18]);
+    const now = Date.UTC(2026, 11, 31, 21, 20), f = rainToCome(rainSteps(xml(ONE, TWO), 2), now); // 1:20 PM, in the first step: the three hours from 1 PM are left of it
+    expect(f.to).toBe(Date.UTC(2027, 0, 2, 6)); expect(f.days).toEqual([Date.UTC(2026, 11, 31, 21), Date.UTC(2027, 0, 1, 12)]); expect(f.mm.map((d) => d[0])).toEqual([30 + 12 + 24, 0 + 6 + 30]); const D = rainDays(f as any, now); expect(D.map((d) => [d.from, d.to])).toEqual([[f.days[0], f.days[1]], [f.days[1], f.to]]); expect(rainDays(f as any, f.days[1]).map((d) => d.to)).toEqual([f.to]); expect(f.peak[0]).toBe(30 + 12 + 24 + 3); expect(f.when[0]).toBe(Date.UTC(2026, 11, 31, 21)); expect(f.peak[1]).toBe(6); expect(f.steps[0]).toEqual([Date.UTC(2026, 11, 31, 21), Date.UTC(2027, 0, 1, 0), 15]); expect(f.steps.at(-1)).toEqual([Date.UTC(2027, 0, 2, 0), Date.UTC(2027, 0, 2, 6), 18]);
   });
   it('lies between the points of the forecast, and holds at the edge of the map', () => {
     const f = { w: -119, e: -118, s: 34, n: 35, nx: 2, ny: 2, peak: [0, 10, 20, 30] } as any; expect(aheadAt(f, -118.5, 34.5)).toBeCloseTo(15); expect(aheadAt(f, -118, 34)).toBeCloseTo(10); expect(aheadAt(f, -119, 35)).toBeCloseTo(20); expect(aheadAt(f, -100, 80)).toBeCloseTo(30);
@@ -114,7 +115,13 @@ describe('floods over the map', () => {
   });
   it('opens on the day with the most risk, and keeps to the one that is chosen', async () => {
     const { F } = await make(), at = (from: number, level: number) => ({ from, to: from + 1, issued: 1, areas: level ? [{ level, rings: [[[-180, -90], [180, -90], [180, 90], [-180, 90]] as [number, number][]] }] : [] }); let days = [at(1, 3), at(2, 4), at(3, 4)]; F.risk = () => ({ t: 0, days });
-    expect(F.day!.from).toBe(2); F.setDay(days[0]); expect(F.day!.from).toBe(1); expect(F.riskOf(F.day!, 0, 0)).toBe(3); days = days.slice(1); expect(F.day!.from).toBe(2);
+    expect(F.day!.from).toBe(2); F.setDay(days[0].to); expect(F.day!.from).toBe(1); expect(F.riskOf(F.day!, 0, 0)).toBe(3); days = days.slice(1); expect(F.day!.from).toBe(2);
+  });
+  it('shows the rain of the day that is chosen, the same one as for the risk, and else the wettest 24 hours', async () => {
+    const { F, masks } = await make(), a = { t: 0, to: 30, w: CENTER.lon - 1, e: CENTER.lon + 1, s: CENTER.lat - 1, n: CENTER.lat + 1, nx: 2, ny: 2, days: [0, 10, 20], mm: [10, 60, 5].map((v) => Array(4).fill(v)), peak: Array(4).fill(65), when: [], steps: [] }; let now = 1; F.ahead = () => a as any; F.rains = () => rainDays(a as any, now); F.risk = () => ({ t: 0, days: [0, 10].map((from) => ({ from, to: from + 10, issued: 0, areas: [] })) });
+    const mm = () => Math.round(F.at(1, 1)!.mm); await F.show({ kind: 'ahead' }); const look = () => [masks.at(-1)[1], Math.floor(THREE.DataUtils.fromHalfFloat(masks.at(-1)[0].image.data[0]))]; expect(mm()).toBe(65); expect(look()[0]).toBe(3); F.setDay(20); expect([mm(), F.day!.to]).toEqual([60, 20]); expect(look()).toEqual([7, bandOf(60, FALL)]); // one day: how much, not how rare
+    F.setView('risk'); F.setDay(10); F.setView('rain'); expect([mm(), F.rainDay!.from]).toEqual([10, 0]);
+    now = 11; await F.show({ kind: 'ahead' }); expect([mm(), F.rainDay]).toEqual([65, undefined]); expect(look()[0]).toBe(3); F.setDay(0); expect(mm()).toBe(65); // a day that is over is let go of
   });
   it('shows a storm that is over: its rain day by day, its reports, and nothing of the study', async () => {
     const { F, masks } = await make(), city = (F as any).en.city, get = city.decode, one = { t: 0, lat: CENTER.lat, lon: CENTER.lon, mud: 0, say: 'Water on the road.' }, S = { days: 3, gauge: 'Here', least: 2.5, since: '', reports: '', claims: '', grid: F.meta!.grid, v: '1', storms: [{ id: 'a', t: 0, to: 3 * 864e5, gauge: 80, top: [90, 0, 0], floods: 1, mud: 0, claims: 0, paid: 0, sum: 0, zips: [] }, { id: 'b', t: 9 * 864e5, to: 12 * 864e5, gauge: 20, top: [20, 0, 0], floods: 0, mud: 0, claims: 0, paid: 0, sum: 0, zips: [] }] };

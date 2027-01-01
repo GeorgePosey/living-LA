@@ -80,6 +80,8 @@ export class WhatIf {
   /** Which class each building of a tile is, in the order of the tile. */
   private classes(key: string) { let p = this.kinds.get(key); if (!p) { if (this.kinds.size > 160) this.kinds.delete(this.kinds.keys().next().value!); this.kinds.set(key, (p = this.en.city.decode(`/city/whatif/k/${key}.bin?v=${this.meta!.kv}`).then(({ s }: any) => s.k as Int16Array, () => null))); } return p; }
   private put(s: Shown) { Object.assign(s.q, { sim: 1, t: 0, top: 0, by: s.harm.felt }); this.shown = s; this.draw(s); this.lay(); }
+  /** The towns are known now: sort the damage by them. */
+  placed() { if (this.shown) { this.shown.harm = this.harm(this.shown.q.m); this.lay(); } }
   private lay() { this.quakes.lay(this.shown!.q, this.mmi, this.meta!.grid, this.view === 'damage' ? this.share : undefined); this.paint(); }
   /** Which town each cell is nearest to, worked out once. */
   private nearestTowns(T: Town[]) { const G = this.meta!.grid; if (!this.town && T.length) this.town = Int16Array.from({ length: G.nx * G.ny }, (_, k) => { const x = toX(G.w + (k % G.nx) * G.d), z = toZ(G.n - Math.floor(k / G.nx) * G.d); let b = -1, bd = 1e9; T.forEach((t, i) => { const d = (t.x - x) ** 2 + (t.z - z) ** 2; if (d < bd) { bd = d; b = i; } }); return b; }); return this.town; }

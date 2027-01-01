@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
-import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, riskAt, riskGrid, soakAt, yearsOf } from '../../../shared/flood.ts';
+import { aheadAt, bandOf, DEEP, FALL, floodAt, HURT, RARE, rainOf, rareAt, riskAt, riskGrid, soakAt, yearsOf, type RainDay } from '../../../shared/flood.ts';
 import type { FloodRisk, RainAhead, RiskDay } from '../../../shared/weather.ts';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
@@ -62,8 +62,8 @@ export class Flood {
   private work() {
     const G = this.meta!.grid, N = G.nx * G.ny, s = this.scene!; if (this.rain.length !== N) { this.rain = new Float32Array(N); this.rare = new Float32Array(N); }
     if (s.kind === 'past') { const d = this.was!.d, n = this.storms!.days; for (let i = 0; i < N; i++) { let t = 0; for (let k = 0; k < n; k++) t += d[i * n + k]; this.rain[i] = t / 10; this.rare[i] = soakAt(t / 10); } this.sum = null; return; }
-    const Y = this.meta!.years, F = this.meta!.floods, { r, c, b, d, p } = this.data!, k = Y.length, a = s.kind === 'ahead' ? this.ahead() : null;
-    for (let j = 0, i = 0; j < G.ny; j++) for (let q = 0; q < G.nx; q++, i++) { const mm = s.kind === 'rain' ? s.mm : s.kind === 'study' ? rainOf(F[s.flood].years, r, Y, i * k) / 10 + 0.05 : a ? aheadAt(a, G.w + q * G.d, G.n - j * G.d) : 0; this.rain[i] = mm; this.rare[i] = s.kind === 'study' ? bandOf(F[s.flood].years, RARE) + 0.02 : rareAt(mm * 10, r, Y, i * k); }
+    const Y = this.meta!.years, F = this.meta!.floods, { r, c, b, d, p } = this.data!, k = Y.length, a = s.kind === 'ahead' ? this.ahead() : null, one = this.rainDay?.mm;
+    for (let j = 0, i = 0; j < G.ny; j++) for (let q = 0; q < G.nx; q++, i++) { const mm = s.kind === 'rain' ? s.mm : s.kind === 'study' ? rainOf(F[s.flood].years, r, Y, i * k) / 10 + 0.05 : a ? aheadAt(a, G.w + q * G.d, G.n - j * G.d, one) : 0; this.rain[i] = mm; this.rare[i] = s.kind === 'study' ? bandOf(F[s.flood].years, RARE) + 0.02 : rareAt(mm * 10, r, Y, i * k); }
     const B = DEEP.length + 1, H = HURT.length + 1, S: Sum = { deep: Array(B).fill(0), people: Array(B).fill(0), hurt: Array(H).fill(0), reach: Array(F.length + 1).fill(0), towns: [] }, T = this.towns(), near = this.nearest(T), by = new Map<number, [number, number, number]>();
     for (let i = 0; i < c.length; i++) {
       const f = floodAt(this.rare[c[i]], F), o = (i * F.length + Math.max(0, f)), t = near ? by.get(near[i]) ?? [0, 0, 0] : null; let n = 0, wet = 0, bad = 0;
@@ -77,18 +77,19 @@ export class Flood {
   private mix(A: Float32Array | ((i: number) => number), u: number, v: number) { const G = this.meta!.grid, x = Math.min(G.nx - 1.001, Math.max(0, u)), y = Math.min(G.ny - 1.001, Math.max(0, v)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, k = j * G.nx + i, g = typeof A === 'function' ? A : (q: number) => A[q]; return (g(k) * (1 - a) + g(k + 1) * a) * (1 - b) + (g(k + G.nx) * (1 - a) + g(k + G.nx + 1) * a) * b; }
   at(x: number, z: number): Place | null { if (!this.scene || (!this.data && !this.past)) return null; const G = this.meta!.grid, u = (toLon(x) - G.w) / G.d, v = (G.n - toLat(z)) / G.d, mm = this.mix(this.rain, u, v), i = Math.min(G.ny - 1, Math.max(0, Math.round(v))) * G.nx + Math.min(G.nx - 1, Math.max(0, Math.round(u))), s = this.scene; return { mm, rare: this.mix(this.rare, u, v), years: s.kind === 'past' ? 0 : s.kind === 'study' ? this.meta!.floods[s.flood].years : yearsOf(mm * 10, this.data!.r, this.meta!.years, i * this.meta!.years.length) }; }
   // ---- the Weather Service's map of the risk, a day at a time
-  /** The day looked at, by when it begins; 0 until one is chosen: then it is the one with the most risk over the map, the first of them if two are alike. */
+  /** The day looked at, by when it ends, for the rain and the risk alike; 0 until one is chosen. Then the map shows how rare the rain of each place's wettest 24 hours is, and the risk that of the day with the most of it over the map, the first of them if two are alike. */
   private chosen = 0; private grids = new Map<RiskDay, Uint8Array>();
   private risks(d: RiskDay, nx: number, ny: number) { let g = this.grids.get(d); if (!g) { const G = this.meta!.grid, days = this.risk()?.days ?? []; for (const k of this.grids.keys()) if (!days.includes(k)) this.grids.delete(k); this.grids.set(d, (g = riskGrid(d, G.w - G.d * (0.5 - 0.5 / FINE), G.n + G.d * (0.5 - 0.5 / FINE), G.d / FINE, nx, ny))); } return g; }
-  get day(): RiskDay | undefined { const D = this.risk()?.days ?? [], c = D.find((d) => d.from === this.chosen); if (c || !this.meta) return c ?? D[0]; const G = this.meta.grid, sum = (d: RiskDay) => this.risks(d, G.nx * FINE, G.ny * FINE).reduce((a, b) => a + b, 0); let top: RiskDay | undefined, most = -1; for (const d of D) { const v = sum(d); if (v > most) { most = v; top = d; } } return top; }
-  setDay(d: RiskDay) { this.chosen = d.from; if (this.scene && this.view === 'risk') this.lay(); for (const f of this.onShow) f(); }
+  get day(): RiskDay | undefined { const D = this.risk()?.days ?? [], c = D.find((d) => d.to === this.chosen); if (c || !this.meta) return c ?? D[0]; const G = this.meta.grid, sum = (d: RiskDay) => this.risks(d, G.nx * FINE, G.ny * FINE).reduce((a, b) => a + b, 0); let top: RiskDay | undefined, most = -1; for (const d of D) { const v = sum(d); if (v > most) { most = v; top = d; } } return top; }
+  /** The days of the rain forecast, and the one chosen. */ rains: () => RainDay[] = () => []; get rainDay(): RainDay | undefined { return this.chosen ? this.rains().find((d) => d.to === this.chosen) : undefined; }
+  setDay(to: number) { this.chosen = to; if (this.scene?.kind === 'ahead') { this.work(); this.lay(); } for (const f of this.onShow) f(); }
   riskOf(d: RiskDay, x: number, z: number) { return riskAt(d, toLon(x), toLat(z)); }
-  /** The picture of how rare the rain is, with what the study covers beside it; or of the risk. */
+  /** The picture of how rare the rain is, with what the study covers beside it; or of the rain of one day, or of the risk. */
   private lay() {
     const G = this.meta!.grid, nx = G.nx * FINE, ny = G.ny * FINE, at = (i: number) => (i + 0.5) / FINE - 0.5, half = THREE.DataUtils.toHalfFloat; this.covers ?? (this.fresh = true); this.covers ??= this.coverage(nx, ny); const first = this.fresh; this.fresh = false;
-    const o = (this.tex?.image.data as unknown as Uint16Array) ?? new Uint16Array(nx * ny * 2); const day = this.view === 'risk' ? this.day : undefined, g = day && this.risks(day, nx, ny); for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { o[k * 2] = half(this.view === 'risk' ? g?.[k] ?? 0 : this.mix(this.rare, at(i), at(j))); if (first) o[k * 2 + 1] = half(this.covers[k]); }
+    const o = (this.tex?.image.data as unknown as Uint16Array) ?? new Uint16Array(nx * ny * 2); const one = this.view === 'rain' && this.scene?.kind === 'ahead' && !!this.rainDay, day = this.view === 'risk' ? this.day : undefined, g = day && this.risks(day, nx, ny); for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { o[k * 2] = half(this.view === 'risk' ? g?.[k] ?? 0 : one ? soakAt(this.mix(this.rain, at(i), at(j)), FALL) : this.mix(this.rare, at(i), at(j))); if (first) o[k * 2 + 1] = half(this.covers[k]); }
     if (!this.tex) { this.tex = new THREE.DataTexture(o, nx, ny, THREE.RGFormat, THREE.HalfFloatType); this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; const x0 = toX(G.w - G.d / 2), z0 = toZ(G.n + G.d / 2); this.box.set(x0, z0, toX(G.w + (G.nx - 0.5) * G.d) - x0, toZ(G.n - (G.ny - 0.5) * G.d) - z0); }
-    this.tex.needsUpdate = true; this.quakes.mask(this.tex, 3 + ['rain', 'water', 'damage', 'risk', 'storm'].indexOf(this.view), this.box);
+    this.tex.needsUpdate = true; this.quakes.mask(this.tex, 3 + ['rain', 'water', 'damage', 'risk', 'storm'].indexOf(one ? 'storm' : this.view), this.box);
   }
   private coverage(nx: number, ny: number) { const out = new Float32Array(nx * ny); if (!this.study) return out.fill(1); /* not known yet: no stripes */ const G = this.meta!.grid, F = this.meta!.far, w = F.w / 4, h = F.h / 4, m = F.m * 4, s = this.study; for (let j = 0, k = 0; j < ny; j++) { const y = Math.floor((toZ(G.n - ((j + 0.5) / FINE - 0.5) * G.d) - F.z) / m); for (let i = 0; i < nx; i++, k++) { const x = Math.floor((toX(G.w + ((i + 0.5) / FINE - 0.5) * G.d) - F.x) / m); if (x >= 0 && y >= 0 && x < w && y < h) out[k] = s[y * w + x] / 255; } } return out; }
   /** Whether the study covers a place. */

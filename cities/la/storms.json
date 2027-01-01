@@ -1,0 +1,14 @@
+{
+  "since": "2021-10-01",
+  "days": 3,
+  "least": 2.5,
+  "gauge": ["CQT", "Downtown Los Angeles", "at USC"],
+  "offices": ["LOX", "SGX"],
+  "counties": ["06037", "06059", "06071", "06111"],
+  "names": { "2023-08-20": "Hilary" },
+  "zips": {
+    "90004": "Hancock Park", "90046": "Hollywood Hills West", "90049": "Brentwood", "90068": "Hollywood Hills", "90077": "Bel Air", "90210": "Beverly Hills",
+    "90265": "Malibu", "90272": "Pacific Palisades", "90291": "Venice", "91301": "Agoura Hills", "91403": "Sherman Oaks", "91423": "Sherman Oaks",
+    "91602": "Toluca Lake", "91604": "Studio City", "91790": "West Covina", "92397": "Wrightwood"
+  }
+}

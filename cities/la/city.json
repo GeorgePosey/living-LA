@@ -108,7 +108,7 @@
     },
     "floods": {
      "name": "Floods",
-     "about": "The flood risk in the next days, and what heavy rain could flood",
+     "about": "Past storms, the flood risk in the next days, and what heavy rain could flood",
      "by": "UC Irvine",
      "towns": ["Los Angeles", "Santa Monica", "Long Beach", "Pomona", "Santa Clarita", "Palmdale", "Anaheim"],
      "water": "These are estimates, not predictions, from a flood study by the University of California, Irvine. Each depth is the average over a lot, not the depth at the door, and the study does not show the water in the streets. In the bigger flood most water over 3.3 ft would come from rivers rising over their levees. Water under 1 inch is not counted.",
@@ -117,6 +117,10 @@
       [
        "A best effort",
        "Under Forecast, the warnings and the flood risk map are the National Weather Service’s own. Go by them for your safety. Everything under What if is a best-effort estimate of what heavy rain could flood, not a prediction and not an official map. To find out whether you need flood insurance, go by FEMA’s official maps.\n\nThe estimate joins three public sources: NOAA’s tables of how rare heavy rain is, a flood study by the University of California, Irvine, and FEMA’s flood damage method, called Hazus. The makers of the study and FEMA did not check what we did with their work."
+      ],
+      [
+       "Past storms",
+       "Looking back shows every storm since October 2021 that brought at least 2.5 inches of rain in three days to the official rain gauge for Downtown Los Angeles, which stands at USC. For each we show its three wettest days. A storm that was heavy somewhere else but not there is missing. New storms do not appear by themselves. We add them by hand.\n\nThe rain is NOAA’s daily rain map, in squares of 3 miles, and we fill in between them. In the mountains of the West, NOAA draws it from rain gauges, and between them it goes by where more rain usually falls. NOAA says its peaks can be up to 3 miles off. We compared it with 57 to 74 rain gauges for each storm. In the middle case the map was within 10% of the gauge. Single gauges can differ much more.\n\nThe dots are NOAA’s Storm Events Database, in NOAA’s own words, mistakes included. It lists the floods that someone reported, and a dot can be some way from the exact spot. In these storms three out of four reports came from the police, and most are about roads. A place without a dot may have flooded too. The reports come out about three months after a storm.\n\nThe claims are from FEMA’s National Flood Insurance Program, by the day of the damage. Damage to homes without flood insurance is not in them. Claims can still be added or paid later. We list only ZIP codes with three claims or more, so that none points to a single home."
       ],
       [
        "The flood risk",

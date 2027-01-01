@@ -4,6 +4,8 @@ Best effort, not a forecast of flooding and not an official map. For safety, go 
 
 ## In short
 
+**Looking back** shows 12 storms since October 2021: the rain that was measured, the floods that were reported and the insurance claims. See "Past storms".
+
 **Forecast** shows the National Weather Service's own warnings, its flood risk map and its rain forecast. The study's floods are not shown there: most storms bring more common rain than it covers, and an empty map looked as if nothing could flood.
 
 **What if** works in four steps:
@@ -14,6 +16,19 @@ Best effort, not a forecast of flooding and not an official map. For safety, go 
 4. **What it does to buildings.** FEMA's damage curves, from Hazus 7.0.
 
 **Step 3 is partly our own link,** and the weakest part of the chain. The study's flood from rain is driven by the same NOAA tables, so there it holds. Its floods from rivers and from the sea are not driven by rain, see "What is ours".
+
+## Past storms
+
+Built by `tools/bake/storms.py` from `cities/la/storms.json`. Nothing here is modeled by us.
+
+- **Which storms:** every one since October 1, 2021 with at least 2.5 inches in three days at the official gauge for Downtown Los Angeles (station CQT, at USC), from the Regional Climate Centers. Each is shown by its three wettest days in a row; two storms are at least a day apart. The start date and the 2.5 inches are our choices. A storm that was heavy only in the mountains or only in Orange County is not listed.
+- **The rain:** NOAA's Stage IV, one day at a time, in squares of 4.8 km (3 miles), from the [National Water Prediction Service](https://water.noaa.gov/about/precipitation-data-access). Between the squares we take the rain to change evenly. A day runs from 12:00 to 12:00 UTC, which is 4 AM to 4 AM here, 5 AM in summer.
+  - *How NOAA draws it:* in the mountains west of the Continental Divide it goes by rain gauges, and between them by the long-term pattern of rain (PRISM). Its [guide](https://www.weather.gov/media/owp/operations/nwps_user_guide.pdf) warns that a place can be up to 5 km (3 miles) off, so a peak may have been miles away.
+  - *Held against gauges:* 57 to 74 per storm. In the middle case the map shows 0.90 to 1.07 times the gauge, and about half of the gauges are within 20%. At the Downtown gauge itself, February 4 to 6, 2024 was 8.5 inches and the map shows 8.1.
+  - *The highest value* of a storm is the map's, not a gauge's. The 15.3 inches near Newbury Park in the storm of November 30 to December 2, 2026 is one: gauges within about 4 miles had 8 to 10 inches. Its neighbors on the map climb evenly toward it, so it is not a broken square, but no gauge confirms it.
+- **The floods:** NOAA's [Storm Events Database](https://www.ncei.noaa.gov/stormevents/), floods, flash floods, coastal floods and debris flows that began in those days: 137 reports over the 12 storms. They are shown as NOAA words them, mistakes included. 103 of the 137 came from law enforcement, and 128 mention a road or a vehicle. An empty place is not proof that nothing flooded. Our copy is of November 19, 2026; reports come out about three months after a storm.
+- **The claims:** FEMA's [National Flood Insurance Program claims](https://www.fema.gov/openfema-data-page/fima-nfip-redacted-claims-v2), by the day of the loss, in the four counties on this map, for the three days shown. Our copy goes up to November 16, 2026. FEMA gives places only to about 11 km (0.1 degree), so we list ZIP codes, and only those with three or more. The names of the ZIP codes are ours. Paid is buildings, contents and the cost of meeting today's rules together. Claims can still be added or paid later.
+- **How it is kept up to date:** by hand. Nothing here refreshes by itself.
 
 ## The flood risk map
 
@@ -118,6 +133,7 @@ Mudflows and debris below burned hills, dams that fail, damage inside buildings,
 ## Rebuild it
 
 ```
+CITY=la PYTHONPATH=tools/bake python tools/bake/storms.py .geo .geo/analysis/city --fresh   # past storms; about 280 MB from NOAA and FEMA, needs flood.py first
 CITY=la PYTHONPATH=tools/bake python cities/la/bake/nsi.py .geo      # National Structure Inventory
 CITY=la PYTHONPATH=tools/bake python cities/la/bake/depths.py .geo   # needs the two tables from Zenodo in .geo/flood
 CITY=la PYTHONPATH=tools/bake python cities/la/bake/zones.py .geo    # FEMA's zones and the year each city joined

@@ -38,7 +38,7 @@ const NONE = /\b404\b/;
 export class Flood {
   meta: Meta | null = null; /** files the page cannot do without did not come */ lost = false; scene: Scene | null = null; view: View = 'rain'; /** what each was left at; the forecast has none until one is picked */ private kept: { ahead: View | null; if: View } = { ahead: null, if: 'water' }; /** what the forecast opens with */ opens: () => View = () => 'rain'; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; risk: () => FloodRisk | undefined = () => undefined; towns: () => Town[] = () => [];
   private data: Tables | null = null; private asked = 0; private tex: THREE.DataTexture | null = null; private box = new THREE.Vector4(); private covers: Float32Array | null = null; private fresh = false; private study: Uint8Array | null = null; /** at each cell of the grid: the rain, and how rare it is */ private rain = new Float32Array(0); private rare = new Float32Array(0); private town: Int16Array | null = null; private wait: Promise<Tables> | null = null;
-  constructor(private en: Engine, private quakes: Quakes) { en.onFrame.push(() => this.follow()); }
+  constructor(private en: Engine, private quakes: Quakes) { en.onFrame.push(() => { this.follow(); this.zoned(); }); }
   async load() { try { const r = await fetch('/city/flood/meta.json', { cache: 'no-cache' }); if (r.ok) { this.meta = (await r.json()) as Meta; const q = await fetch('/city/storms/meta.json', { cache: 'no-cache' }); if (q.ok) this.storms = (await q.json()) as Storms; } } catch { /* a city without */ } return !!this.meta; }
   // ---- storms that are over
   storms: Storms | null = null; /** the one shown: the rain of each of its days in every cell, tenths of a millimetre, and its reports */ private was: { id: string; d: Int16Array; r: Report[] } | null = null; private files = new Map<string, Promise<{ id: string; d: Int16Array; r: Report[] }>>();
@@ -137,10 +137,29 @@ export class Flood {
     const m = /(-?\d+_-?\d+):(\d+)$/.exec(id); if (!m || !this.scene) return null; const K = await this.tile(m[1]), a = this.at(x, z); if (!a) return null; if (K === 'lost') return K; const F = this.meta!.floods, f = floodAt(a.rare, F), i = +m[2]; if (!K || !(K.d[i * F.length] >= 0)) return { flood: f, d: null, name: null, p: 0 };
     return { flood: f, d: f < 0 ? 0 : K.d[i * F.length + f] / 100, name: this.meta!.names[K.t[i]] || null, p: f < 0 ? 0 : K.p[i * F.length + f] / 10 };
   }
-  // ---- FEMA's own zones, as an outline
-  zones = false; private line: THREE.Group | null = null; private lining = false;
+  /** The least rain in a day, mm, that brings each of the study's floods to a place, as the map shows it. */
+  turns(x: number, z: number): number[] { const D = this.data, M = this.meta; if (!D || !M) return []; const G = M.grid, Y = M.years, u = (toLon(x) - G.w) / G.d, v = (G.n - toLat(z)) / G.d; return M.floods.map((_, f) => { let a = 0, b = 2000; for (let i = 0; i < 16; i++) { const m = (a + b) / 2; if (floodAt(this.mix((q) => rareAt(m * 10, D.r, Y, q * Y.length), u, v), M.floods) >= f) b = m; else a = m; } return b; }); }
+  // ---- FEMA's own zones: their area in white, which the map is seen through, and a thin line around it
+  zones = false; private line: THREE.Group | null = null; private lining = false; private area: Path2D | null = null; private wide: THREE.CanvasTexture | null = null; private close: { t: THREE.CanvasTexture; side: number; x: number; z: number } | null = null; private still = { x: 0, z: 0, dist: 0, since: 0 };
   async outline(on: boolean) {
-    this.zones = on; if (this.line) { this.line.visible = on; return; } if (!on || this.lining) return; this.lining = true;
-    try { const { x, n, k } = await this.get('zones'), L: number[][] = []; for (let i = 0, a = 0; i < k.length; a += k[i++]) { const l: number[] = []; for (let q = a; q < a + k[i]; q++) l.push(x[q] | 0, n[q] | 0); /* the reader knows whole numbers of four bytes without a sign only */ L.push(l); } this.line = drawn(L, [], '#ffffff', (a, b) => this.en.city.height(a, b), isPhone() ? [[2, 0.95]] : [[3.6, 0.6, '#1b1030'], [1.6, 0.98]], 150); this.line.visible = this.zones; this.en.scene.add(this.line); } catch (e) { console.warn('flood zones', e); this.zones = false; for (const f of this.onShow) f(); } this.lining = false;
+    this.zones = on; if (!on || this.area || this.lining) return; this.lining = true;
+    try {
+      const { x, n, k } = await this.get('zones'), P = new Path2D(), L: number[][] = [], X = x as Int32Array, N = n as Int32Array, edge = [Infinity, -Infinity, Infinity, -Infinity]; for (let i = 0; i < X.length; i++) { const e = X[i] | 0, q = N[i] | 0; /* the reader knows whole numbers of four bytes without a sign only */ if (e < edge[0]) edge[0] = e; if (e > edge[1]) edge[1] = e; if (q < edge[2]) edge[2] = q; if (q > edge[3]) edge[3] = q; }
+      for (let i = 0, a = 0; i < k.length; a += k[i++]) { let l: number[] = []; for (let q = a; q < a + k[i]; q++) { const e = X[q] | 0, m = N[q] | 0; if (q === a) P.moveTo(e, -m); else { P.lineTo(e, -m); const e0 = X[q - 1] | 0, m0 = N[q - 1] | 0; /* no line where the map itself ends */ if ((e === e0 && (e === edge[0] || e === edge[1])) || (m === m0 && (m === edge[2] || m === edge[3]))) { if (l.length > 2) L.push(l); l = []; } } l.push(e, m); } P.closePath(); if (l.length > 2) L.push(l); }
+      this.line = drawn(L, [], '#ffffff', (a, b) => this.en.city.height(a, b), [[1.3, 0.98]], 150); this.line.visible = false; this.en.scene.add(this.line); this.area = P;
+      const b = U.uHeightBox.value, w = isPhone() ? 2048 : 4096, c = this.picture(null, b.x, b.y, b.z, w, Math.round((w * b.w) / b.z)); this.wide = c; U.uZn.value = c; U.uZnBox.value.copy(b); U.uZnAt.value.x = b.z / w;
+    } catch (e) { console.warn('flood zones', e); this.zones = false; for (const f of this.onShow) f(); } this.lining = false;
+  }
+  /** The zones within a part of the map as a picture: red inside, black outside. */
+  private picture(t: THREE.CanvasTexture | null, x: number, z: number, side: number, w: number, h: number) {
+    const c = (t?.image as HTMLCanvasElement | undefined) ?? Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d')!, k = w / side; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.setTransform(k, 0, 0, k, -x * k, -z * k); g.fillStyle = '#f00'; g.fill(this.area!, 'evenodd');
+    if (!t) { t = new THREE.CanvasTexture(c); t.format = THREE.RedFormat; t.flipY = false; t.minFilter = THREE.LinearMipmapLinearFilter; } t.needsUpdate = true; return t;
+  }
+  /** Seen with the forecast and with any rain one picks, not with a storm that is over nor once the flood is cleared from the map. Near the ground a finer picture follows the view, redrawn when it comes to rest or nears the edge of the last. */
+  private zoned() {
+    const on = this.zones && !!this.area && !!this.scene && this.scene.kind !== 'past'; if (this.line) { this.line.visible = on; if (on) for (const m of this.line.children) ((m as THREE.Mesh).material as THREE.LineBasicMaterial).color.setScalar(1 + 2 * (1 - U.uNight.value)); /* by day white needs more light than the ground has */ } U.uZnAt.value.z = on ? 1 : 0; if (!on) return;
+    const p = this.en.rig.focus, d = this.en.rig.pose.dist, s = this.still, now = performance.now(), side = 1000 * 2 ** Math.max(1, Math.round(Math.log2(d / 450))), c = this.close; if (Math.hypot(p.x - s.x, p.z - s.z) > d * 0.01 || Math.abs(d - s.dist) > d * 0.01) { s.x = p.x; s.z = p.z; s.dist = d; s.since = now; }
+    const w = isPhone() ? 1024 : 2048; if (side / w > U.uZnAt.value.x * 0.7) { U.uZnAt.value.y = 0; return; } const off = c ? Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)) / c.side : 1, far = !c || c.side !== side || off > 0.12; if (!far || (now - s.since < 150 && c && off < 0.3 && c.side >= side / 2 && c.side <= side * 4)) { if (c) U.uZnAt.value.y = c.side / w; return; }
+    const t = this.picture(c?.t ?? null, p.x - side / 2, p.z - side / 2, side, w, w); this.close = { t, side, x: p.x, z: p.z }; U.uZnN.value = t; U.uZnNBox.value.set(p.x - side / 2, p.z - side / 2, side, side); U.uZnAt.value.y = side / w;
   }
 }

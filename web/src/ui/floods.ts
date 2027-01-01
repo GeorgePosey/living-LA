@@ -21,7 +21,7 @@ export const often = (y: number) => { if (y < 2) return 'more often than every 2
 const span = (y: number) => (y < 2 ? 'Under 2 years' : y >= 999 ? 'Over 1,000 years' : often(y).replace('about once in ', ''));
 /** The same within a sentence. */
 const rainOut = (mm: number) => (METRIC ? `${Math.round(mm)} mm` : `${(mm / 25.4).toFixed(1)} inches`);
-const part = (n: number, of: number) => { const p = (n / Math.max(1, of)) * 100; return p <= 0 ? 'none' : p >= 100 ? 'all' : p < 1 ? 'under 1%' : p > 99 && p < 100 ? 'over 99%' : `${Math.round(p)}%`; };
+const part = (n: number, of: number) => { const p = (n / Math.max(1, of)) * 100; return p <= 0 ? 'none' : p >= 100 ? 'all' : p < 0.05 ? 'almost none' : p > 99.95 ? 'almost all' : p < 1 ? 'under 1%' : p > 99 && p < 100 ? 'over 99%' : `${Math.round(p)}%`; };
 const count = (n: number) => (n ? rough(n) : 'None');
 type Span = { from: number; to: number };
 /** A forecast older than this is not shown as one, ms. */
@@ -144,17 +144,18 @@ export class FloodPanel {
         ...((w) => (w.length ? [h('h3', {}, 'Areas most at risk'), table(['', water ? `Buildings with over ${FOOT}` : 'Buildings with over 10% damage'], w), h('p', { class: 'quiet' }, 'Buildings go by the nearest place name on the map.')] : []))(worst(water ? 'wet' : 'bad')),
         none ? null : h('p', { class: 'quiet' }, (water ? WORDS?.water : WORDS?.damage) ?? 'These are estimates, not predictions.'),
       ]),
-      h('label', { class: 'ly zone' }, h('input', { type: 'checkbox', checked: f.zones, onchange: (e: Event) => void f.outline((e.target as HTMLInputElement).checked) }), h('span', {}, 'Outline FEMA’s high-risk flood zones', h('em', {}, 'Where FEMA expects a flood with a 1% chance or more in any year. FEMA has mapped the whole area shown.'))),
+      h('label', { class: 'ly zone' }, h('input', { type: 'checkbox', checked: f.zones, onchange: (e: Event) => void f.outline((e.target as HTMLInputElement).checked) }), h('span', {}, 'Show FEMA’s high-risk flood zones', h('em', {}, 'The white areas are where FEMA expects a flood with a 1% chance or more in any year. From far off, narrow zones look like lines.'))),
     ].filter(Boolean) as Node[]));
   }
-  /** From an amount of rain to a flood on the map: what was looked up, and what came of it, with a town as an example. */
+  /** From the rain picked to what the map shows: what is matched with what, how much of the map gets which, and one town as an example. */
   private which(R: number[], all: number): Node[] {
-    const F = this.f.meta!.floods, y = F.map((q) => Math.round(1 / q.chance)), name = (i: number) => (i < 0 ? 'None' : cap(sizes(F.length)[i] ?? F[i].name)), rows = F.map((_, i) => [i === F.length - 1 ? `${y[i]} years or more` : `${y[i]} to ${y[i + 1]} years`, name(i), cap(part(R[i + 1], all))]).reverse();
-    const E = this.known().filter((t) => this.f.covered(t.x, t.z)).flatMap((t) => { const a = this.f.at(t.x, t.z); return a ? [{ t, a, f: floodAt(a.rare, F) }] : []; }), e = E.find((q) => q.f >= 0) ?? E[0];
-    return [h('h3', {}, 'How the rain leads to this map'), h('p', {}, `An amount of rain does not say where it will flood. For that we use maps from ${this.made()}. They show example floods: ${this.kinds()}.`), h('p', {}, 'For each place we look up how rare this much rain is there, and show the flood that goes with it:'),
-      table(['This rain falls there about once in', 'Flood shown', 'Share of buildings'], [...rows, [`Under ${y[0]} years`, 'None', cap(part(R[0], all))]], undefined, 'why'),
-      ...(e ? [h('p', {}, `For example, take ${rainOut(e.a.mm)} of rain in ${e.t.n}. That much falls there ${often(e.a.years)}, so ${e.f < 0 ? 'no flood is shown there' : `the map shows the ${this.flood(e.f)} there`}.`)] : []),
-      h('p', { class: 'quiet' }, 'The study did not model any one storm, so a real flood will look different. Streets and low spots can flood in much less rain. Where the rain is rarer than the flood shown, the real flood could be worse.')];
+    const F = this.f.meta!.floods, y = F.map((q) => Math.round(1 / q.chance)), n = F.map((q, i) => sizes(F.length)[i] ?? q.name), name = (i: number) => (i < 0 ? 'No flood' : cap(this.flood(i))), rows = F.map((_, i) => [i === F.length - 1 ? `${y[i]} years or more` : `${y[i]} to ${y[i + 1]} years`, name(i), cap(part(R[i + 1], all))]).reverse();
+    const t = this.known().find((q) => this.f.covered(q.x, q.z)), a = t && this.f.at(t.x, t.z), at = t ? this.f.turns(t.x, t.z).map((mm) => (METRIC ? Math.ceil(mm) : Math.ceil(mm / 2.54) * 2.54)) : [], got = a ? floodAt(a.rare, F) : -1, num = (mm: number) => inches(mm), mine = (i: number, v: string) => (i === got ? h('b', {}, v) : v);
+    const steps = at.length ? [-1, ...F.keys()].map((i) => [mine(i, i < 0 ? `Under ${rainSays(at[0])}` : i === F.length - 1 ? `${rainSays(at[i])} or more` : `${num(at[i])} to ${rainSays(at[i + 1])}`), mine(i, name(i))]).reverse() : [];
+    return [h('h3', {}, 'How your rain level becomes this map'), h('p', {}, `We match the rain you picked to one of ${['', 'two', 'three', 'four'][F.length] ?? F.length + 1} results at each place: no flood, ${n.map((q) => `the ${q} flood`).join(' or ')}. ${F.length === 2 ? 'Both' : 'The'} floods come from ${this.made()}. ${n.map((q, i) => (i ? `the ${q} one about once in ${y[i]} years` : `The ${q} one happens about once in ${y[i]} years`)).join(', ')}.`), h('p', {}, `Which one a place gets depends on how rare ${rainOut(this.f.mm)} in one day is there:`),
+      table(['It falls there about once in', 'The map shows', 'Share of buildings'], [...rows, [`Under ${y[0]} years`, name(-1), cap(part(R[0], all))]], undefined, 'why'),
+      ...(steps.length ? [h('p', {}, `For example, in ${t!.n}:`), table(['Rain you pick', 'The map shows'], steps, undefined, 'why'), h('p', {}, `You picked ${rainOut(this.f.mm)}, so the map shows ${got < 0 ? 'no flood' : `the ${this.flood(got)}`} in ${t!.n}. Any other amount in the same row gives the same result there.`)] : []),
+      h('p', { class: 'quiet' }, `The study did not model any one storm, so a real flood will look different. Streets and low spots can flood in much less rain. Rain rarer than once in ${y.at(-1)} years could flood worse than this map shows.`)];
   }
   // ------------------------------------------------------------ the Weather Service's map of the risk
   /** A day of it, which begins and ends in the small hours: "from now to 4 AM Friday". */

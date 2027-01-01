@@ -132,4 +132,4 @@ export interface RainAhead { t: number; to: number; w: number; s: number; e: num
 export interface FloodRisk { t: number; days: RiskDay[] }
 export interface RiskDay { from: number; to: number; issued: number; areas: { level: number; rings: [number, number][][] }[] }
 /** One of the National Weather Service's that has to do with floods. rank: 4 an emergency, 3 a warning, 2 a watch, 1 an advisory or statement. */
-export interface FloodWarning { event: string; where: string; /** every area by name, where `where` only counts them */ all?: string[]; rank: number; start?: number; end?: number }
+export interface FloodWarning { event: string; where: string; /** every area by name, where `where` only counts them */ all?: string[]; rank: number; start?: number; end?: number; /** in force until the service says otherwise */ open?: boolean }

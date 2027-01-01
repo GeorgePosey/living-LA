@@ -16,5 +16,6 @@ fi
 S=$(sha256sum "release/$F" | cut -d' ' -f1)
 # keep the address the tiles are published at; a new city fills it in once it has a release
 U=$(sed -n 's/^CITY_URL=//p' "$CITY_DIR/tiles.env" 2>/dev/null || true)
-printf 'CITY_FILE=%s\nCITY_SHA256=%s\nCITY_URL=%s\n' "$F" "$S" "$U" > "$CITY_DIR/tiles.env"
+L=$(grep -B1 '^CITY_LAYERS=' "$CITY_DIR/tiles.env" 2>/dev/null || true)   # the line above it says what it is
+{ printf 'CITY_FILE=%s\nCITY_SHA256=%s\n' "$F" "$S"; [ -z "$L" ] || printf '%s\n' "$L"; printf 'CITY_URL=%s\n' "$U"; } > "$CITY_DIR/tiles.env"
 ls -lh "release/$F"; echo "pinned in $CITY_DIR/tiles.env"; [ -n "$U" ] || echo "set CITY_URL in $CITY_DIR/tiles.env to where you publish the file, so others can run tools/get-city.sh"

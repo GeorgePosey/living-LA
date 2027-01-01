@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { aheadAt, bandOf, DEEP, FALL, floodAt, HURT, rainDays, RARE, RISK, SOAK, soakAt } from '../../../shared/flood.ts';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
 import { HM, LOCALE, METRIC } from '../../../shared/units.ts';
-import type { FloodRisk, FloodWarning, RainAhead } from '../../../shared/weather.ts';
+import type { FloodRisk, FloodWarning, RainAhead, RiskDay } from '../../../shared/weather.ts';
 import type { Engine } from '../engine/engine.ts';
 import type { Flood, Report, Scene, Storm, Town, View } from '../live/flood.ts';
 import { h, svg } from './dom.ts';
@@ -63,7 +63,7 @@ export class FloodPanel {
   /** The rest of it: the risk in the area on each day of the forecast; else the water on its lot, and what that does to a building of its kind. Fetched, so it comes a moment later. */
   async like(id: string, x: number, z: number): Promise<[string, string][] | null> {
     if (this.f.past) return null;
-    if (this.f.scene?.kind === 'ahead') return (this.feeds.risk()?.days ?? []).map((d): [string, string] => { const q = RISK[this.f.riskOf(d, x, z) - 1]; return [`Flash flood risk in this area, ${this.span(d)}`, q ? `${q.name}, at least ${q.least}%` : `Under ${RISK[0].least}%`]; });
+    if (this.f.scene?.kind === 'ahead') return (this.feeds.risk()?.days ?? []).map((d): [string, string] => { const q = RISK[this.f.riskOf(d, x, z) - 1]; return [`Flash flood risk in this area, ${this.span(d)}`, q ? `${q.name}, at least ${q.least}%` : this.none(d)]; });
     const b = this.f.on ? await this.f.building(id, x, z) : null; if (!b) return null; if (b === 'lost') return [['Water on its lot', 'Could not be loaded']]; if (b.d === null) return [['Water on its lot', 'Not in the study']]; if (b.flood < 0) return [['Water on its lot', 'None shown: the rain here is not rare enough to match a flood in the study']];
     const k = bandOf(b.d, DEEP), d = bandOf(b.p, HURT), R: [string, string][] = [['Water on its lot', k ? `${DEPTH[k - 1]}, the average over the lot` : LEAST]]; if (!k) return R; if (!b.name) return [...R, ['Damage', 'No record says what stands here']];
     return [...R, ['Building type', b.name], ['Damage', d ? `${HURT[d - 1].name} of the cost to replace it, estimated for this type` : 'Under 1%, estimated for this type']];
@@ -93,11 +93,19 @@ export class FloodPanel {
   tick() {
     if (!this.open() || this.tab !== 'ahead' || this.age() === this.was) return; this.rewarn(); void this.f.show(this.worth() ? { kind: 'ahead' } : null);
   }
+  /** The risk of flash floods in a line, whichever map is shown: day after day, as far as there is one. */
+  private hazard(): Node[] {
+    const r = this.feeds.risk(), now = this.feeds.now(); if (!r) return [h('p', {}, 'The flood risk map could not be loaded.')]; const D = r.days.map((d) => ({ to: d.to, n: this.f.highest(d), d })), n = D.reduce((a, q, i) => (q.n ? i + 1 : a), 0); if (!n) return [];
+    const spells = D.slice(0, n).filter((q, i) => D[i + 1]?.n !== q.n || i === n - 1), top = D.reduce((a, q) => (q.n > a.n ? q : a));
+    return [h('ul', {}, h('li', { style: `border-color:${RISK[top.n - 1].css}` }, h('b', {}, 'Flash flood risk'), `, at its highest on this map: `, ...spells.flatMap((q, i) => [i ? ', then ' : '', h('b', {}, q.n ? RISK[q.n - 1].name : this.none(q.d, !i)), ` until ${when(q.to, now)}`]), '. ', h('button', { class: 'qgo', onclick: () => { if (!this.f.day || !this.f.highest(this.f.day)) this.f.setDay(top.to); this.f.setView('risk'); } }, 'See the risk map')))];
+  }
+  /** No risk in words: what the service says, or that it says nothing of that day. */
+  private none(d: RiskDay, cap = true) { return d.issued ? `${cap ? 'U' : 'u'}nder ${RISK[0].least}%` : `${cap ? 'N' : 'n'}one listed`; }
   /** What the Weather Service warns of comes before anything worked out here. */
   private warned(): Node[] {
     this.was = this.age(); const w = this.feeds.warnings(), now = this.feeds.now(), link = h('a', { href: 'https://www.weather.gov/', target: '_blank', rel: 'noopener noreferrer' }, 'weather.gov'), stale = !w || now - w.t > STALE, L = stale ? [] : w.list.filter((q) => !q.end || q.end > now), few = L.slice(0, 3);
-    const one = (q: FloodWarning) => h('li', { class: q.rank > 2 ? 'bad' : '' }, h('b', {}, q.event), ` for ${q.where}${q.end ? `, until ${when(q.end, now)}` : ''}`, ...(q.all ? [h('details', {}, h('summary', {}, `All ${q.all.length} areas`), h('p', {}, q.all.map(cap).join(', ')))] : []));
-    return [h('div', { class: 'warned' }, h('h3', {}, 'From the National Weather Service'), stale ? h('p', {}, 'The warnings in force could not be loaded. See ', link, '.') : L.length ? h('ul', {}, ...few.map(one)) : h('p', {}, 'No flood warning, watch or advisory is in force on this map right now.'), ...(L.length > few.length ? [h('details', {}, h('summary', {}, `${L.length - few.length} more`), h('ul', {}, ...L.slice(3).map(one)))] : []), h('p', { class: 'quiet' }, 'For your safety go by these and by ', link.cloneNode(true) as Node, '.'))];
+    const one = (q: FloodWarning) => h('li', { class: q.rank > 2 ? 'bad' : '' }, h('b', {}, q.event), ` for ${q.where}${q.end ? `, until ${when(q.end, now)}` : q.open ? ', until further notice' : ''}`, ...(q.all ? [h('details', {}, h('summary', {}, `All ${q.all.length} areas`), h('p', {}, q.all.map(cap).join(', ')))] : []));
+    return [h('div', { class: 'warned' }, h('h3', {}, 'From the National Weather Service'), ...this.hazard(), stale ? h('p', {}, 'The warnings in force could not be loaded. See ', link, '.') : L.length ? h('ul', {}, ...few.map(one)) : h('p', {}, 'No flood warning, watch or advisory is in force on this map right now.'), ...(L.length > few.length ? [h('details', {}, h('summary', {}, `${L.length - few.length} more`), h('ul', {}, ...L.slice(3).map(one)))] : []), h('p', { class: 'quiet' }, 'For your safety go by these and by ', link.cloneNode(true) as Node, '.'))];
   }
   /** The forecast in words: whose it is, how far it goes and when it rains. */
   private told(): Node[] {
@@ -160,12 +168,12 @@ export class FloodPanel {
   private risky(go: (t: Town) => Node): Node[] {
     const D = this.feeds.risk()?.days ?? [], d = this.f.day; if (!D.length || !d) return [h('p', {}, 'The National Weather Service’s flood risk map could not be loaded. Try again in a few minutes.')];
     const some = d.areas.length > 0, km = METRIC ? '40 km' : '25 miles';
-    return [...this.week(D, d.to),
-      h('h3', {}, `Flash flood risk, ${this.span(d)}`), some ? table(['Risk', 'Chance', 'Flash floods'], [...RISK].reverse().map((q) => [q.name, `${q.least}%+`, q.means]), [...RISK].reverse().map((q) => q.css), 'risk') : h('p', {}, `The National Weather Service sees a chance of under ${RISK[0].least}% everywhere on this map.`),
+    return [...this.week(D, d.to), ...(this.f.beyond ? [h('p', {}, `The risk map ends at ${when(D.at(-1)!.to, this.feeds.now())}. Shown here: ${this.short(d, 'long').replace(/^To/, 'to')}.`)] : []),
+      h('h3', {}, `Flash flood risk, ${this.span(d)}`), some ? table(['Risk', 'Chance', 'Flash floods'], [...RISK].reverse().map((q) => [q.name, `${q.least}%+`, q.means]), [...RISK].reverse().map((q) => q.css), 'risk') : h('p', {}, d.issued ? `The National Weather Service sees a chance of under ${RISK[0].least}% everywhere on this map.` : 'The National Weather Service’s map lists no risk area for this day.'),
       h('p', { class: 'quiet' }, `${some ? `No color: under ${RISK[0].least}%. ` : ''}This is the chance of rain heavy enough for flash floods somewhere within ${km} of a place. It is not the chance that one street or building floods.`),
-      h('h3', {}, 'Risk on each day'), this.byTown(this.known().map((t) => [go(t), ...D.map((q) => RISK[this.f.riskOf(q, t.x, t.z) - 1]?.name ?? `Under ${RISK[0].least}%`)]), ['', ...D.map((q) => this.short(q, 'short'))], 'dy'),
+      h('h3', {}, 'Risk on each day'), this.byTown(this.known().map((t) => [go(t), ...D.map((q) => RISK[this.f.riskOf(q, t.x, t.z) - 1]?.name ?? this.none(q))]), ['', ...D.map((q) => this.short(q, 'short'))], 'dy'),
       h('p', { class: 'quiet' }, `Each day here runs from ${this.turn(D)} to the same time the next day.`),
-      h('p', { class: 'quiet' }, `The map is the National Weather Service’s own${d.issued ? `, issued at ${when(d.issued, this.feeds.now(), '2-digit')}` : ''}. It covers wide areas and does not say which streets will flood. What if shows where two example floods would stand.`)];
+      h('p', { class: 'quiet' }, `The map is the National Weather Service’s own${d.issued ? `, issued at ${when(d.issued, this.feeds.now(), '2-digit')}` : ''}. We last asked for it at ${when(this.feeds.risk()!.t, this.feeds.now(), '2-digit')}. It covers wide areas and does not say which streets will flood. What if shows where two example floods would stand.`)];
   }
   private rainy(s: Scene, go: (t: Town) => Node): Node[] {
     const T = this.f.towns().map((t) => ({ t, a: this.f.at(t.x, t.z)! })).filter((q) => q.a).sort((a, b) => b.a.rare - a.a.rare || b.a.mm - a.a.mm), some = T[0]?.a.years >= 2, ahead = s.kind === 'ahead', d = ahead ? this.f.rainDay : undefined;

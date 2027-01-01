@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aheadAt, bandOf, DEEP, FALL, floodAt, HURT, rainDays, RARE, RISK, rainOf, rareAt, riskAt, riskGrid, yearsOf, SOAK, soakAt } from '../shared/flood.ts';
-import { floodWarnings, riskDay } from '../server/src/adapters/env/_warnings.ts';
+import { floodRiskUS, floodWarnings, riskDay } from '../server/src/adapters/env/_warnings.ts';
 import { rainSteps, rainToCome, wettest } from '../server/src/adapters/env/_weathermap.ts';
 import { CENTER } from '../shared/model.ts';
 import * as THREE from 'three';
@@ -52,7 +52,14 @@ describe('warnings of the National Weather Service', () => {
   it('takes those about floods for the areas of the map, and nothing that is over, a test or called off', () => {
     expect(get(a({})).map((w) => [w.event, w.where, w.rank])).toEqual([['Flood Watch', 'Beaches', 2]]);
     expect(get(a({ event: 'Wind Advisory' }), a({ geocode: { UGC: ['CAZ999'] } }), a({ ends: at(-0.1) }), a({ status: 'Test' }), a({ messageType: 'Cancel' }))).toEqual([]);
+    // called off or replaced, though the message is marked as any other; one that is about to run out still holds
+    const v = (...does: string[]) => ({ parameters: { VTEC: does.map((d) => `/O.${d}.KLOX.FA.A.0006.000000T0000Z-270102T1200Z/`) } }); expect(get(a(v('CAN')), a(v('UPG')), a(v('CAN', 'UPG')))).toEqual([]); for (const d of ['NEW', 'CON', 'EXT', 'EXA', 'EXP']) expect(get(a(v(d)))).toHaveLength(1); expect(get(a(v('CAN', 'CON')))).toHaveLength(1);
+    // without an end: in force until told otherwise, and never until the message runs out
+    const open = { ends: null, expires: at(-0.1), parameters: { VTEC: ['/O.NEW.KLOX.FL.W.0001.270101T0000Z-000000T0000Z/'] } }; expect(get(a(open))[0]).toMatchObject({ open: true }); expect(get(a(open))[0].end).toBeUndefined(); expect(get(a({ ends: null, expires: at(3) }))[0]).not.toHaveProperty('end'); expect(get(a({ ends: null, expires: at(-0.1) }))).toEqual([]);
     expect(floodWarnings({}, area, box, now)).toEqual([]); expect(floodWarnings(null, area, box, now)).toEqual([]);
+    // one that only touches the edge of the map stays out; one that runs through a corner of it does not
+    const ring = (...r: number[][]) => ({ type: 'Polygon', coordinates: [[...r, r[0]]] }), { west: w, east: e, north: n } = box, mid = (w + e) / 2; expect(get(a({}, ring([mid - .2, n - .006], [mid + .2, n - .006], [mid + .2, n + .3], [mid - .2, n + .3])))).toEqual([]);
+    expect(get(a({}, ring([mid - .2, n - .05], [mid + .2, n - .05], [mid + .2, n + .3], [mid - .2, n + .3])))).toHaveLength(1); expect(get(a({}, ring([e - .2, n + .1], [e + .1, n - .2], [e + .1, n + .1])))).toHaveLength(1);
   });
   it('makes one line of the same thing for the same time, the gravest first', () => {
     expect(get(a({}), a({ geocode: { UGC: ['CAZ2', 'CAZ1'] } }), a({ event: 'Flash Flood Warning', geocode: { UGC: ['CAZ3'] } })).map((w) => `${w.event}: ${w.where}`)).toEqual(['Flash Flood Warning: Foothills', 'Flood Watch: Beaches and Valleys']);
@@ -77,6 +84,17 @@ describe('the flood risk map of the National Weather Service', () => {
   it('reads when a day begins and ends, and leaves out what does not reach the map', () => {
     expect([day.from, day.to, day.issued]).toEqual([Date.UTC(2027, 0, 1, 12), Date.UTC(2027, 0, 2, 12), Date.UTC(2026, 11, 31, 19, 21)]); expect(day.areas.map((a) => a.level)).toEqual([3, 4]);
     expect(riskDay({ features: [f(2, sq(-90, 40, 1))] }, box)!.areas).toEqual([]); expect(riskDay({ features: [] }, box)).toBeUndefined();
+  });
+  it('counts an outline that only just reaches the map, or runs through a corner of it, and not one beside it', () => {
+    const on = (...ring: number[][]) => riskDay({ features: [{ properties: { dn: 2, ...t }, geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]]] } }] }, box)!.areas.length;
+    expect(on([-118.5, 34.794], [-118, 34.794], [-118, 35], [-118.5, 35])).toBe(1); expect(on([-118.5, 34.81], [-118, 34.81], [-118, 35], [-118.5, 35])).toBe(0);
+    expect(on([-117.9, 35], [-117.4, 34.5], [-117.4, 35])).toBe(1); expect(on([-117.6, 35], [-117.4, 34.7], [-117.4, 35])).toBe(0); expect(on([-130, 20], [-100, 20], [-100, 50], [-130, 50])).toBe(1);
+  });
+  it('believes an empty day only when it is told so twice', async () => {
+    const area = { features: [{ properties: { dn: 4, ...t }, geometry: { type: 'Polygon', coordinates: [sq(-118.3, 34.2, 0.9)] } }] };
+    const kept = new Map<string, unknown>(); let got: any, full = true; const ctx = { json: async (u: string) => (/MapServer\/0\//.test(u) && full ? area : { features: [] }), cacheGet: (k: string) => kept.get(k), cacheSet: (k: string, v: unknown) => kept.set(k, v), env: (_: string, v: unknown) => { got = v; } } as any;
+    vi.useFakeTimers({ now: Date.parse('2027-01-01T18:00:00Z') }); try { const ask = async () => { await floodRiskUS(1, box).poll(ctx); return got.days.map((d: any) => [d.areas.length, d.issued > 0]); };
+      expect(await ask()).toEqual([[1, true]]); full = false; expect(await ask()).toEqual([[1, true]]); expect(await ask()).toEqual([[0, false]]); expect(await ask()).toEqual([[0, false]]); full = true; expect(await ask()).toEqual([[1, true]]); full = false; expect(await ask()).toEqual([[1, true]]); } finally { vi.useRealTimers(); }
   });
   it('fails on an answer it does not understand, rather than show no risk', () => { for (const d of [null, { error: { code: 500 } }, { features: [f(7, sq(-118, 34, 1))] }, { features: [{ properties: { dn: 1 }, geometry: null }] }]) expect(() => riskDay(d, box)).toThrow(); });
   it('says the level of a place, in the hole of a lower one too, and the same over a whole grid', () => {

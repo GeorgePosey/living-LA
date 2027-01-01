@@ -83,6 +83,10 @@ export class Flood {
   get day(): RiskDay | undefined { const D = this.risk()?.days ?? [], c = D.find((d) => d.to === this.chosen); if (c || !this.meta) return c ?? D[0]; const G = this.meta.grid, sum = (d: RiskDay) => this.risks(d, G.nx * FINE, G.ny * FINE).reduce((a, b) => a + b, 0); let top: RiskDay | undefined, most = -1; for (const d of D) { const v = sum(d); if (v > most) { most = v; top = d; } } return top; }
   /** The days of the rain forecast, and the one chosen. */ rains: () => RainDay[] = () => []; get rainDay(): RainDay | undefined { return this.chosen ? this.rains().find((d) => d.to === this.chosen) : undefined; }
   setDay(to: number) { this.chosen = to; if (this.scene?.kind === 'ahead') { this.work(); this.lay(); } for (const f of this.onShow) f(); }
+  /** The highest risk of a day anywhere on the map, 0 to 4. */
+  highest(d: RiskDay) { const G = this.meta?.grid; return G ? this.risks(d, G.nx * FINE, G.ny * FINE).reduce((a, b) => Math.max(a, b), 0) : Math.max(0, ...d.areas.map((a) => a.level)); }
+  /** Whether the day asked for comes after the last one of the risk map. */
+  get beyond() { return this.chosen > (this.risk()?.days.at(-1)?.to ?? Infinity); }
   riskOf(d: RiskDay, x: number, z: number) { return riskAt(d, toLon(x), toLat(z)); }
   /** The picture of how rare the rain is, with what the study covers beside it; or of the rain of one day, or of the risk. */
   private lay() {

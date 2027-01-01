@@ -19,12 +19,15 @@ export const boxOf = (e: Element) => { const r = e.getBoundingClientRect(); retu
 /** On a phone, what was chosen further down in the panel: its name at the top of what shows. */
 export const reveal = (panel: Element) => { if (onPhone()) requestAnimationFrame(() => panel.querySelector('.qh')?.scrollIntoView({ block: 'start', behavior: STILL.matches ? 'auto' : 'smooth' })); };
 
+/** How far a finger may slip, px, and still have tapped: what browsers allow. */
+const SLIP = 15;
+
 export class Sheet {
   private held: { id: number; y: number; from: number; moved: boolean; top: number; last: [number, number]; v: number } | null = null; private eat = false;
   constructor(private el: HTMLElement, /** put the panel away */ private away: () => void) {
     el.addEventListener('pointerdown', (e) => { this.eat = false; if (!onPhone() || e.button || !(e.target as Element).closest('.mh')) return; this.held = { id: e.pointerId, y: e.clientY, from: el.offsetHeight, moved: false, top: 0, last: [e.timeStamp, e.clientY], v: 0 }; });
     addEventListener('pointermove', (e) => {
-      const d = this.held; if (!d || e.pointerId !== d.id) return; const up = d.y - e.clientY; if (!d.moved && Math.abs(up) < 6) return; if (!d.moved) { d.moved = true; d.top = this.heightOf(true); }
+      const d = this.held; if (!d || e.pointerId !== d.id) return; if (!d.moved) { if (Math.abs(d.y - e.clientY) < (e.pointerType === 'mouse' ? 6 : SLIP)) return; d.moved = true; d.y = e.clientY; d.top = this.heightOf(true); } const up = d.y - e.clientY;
       const t = e.timeStamp - d.last[0]; if (t > 0) { d.v = 0.6 * ((d.last[1] - e.clientY) / t) + 0.4 * d.v; d.last = [e.timeStamp, e.clientY]; }
       el.style.height = `${Math.max(56, Math.min(d.top, d.from + up))}px`;
     });

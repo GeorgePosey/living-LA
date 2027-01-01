@@ -7,7 +7,7 @@ import type { FloodRisk, FloodWarning, RainAhead, RiskDay } from '../../../share
 import type { Engine } from '../engine/engine.ts';
 import type { Flood, Report, Scene, Storm, Town, View } from '../live/flood.ts';
 import { h, svg } from './dom.ts';
-import { boxOf } from './sheet.ts';
+import { boxOf, onPhone } from './sheet.ts';
 import { stepBack } from './quakes.ts';
 import { rough } from './whatif.ts';
 
@@ -227,7 +227,7 @@ export class FloodPanel {
   }
   /** On a phone the list and the map share the screen, so a report picked in the list only marks its dot: its words are in the list. */
   private pick(r: Report | null, again = false) {
-    const t = (r && this.tags.find((q) => q.R.includes(r))) || null; this.held = again && t === this.held && !this.bubble.hidden ? null : t; this.bubble.hidden = !this.held || (!again && matchMedia('(max-width:700px)').matches); this.tags.forEach((q) => q.el.classList.toggle('on', q === this.held)); if (!this.held) return; this.count = 0;
+    const t = (r && this.tags.find((q) => q.R.includes(r))) || null; this.held = again && t === this.held && !this.bubble.hidden ? null : t; this.bubble.hidden = !this.held || (!again && onPhone()); this.tags.forEach((q) => q.el.classList.toggle('on', q === this.held)); if (!this.held) return; this.count = 0;
     this.bubble.replaceChildren(h('button', { class: 'x', 'aria-label': 'Close', onclick: () => this.pick(null) }, svg('M6 6l12 12M18 6L6 18', 16)), ...this.held.R.flatMap((q) => [h('b', {}, `${q.mud ? 'Mud or rocks' : 'Flood'} ${this.near(q)}`), h('small', {}, `${on(q.t, { weekday: 'long', month: 'long', day: 'numeric' })}, ${new Date(q.t).toLocaleTimeString(LOCALE, { timeZone: CITY.tz, ...HM })}`), h('p', {}, q.say)]), h('small', {}, 'In NOAA’s words'));
   }
   private place() {

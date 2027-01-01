@@ -32,7 +32,7 @@ export class LocalWeather {
   }
   /** New readings: the map is painted again a few rows a frame, so no frame waits for it. */
   private learn() {
-    const g = this.env('weather-grid') as WeatherGrid | undefined, s = this.env('weather-stations') as { list: WeatherStation[] } | undefined, r = (this.env('radar') as { rain?: RainMap } | undefined)?.rain, now = this.now(), hour = Math.floor(now / 9e5), next = [g, s, r, hour];
+    const g = this.env('weather-grid') as WeatherGrid | undefined, s = this.env('weather-stations') as { list: WeatherStation[] } | undefined, /* what was recorded before 2027 has it with the radar picture */ r = (this.env('rain-now') as RainMap | undefined) ?? (this.env('radar') as { rain?: RainMap } | undefined)?.rain, now = this.now(), hour = Math.floor(now / 9e5), next = [g, s, r, hour];
     if (next.every((v, i) => v === this.refs[i])) return; this.refs = next;
     // the clock is a visitor's own when nothing has been heard yet, and readings can be a minute ahead of it
     const f = g && Array.isArray(g.temp) && now - g.t < 3 * 3600e3 ? new Field(g, s?.list ?? [], r ?? null, now) : null; this.field = f?.ok ? f : null; this.near = null; this.row = this.field ? 0 : N;

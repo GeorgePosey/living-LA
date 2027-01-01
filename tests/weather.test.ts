@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { deflateSync } from 'node:zlib';
+import { deflateSync, gzipSync } from 'node:zlib';
 import { Field, rainChar, rainOf, snowCover, type WeatherGrid, type WeatherStation } from '../shared/weather.ts';
-import { dbzOf, gridOf, pngPixels, rainCells, rainRate, stationOf } from '../server/src/adapters/env/_weathermap.ts';
+import { gridOf, rainRates, stationOf } from '../server/src/adapters/env/_weathermap.ts';
 
 const now = Date.UTC(2026, 11, 30, 3), box = { south: 33.7, west: -119, north: 34.8, east: -117.6 };
 /** A model that says 15 °C at sea level everywhere, colder with height, half cloudy, dry. */
@@ -25,6 +25,11 @@ describe('weather across a map', () => {
     expect(new Field(model({ precip: 2, code: 61 }), [], { t: now, w: box.west, s: box.south, e: box.east, n: box.north, nx, ny, cells: '' }, now).at(34.2, -118.4, 0).precipMmH).toBe(0);
   });
   it('believes a station that reports drizzle under a radar beam that passed over it', () => { const dry = { t: now, w: box.west, s: box.south, e: box.east, n: box.north, nx: 60, ny: 60, cells: '' }, f = new Field(model(), [station({ wx: 'rain', amount: 1 })], dry, now); expect(f.at(34.2, -118.4, 0).text).toBe('Light rain'); expect(f.at(34.5, -118.4, 0).precipMmH).toBe(0); });
+  it('calls a downpour a downpour, by the radar and not by a station that spoke an hour ago', () => {
+    const map = (v: number, c = rainChar(v)) => ({ t: now, w: box.west, s: box.south, e: box.east, n: box.north, nx: 20, ny: 20, cells: c.repeat(400) }), say = (v: number, s: WeatherStation[] = []) => new Field(model({ precip: 0.8, code: 61 }), s, map(v), now).at(34.2, -118.4, 0).text;
+    expect([say(1), say(4), say(9)]).toEqual(['Light rain', 'Rain', 'Heavy rain']); expect(say(9, [station({ wx: 'rain', amount: 1 })])).toBe('Heavy rain'); expect(say(1, [station({ wx: 'rain', amount: 3, t: now - 3600e3 })])).toBe('Light rain');
+    expect(new Field(model({ precip: 4, code: 63 }), [], map(0, '-'), now).at(34.2, -118.4, 0).text).toBe('Rain'); // no radar there: the model
+  });
   it('falls back on the model for rain when the radar picture is old', () => expect(new Field(model({ precip: 2, code: 61 }), [], { t: now - 3600e3, w: box.west, s: box.south, e: box.east, n: box.north, nx: 60, ny: 60, cells: '' }, now).at(34.2, -118.4, 0).wx).toBe('rain'));
   it('snows on the mountain while it rains in the valley', () => { const f = new Field(model({ precip: 2, code: 61 }), [], null, now); expect(f.at(34.2, -118.4, 200).wx).toBe('rain'); expect(f.at(34.3, -117.7, 2600).wx).toBe('snow'); });
   it('keeps lying snow on the heights it was given for', () => { const g = model({}, (i) => (i > 5 ? 2000 : 100)); g.depth = g.elev.map((h) => (h! > 1000 ? 0.4 : 0)); const f = new Field(g, [], null, now); expect(snowCover(f.at(34.3, -117.7, 2000))).toBe(1); expect(snowCover(f.at(34.3, -117.7, 150))).toBeLessThan(0.05); });
@@ -39,10 +44,21 @@ describe('weather feeds for a map', () => {
     expect(stationOf({ icaoId: 'KX', lat: 1, lon: 1, obsTime: now / 1000, visib: '1 1/2', wdir: 'VRB', wspd: 3, clouds: [] })).toMatchObject({ visibilityM: 2414 }); expect(stationOf({ icaoId: 'KX', lat: 1, lon: 1, obsTime: now / 1000, wxString: 'VCTS' })!.wx).toBeUndefined(); expect(stationOf({ icaoId: 'KX' })).toBeUndefined();
   });
   it('packs rain into a character and back', () => { expect(rainChar(0)).toBe('0'); for (const v of [0.1, 0.5, 2, 10]) expect(Math.abs(Math.log2(rainOf(rainChar(v)) / v))).toBeLessThan(0.11); expect(rainChar(900)).toBe('z'); });
-  it('reads rain off a radar picture', () => {
-    // a 4 by 2 palette picture: nothing on the left, the legend's 40 dBZ on the right
-    const crc = Buffer.alloc(4), chunk = (k: string, d: Buffer) => { const n = Buffer.alloc(4); n.writeUInt32BE(d.length); return Buffer.concat([n, Buffer.from(k, 'latin1'), d, crc]); }, png = (bits: number, rows: Buffer) => { const h = Buffer.alloc(13); h.writeUInt32BE(4, 0); h.writeUInt32BE(2, 4); h[8] = bits; h[9] = 3; return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', h), chunk('PLTE', Buffer.from([255, 255, 255, 0xf5, 0xcb, 0x17])), chunk('tRNS', Buffer.from([0])), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]); };
-    for (const p of [png(8, Buffer.from([0, 0, 0, 1, 1, 2, 0, 0, 0, 0])), png(1, Buffer.from([0, 0b00110000, 2, 0]))]) { const r = rainCells(pngPixels(p)); expect([r.nx, r.ny]).toEqual([2, 1]); expect(r.cells[0]).toBe('0'); expect(rainOf(r.cells[1])).toBeGreaterThan(9); }
-    expect(dbzOf(0xf5, 0xcb, 0x17)).toBe(40); expect(rainRate(40)).toBeCloseTo(12.2, 0); expect(() => pngPixels(Buffer.from('<html>an error page that is long enough to look at</html>'))).toThrow('not a PNG');
+  it('reads the rain rate of a box out of the file for the whole country', async () => {
+    // a country of 8 by 6 points a degree apart from 50 N, 120 W, packed as NOAA does it: tenths of a millimetre an hour above -3, which stands for no radar
+    const nx = 8, ny = 6, rate = (i: number, j: number) => (i === 2 && j === 2 ? 0.4 : i === 3 && j === 2 ? 25 : i === 3 && j === 3 ? -3 : 0), raw = (i: number, j: number) => Math.round(rate(i, j) * 10) + 30;
+    const u32 = (v: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; }, chunk = (k: string, d: Buffer) => Buffer.concat([u32(d.length), Buffer.from(k, 'latin1'), d, Buffer.alloc(4)]);
+    // each row with another of the PNG's five ways to write one
+    const px = Array.from({ length: ny }, (_, j) => Uint8Array.from(Array.from({ length: nx }, (_, i) => [raw(i, j) >> 8, raw(i, j) & 255]).flat())), rows = px.map((c, j) => { const f = j % 5, up = px[j - 1] ?? new Uint8Array(nx * 2); return Buffer.from([f, ...c.map((v, i) => { const l = i > 1 ? c[i - 2] : 0, u = up[i], q = i > 1 ? up[i - 2] : 0, e = l + u - q, A = Math.abs(e - l), D = Math.abs(e - u), G = Math.abs(e - q); return v - [0, l, u, (l + u) >> 1, A <= D && A <= G ? l : D <= G ? u : q][f]; })]); });
+    const make = (o: { tmpl?: number; rows?: Buffer[]; bits?: number } = {}) => {
+      const sec = (k: number, n: number, put: (b: Buffer) => void) => { const b = Buffer.alloc(n); b.writeUInt32BE(n); b[4] = k; put(b); return b; }, png = Buffer.concat([Buffer.alloc(8), chunk('IHDR', Buffer.concat([u32(nx), u32(ny), Buffer.from([o.bits ?? 16, 0, 0, 0, 0])])), chunk('IDAT', deflateSync(Buffer.concat(o.rows ?? rows))), chunk('IEND', Buffer.alloc(0))]);
+      return gzipSync(Buffer.concat([Buffer.concat([Buffer.from('GRIB'), Buffer.alloc(12)]), sec(1, 21, (b) => { b.writeUInt16BE(2027, 12); [1, 1, 20, 14, 0].forEach((v, i) => { b[14 + i] = v; }); }), sec(3, 72, (b) => { for (const [at, v] of [[30, nx], [34, ny], [46, 50e6], [50, 240e6], [63, 1e6], [67, 1e6]]) b.writeUInt32BE(v, at); }),
+        sec(5, 21, (b) => { b.writeUInt16BE(o.tmpl ?? 41, 9); b.writeFloatBE(-30, 11); b.writeUInt16BE(1, 17); b[19] = 16; }), sec(6, 6, (b) => { b[5] = 255; }), sec(7, 5 + png.length, (b) => png.copy(b, 5)), Buffer.from('7777')]));
+    };
+    const r = await rainRates(make(), { north: 48, south: 46, west: -118, east: -116 }), at = (i: number, j: number) => r.cells[j * r.nx + i]; expect([r.nx, r.ny, r.w, r.e, r.n, r.s]).toEqual([3, 3, -118.5, -115.5, 48.5, 45.5]); expect(new Date(r.t).toISOString()).toBe('2027-01-01T20:14:00.000Z');
+    expect(rainOf(at(0, 0))).toBeCloseTo(0.4, 1); expect(at(1, 0)).toBe('z'); expect(at(1, 1)).toBe('-'); expect([at(2, 0), at(0, 1), at(0, 2), at(2, 2)]).toEqual(['0', '0', '0', '0']);
+    expect((await rainRates(make(), { north: 46, south: 45, west: -115, east: -113 })).cells).toBe(''); // dry all over
+    await expect(rainRates(make(), { north: 51, south: 46, west: -118, east: -116 })).rejects.toThrow('does not lie in it'); await expect(rainRates(make({ tmpl: 40 }), { north: 48, south: 46, west: -118, east: -116 })).rejects.toThrow('not a PNG');
+    await expect(rainRates(make({ rows: rows.slice(0, 3) }), { north: 48, south: 46, west: -118, east: -116 })).rejects.toThrow(); await expect(rainRates(gzipSync(Buffer.from('<html>an error page</html>')), box)).rejects.toThrow('no GRIB');
   });
 });

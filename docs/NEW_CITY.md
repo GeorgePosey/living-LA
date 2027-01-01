@@ -145,9 +145,9 @@ it reads the tide gauge on the waterfront, and the harbor in the scene rises and
   generalized. A feed that maps people to their homes does not belong in a living city.
 
 **A large map has more than one weather.** Los Angeles County can have fog on the beach, rain in a valley and snow on a peak at the
-same hour. Put `export default [weatherGrid(), weatherStations(), radarUS()];` in a file under your `adapters/env/`, importing
-the three from `server/src/adapters/env/_weathermap.ts`, and copy the three records from `cities/la/registry/weather.json`. Sky, rain,
-cloud, snow and the line under the title then follow the place in view. Leave out `radarUS` outside the United States. The grid
+same hour. Put `export default [weatherGrid(), weatherStations(), rainNowUS(), radarUS()];` in a file under your `adapters/env/`, importing
+the four from `server/src/adapters/env/_weathermap.ts`, and copy the four records from `cities/la/registry/weather.json`. Sky, rain,
+cloud, snow and the line under the title then follow the place in view. Leave out `rainNowUS` and `radarUS` outside the United States. The grid
 asks for up to 120 places every half hour, which counts as that many calls against Open-Meteo's free 10,000 a day.
 
 A feed in your folder with the same name as an engine feed replaces it. Boston does this for the weather, with the station at

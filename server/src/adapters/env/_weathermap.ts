@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib';
+import { createInflate, gunzipSync } from 'node:zlib';
 import { defineAdapter, ts, MPS_PER_KNOT, FT } from '../../core/adapter.ts';
 import { CITY } from '../../../../shared/city.ts';
 import type { Entity } from '../../../../shared/model.ts';
@@ -9,8 +9,8 @@ import { readings } from './_readings.ts';
 /**
  * Feeds for a map too large to have one weather (see shared/weather.ts for how they are put together). A city takes
  * them by exporting them from a file of its own, with a source record for each in its registry:
- *   export default [weatherGrid(), weatherStations(), radarUS()];
- * The grid and the stations work anywhere; the radar covers the contiguous United States.
+ *   export default [weatherGrid(), weatherStations(), rainNowUS(), radarUS()];
+ * The grid and the stations work anywhere; the rain rate and the radar cover the contiguous United States.
  */
 type Box = { south: number; west: number; north: number; east: number };
 const KM = 111.32, num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -108,44 +108,51 @@ export const weatherStations = (box: Box = CITY.bounds, margin = 0.15) => define
   },
 });
 
-/** Pixels of a PNG as RGBA. Only what a map server sends: not interlaced, 8 bits a channel, or a palette of 1 to 8 bits. */
-export function pngPixels(b: Buffer): { w: number; h: number; rgba: Uint8Array } {
-  if (b.length < 45 || b.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
-  const w = b.readUInt32BE(16), h = b.readUInt32BE(20), bits = b[24], type = b[25], ch = ({ 2: 3, 3: 1, 6: 4 } as Record<number, number>)[type];
-  if (!ch || b[28] || (type !== 3 && bits !== 8) || w * h > 4e6) throw new Error(`PNG of a kind not read here: type ${type}, ${bits} bits`);
-  let pal: Buffer = Buffer.alloc(0), tr: Buffer = Buffer.alloc(0); const idat: Buffer[] = [];
-  for (let p = 8; p + 8 <= b.length;) { const n = b.readUInt32BE(p), k = b.toString('latin1', p + 4, p + 8), d = b.subarray(p + 8, p + 8 + n); if (k === 'PLTE') pal = d; else if (k === 'tRNS') tr = d; else if (k === 'IDAT') idat.push(d); else if (k === 'IEND') break; p += 12 + n; }
-  const line = Math.ceil((w * ch * bits) / 8), bpp = Math.max(1, (ch * bits) >> 3), raw = inflateSync(Buffer.concat(idat), { maxOutputLength: (line + 1) * h + 64 }), px = new Uint8Array(line * h), rgba = new Uint8Array(w * h * 4); if (raw.length < (line + 1) * h) throw new Error('PNG cut short');
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (line + 1)], o = y * line;
-    for (let i = 0; i < line; i++) {
-      const v = raw[y * (line + 1) + 1 + i], a = i >= bpp ? px[o + i - bpp] : 0, u = y ? px[o + i - line] : 0, c = i >= bpp && y ? px[o + i - line - bpp] : 0; let q = 0;
-      if (f === 1) q = a; else if (f === 2) q = u; else if (f === 3) q = (a + u) >> 1; else if (f === 4) { const e = a + u - c, pa = Math.abs(e - a), pb = Math.abs(e - u), pc = Math.abs(e - c); q = pa <= pb && pa <= pc ? a : pb <= pc ? u : c; }
-      px[o + i] = v + q;
-    }
-    for (let x = 0; x < w; x++) {
-      const k = (y * w + x) * 4;
-      if (type === 3) { const i = bits === 8 ? px[o + x] : (px[o + ((x * bits) >> 3)] >> (8 - bits - ((x * bits) & 7))) & ((1 << bits) - 1); rgba[k] = pal[i * 3] ?? 0; rgba[k + 1] = pal[i * 3 + 1] ?? 0; rgba[k + 2] = pal[i * 3 + 2] ?? 0; rgba[k + 3] = i < tr.length ? tr[i] : 255; }
-      else { rgba[k] = px[o + x * ch]; rgba[k + 1] = px[o + x * ch + 1]; rgba[k + 2] = px[o + x * ch + 2]; rgba[k + 3] = ch === 4 ? px[o + x * 4 + 3] : 255; }
-    }
+/**
+ * The part of NOAA's rain rate that lies over a box. The file holds the United States, a number for every hundredth of a degree, as GRIB2 around a 16-bit PNG.
+ * Read as it unpacks and only as far as it is needed, for the whole of it is 50 MB. Where the radars do not reach, the file has a number below zero and the map a '-'.
+ */
+export async function rainRates(gz: Buffer, box: Box): Promise<RainMap> {
+  const b = gunzipSync(gz, { maxOutputLength: 8e6 }), not = (why: string) => new Error(`NOAA's rain rate is not laid out as expected: ${why}`); if (b.toString('latin1', 0, 4) !== 'GRIB') throw not('no GRIB');
+  let t = 0, nx = 0, ny = 0, la = 0, lo = 0, dx = 0, dy = 0, zero = 0, step = 0, png: Buffer | undefined;
+  for (let p = 16; p + 5 <= b.length && b.toString('latin1', p, p + 4) !== '7777';) {
+    const n = b.readUInt32BE(p), k = b[p + 4], u = (o: number) => b.readUInt32BE(p + o), w = (o: number) => b.readUInt16BE(p + o), sign = (v: number) => (v & 0x8000 ? -(v & 0x7fff) : v); if (n < 5 || p + n > b.length) throw not('cut short');
+    if (k === 1) t = Date.UTC(w(12), b[p + 14] - 1, b[p + 15], b[p + 16], b[p + 17], b[p + 18]);
+    if (k === 3) { if (w(12) !== 0 || b[p + 71] !== 0) throw not('another grid'); nx = u(30); ny = u(34); la = u(46) / 1e6; lo = u(50) / 1e6; if (lo > 180) lo -= 360; dx = u(63) / 1e6; dy = u(67) / 1e6; }
+    if (k === 5) { if (w(9) !== 41) throw not('not a PNG'); const ten = 10 ** sign(w(17)); zero = b.readFloatBE(p + 11) / ten; step = 2 ** sign(w(15)) / ten; }
+    if (k === 6 && b[p + 5] !== 255) throw not('a mask'); if (k === 7) png = b.subarray(p + 5, p + n); p += n;
   }
-  return { w, h, rgba };
+  // the cells that touch the box: their middles are the file's points, and the first row is the northernmost
+  const i0 = Math.round((box.west - lo) / dx), i1 = Math.round((box.east - lo) / dx), j0 = Math.round((la - box.north) / dy), j1 = Math.round((la - box.south) / dy); if (!t || !png || !(step > 0) || !(i0 >= 0 && j0 >= 0 && i1 < nx && j1 < ny)) throw not('this map does not lie in it');
+  const idat: Buffer[] = []; for (let p = 8; p + 12 <= png.length;) { const n = png.readUInt32BE(p), k = png.toString('latin1', p + 4, p + 8); if (k === 'IHDR' && (png.readUInt32BE(p + 8) !== nx || png.readUInt32BE(p + 12) !== ny || png[p + 16] !== 16 || png[p + 17] !== 0 || png[p + 20] !== 0)) throw not('another kind of PNG'); if (k === 'IDAT') idat.push(png.subarray(p + 8, p + 8 + n)); p += 12 + n; }
+  // a byte of a PNG is told by those to its left and above it, so what lies east of the box is never looked at
+  const line = nx * 2 + 1, need = (i1 + 1) * 2, row = new Uint8Array(line); let up = new Uint8Array(need), cur = new Uint8Array(need), at = 0, y = 0, cells = '', any = false, far = 0;
+  const z = createInflate({ chunkSize: 1 << 17 }); z.end(Buffer.concat(idat));
+  for await (const c of z as AsyncIterable<Buffer>) {
+    for (let o = 0; o < c.length && y <= j1;) {
+      const n = Math.min(line - at, c.length - o); row.set(c.subarray(o, o + n), at); at += n; o += n; if (at < line) break; at = 0; const f = row[0];
+      for (let i = 0; i < need; i++) { const l = i > 1 ? cur[i - 2] : 0, u = up[i], q = i > 1 ? up[i - 2] : 0; let v = 0; if (f === 1) v = l; else if (f === 2) v = u; else if (f === 3) v = (l + u) >> 1; else if (f === 4) { const e = l + u - q, a = Math.abs(e - l), d = Math.abs(e - u), g = Math.abs(e - q); v = a <= d && a <= g ? l : d <= g ? u : q; } cur[i] = row[i + 1] + v; }
+      if (y >= j0) for (let i = i0; i <= i1; i++) { const v = zero + step * (cur[i * 2] * 256 + cur[i * 2 + 1]), ch = v < -1e-6 ? '-' : rainChar(v + 1e-6); if (ch === '-') far++; if (ch !== '0') any = true; cells += ch; }
+      [up, cur] = [cur, up]; y++;
+    }
+    if (y > j1) break;
+  }
+  if (y <= j1) throw not('the picture is cut short'); const w = i1 - i0 + 1, h = j1 - j0 + 1; if (far > w * h * 0.5) throw new Error('the radars see less than half of this map');
+  return { t, w: lo + (i0 - 0.5) * dx, e: lo + (i1 + 0.5) * dx, n: la - (j0 - 0.5) * dy, s: la - (j1 + 0.5) * dy, nx: w, ny: h, cells: any ? cells : '' };
 }
-
-/** The colours of the radar's own legend, one for each dBZ from 0 to 72. */
-const DBZ = '7c89af7281ac687aaa6074a75a6fa6536aa44d66a24661a04666a44b76ae5186b75695c15ca5cb5db1cb5bbac258c2b956cab053d2a74cd6943ed67830d65b23d63f15d6230ece140dbf130daf120ca0110b90100b840f0b7c0d0a730c0a6b0b0a630a226b0853860784a005b6bb03e7d501fdde05f9d40ef5cb17f1c120edb82aecb32af1b321f5b217f9b20efdb105f60202e30505d10809be0b0cac0f10a40f0fa70c0caa0809ad0505b00202fdf2fff7d5fef1bafeec9efde682fde674fcec75fdf175fef775fffc75ffa400f89300f08300e77200df6200d7'.match(/../g)!.map((x) => parseInt(x, 16));
-export function dbzOf(r: number, g: number, b: number) { let best = 0, bd = 1e9; for (let i = 0; i * 3 < DBZ.length; i++) { const d = (DBZ[i * 3] - r) ** 2 + (DBZ[i * 3 + 1] - g) ** 2 + (DBZ[i * 3 + 2] - b) ** 2; if (d < bd) { bd = d; best = i; } } return best; }
-/** The weather service's usual relation between echo and rain. Above 53 dBZ it is hail that shines, not more rain. */
-export const rainRate = (dbz: number) => (dbz < 10 ? 0 : (10 ** (Math.min(53, dbz) / 10) / 300) ** (1 / 1.4));
-/** A radar picture to rain on a grid `by` times coarser. */
-export function rainCells(p: { w: number; h: number; rgba: Uint8Array }, by = 2) {
-  const nx = Math.floor(p.w / by), ny = Math.floor(p.h / by); let out = '', any = false;
-  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { let s = 0; for (let j = 0; j < by; j++) for (let i = 0; i < by; i++) { const k = ((y * by + j) * p.w + x * by + i) * 4; if (p.rgba[k + 3] > 100) s += rainRate(dbzOf(p.rgba[k], p.rgba[k + 1], p.rgba[k + 2])); } const c = rainChar(s / (by * by)); if (c !== '0') any = true; out += c; }
-  return { nx, ny, cells: any ? out : '' };
-}
+/** How hard it rains now, in the United States: NOAA's own rate from all its radars (MRMS), new every two minutes. What an echo is worth in rain it decides itself, place by place and by the kind of rain: one rule for all reads a winter storm of the Pacific at a third of what the gauges catch. */
+export const rainNowUS = (box: Box = CITY.bounds) => defineAdapter({
+  id: 'rain-now',
+  intervalMs: 5 * 60e3,
+  staleAfterMs: 30 * 60e3,
+  async poll(ctx) {
+    const r = await rainRates(await ctx.buffer('https://mrms.ncep.noaa.gov/2D/PrecipRate/MRMS_PrecipRate.latest.grib2.gz', { timeoutMs: 40000, maxBytes: 6e6 }), box); if (Date.now() - r.t > 25 * 60e3) throw new Error(`the newest rain rate is ${Math.round((Date.now() - r.t) / 60e3)} minutes old`);
+    ctx.env('rain-now', r, r.t);
+  },
+});
 
 const RADAR = 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS';
-/** NOAA's composite of its radars, a new picture every two minutes: drawn as a layer, and read for where rain is falling. */
+/** NOAA's composite of its radars, a new picture every two minutes, drawn as a layer. */
 export const radarUS = (box: Box = CITY.bounds) => defineAdapter({
   id: 'radar',
   intervalMs: 5 * 60e3,
@@ -153,10 +160,8 @@ export const radarUS = (box: Box = CITY.bounds) => defineAdapter({
   async poll(ctx) {
     const caps = await ctx.text(RADAR + '&version=1.3.0&request=GetCapabilities'), time = /<Dimension[^>]*name="time"[^>]*default="([\dT:.Z-]+)"/.exec(caps)?.[1], t = ts(time); if (!time || !t) throw new Error('no radar valid time');
     if (Date.now() - t > 25 * 60e3) throw new Error(`the newest radar picture is ${Math.round((Date.now() - t) / 60e3)} minutes old`);
-    const W = (box.east - box.west) * KM * Math.cos((((box.south + box.north) / 2) * Math.PI) / 180), H = (box.north - box.south) * KM, map = (w: number, h: number, f: string) => `${RADAR}&version=1.1.1&request=GetMap&layers=conus_bref_qcd&styles=&format=${encodeURIComponent(f)}&transparent=true&srs=EPSG:4326&bbox=${box.west},${box.south},${box.east},${box.north}&width=${w}&height=${h}&time=${encodeURIComponent(time)}`;
-    // the radar's own cell is a kilometre; two of ours to one on the map
-    const w = 2 * Math.min(200, Math.max(8, Math.round(W / 2))), h = 2 * Math.min(200, Math.max(8, Math.round(H / 2))), png = pngPixels(await ctx.buffer(map(w, h, 'image/png8'))), k = Math.min(1, 1000 / Math.max(W, H) / 7);
-    const rain: RainMap = { t, w: box.west, s: box.south, e: box.east, n: box.north, ...rainCells(png) };
-    ctx.env('radar', { provider: 'NOAA/NWS radar mosaic (base reflectivity, quality controlled)', url: map(Math.round(W * 7 * k), Math.round(H * 7 * k), 'image/png'), bounds: box, units: 'dBZ', attribution: 'Radar: NOAA/NWS', rain }, t);
+    const W = (box.east - box.west) * KM * Math.cos((((box.south + box.north) / 2) * Math.PI) / 180), H = (box.north - box.south) * KM, k = Math.min(1, 1000 / Math.max(W, H) / 7);
+    const url = `${RADAR}&version=1.1.1&request=GetMap&layers=conus_bref_qcd&styles=&format=image%2Fpng&transparent=true&srs=EPSG:4326&bbox=${box.west},${box.south},${box.east},${box.north}&width=${Math.round(W * 7 * k)}&height=${Math.round(H * 7 * k)}&time=${encodeURIComponent(time)}`;
+    ctx.env('radar', { provider: 'NOAA/NWS radar mosaic (base reflectivity, quality controlled)', url, bounds: box, units: 'dBZ', attribution: 'Radar: NOAA/NWS' }, t);
   },
 });

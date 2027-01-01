@@ -48,6 +48,30 @@
   "adapter": "server/src/adapters/env/_weathermap.ts"
  },
  {
+  "id": "rain-now",
+  "name": "Rain rate",
+  "provider": "NOAA, Multi-Radar Multi-Sensor system (MRMS)",
+  "category": "weather",
+  "docs": "https://www.nssl.noaa.gov/projects/mrms/",
+  "endpoint": "https://mrms.ncep.noaa.gov/2D/PrecipRate/",
+  "dataType": "GRIB2, a number for every 0.01 degree (1 km)",
+  "coverage": "Contiguous US in one file; only this map is read",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "not published; one file of about 0.55 MB every 5 minutes",
+  "updateFrequency": "2 min",
+  "observedLatency": "0.5 s; rate 2 to 3 min old",
+  "license": "US public domain",
+  "class": "live",
+  "status": "integrated",
+  "tested": {
+   "at": "2027-01-01",
+   "result": "HTTP 200 in a heavy storm. Over two hours at eight airports it adds up to 45 mm of rain, their gauges to 49 mm"
+  },
+  "limitations": "Radars estimate rain from its echoes, so single places can be well off. A beam can pass over low drizzle, so a station's own report of light rain counts beside it.",
+  "adapter": "server/src/adapters/env/_weathermap.ts"
+ },
+ {
   "id": "radar",
   "name": "Rain radar",
   "provider": "NOAA/NWS",
@@ -58,7 +82,7 @@
   "coverage": "Contiguous US; asked for the map only",
   "auth": "none",
   "pricing": "free",
-  "rateLimit": "not published; two small requests every 5 minutes",
+  "rateLimit": "not published; one small request every 5 minutes, and the picture when the layer is on",
   "updateFrequency": "2 min",
   "observedLatency": "0.2 s; picture 2 min old",
   "license": "US public domain",
@@ -66,9 +90,9 @@
   "status": "integrated",
   "tested": {
    "at": "2026-12-29",
-   "result": "HTTP 200, showers over the Santa Clarita valley and the San Fernando valley read to 2 km cells"
+   "result": "HTTP 200, showers over the Santa Clarita valley and the San Fernando valley"
   },
-  "limitations": "Reads echoes, not drops: a beam can pass over low drizzle, so a station's own report of rain counts beside it.",
+  "limitations": "The picture of the radar layer only. How hard it rains comes from the rain rate above.",
   "adapter": "server/src/adapters/env/_weathermap.ts"
  },
  {

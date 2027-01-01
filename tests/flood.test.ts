@@ -127,7 +127,7 @@ describe('floods over the map', () => {
     const { F: G } = await make(); (G as any).en.city.decode = async () => { throw fault; }; let told = 0; G.onShow.push(() => { told++; }); await G.show({ kind: 'rain', mm: 100 }); expect(G.lost).toBe(true); expect(told).toBe(1); expect(G.on).toBe(false);
   });
   it('shows the forecast as risk or rain and a chosen rain as water, and comes back to what each was left at', async () => {
-    const { F, masks } = await make(), how = () => masks.at(-1)[1]; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['rain', 3]); F.opens = () => 'risk'; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['risk', 6]); F.setView('rain'); expect(how()).toBe(3); await F.show({ kind: 'ahead' }); expect(F.view).toBe('rain');
+    const { F, masks } = await make(), how = () => masks.at(-1)[1]; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['rain', 7]); F.opens = () => 'risk'; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['risk', 6]); F.setView('rain'); expect(how()).toBe(7); await F.show({ kind: 'ahead' }); expect(F.view).toBe('rain');
     await F.show(null); await F.show({ kind: 'rain', mm: 100 }); expect([F.view, how()]).toEqual(['water', 4]); F.setView('damage'); await F.show({ kind: 'rain', mm: 120 }); expect(F.view).toBe('damage');
     await F.show({ kind: 'ahead' }); expect(F.view).toBe('rain'); await F.show({ kind: 'rain', mm: 120 }); expect(F.view).toBe('damage');
   });
@@ -135,11 +135,15 @@ describe('floods over the map', () => {
     const { F } = await make(), at = (from: number, level: number) => ({ from, to: from + 1, issued: 1, areas: level ? [{ level, rings: [[[-180, -90], [180, -90], [180, 90], [-180, 90]] as [number, number][]] }] : [] }); let days = [at(1, 3), at(2, 4), at(3, 4)]; F.risk = () => ({ t: 0, days });
     expect(F.day!.from).toBe(2); F.setDay(days[0].to); expect(F.day!.from).toBe(1); expect(F.riskOf(F.day!, 0, 0)).toBe(3); days = days.slice(1); expect(F.day!.from).toBe(2);
   });
-  it('shows the rain of the day that is chosen, the same one as for the risk, and else the wettest 24 hours', async () => {
+  it('shows the rain of the day that is chosen, the same one as for the risk, and else of all the days together', async () => {
     const { F, masks } = await make(), a = { t: 0, to: 30, w: CENTER.lon - 1, e: CENTER.lon + 1, s: CENTER.lat - 1, n: CENTER.lat + 1, nx: 2, ny: 2, days: [0, 10, 20], mm: [10, 60, 5].map((v) => Array(4).fill(v)), peak: Array(4).fill(65), when: [], steps: [] }; let now = 1; F.ahead = () => a as any; F.rains = () => rainDays(a as any, now); F.risk = () => ({ t: 0, days: [0, 10].map((from) => ({ from, to: from + 10, issued: 0, areas: [] })) });
-    const mm = () => Math.round(F.at(1, 1)!.mm); await F.show({ kind: 'ahead' }); const look = () => [masks.at(-1)[1], Math.floor(THREE.DataUtils.fromHalfFloat(masks.at(-1)[0].image.data[0]))]; expect(mm()).toBe(65); expect(look()[0]).toBe(3); F.setDay(20); expect([mm(), F.day!.to]).toEqual([60, 20]); expect(look()).toEqual([7, bandOf(60, FALL)]); // one day: how much, not how rare
+    const mm = () => Math.round(F.at(1, 1)!.mm); await F.show({ kind: 'ahead' }); const look = () => [masks.at(-1)[1], Math.floor(THREE.DataUtils.fromHalfFloat(masks.at(-1)[0].image.data[0]))]; expect(mm()).toBe(75); expect(look()).toEqual([7, bandOf(75, FALL)]); expect(Math.round(F.at(1, 1)!.day)).toBe(65); /* how rare it is goes by the wettest 24 hours */ F.setDay(20); expect([mm(), F.day!.to]).toEqual([60, 20]); expect(look()).toEqual([7, bandOf(60, FALL)]); expect(Math.round(F.at(1, 1)!.day)).toBe(60);
     F.setView('risk'); F.setDay(10); F.setView('rain'); expect([mm(), F.rainDay!.from]).toEqual([10, 0]);
-    now = 11; await F.show({ kind: 'ahead' }); expect([mm(), F.rainDay]).toEqual([65, undefined]); expect(look()[0]).toBe(3); F.setDay(0); expect(mm()).toBe(65); // a day that is over is let go of
+    now = 11; await F.show({ kind: 'ahead' }); expect([mm(), F.rainDay]).toEqual([65, undefined]); F.setDay(0); expect(mm()).toBe(65); // a day that is over is let go of, and no longer counted
+  });
+  it('colors a wet forecast, however common its rain is', async () => {
+    const { F, masks } = await make(), a = { t: 0, to: 20, w: CENTER.lon - 1, e: CENTER.lon + 1, s: CENTER.lat - 1, n: CENTER.lat + 1, nx: 2, ny: 2, days: [0, 10], mm: [20, 8].map((v) => Array(4).fill(v)), peak: Array(4).fill(22), when: [], steps: [] }; F.ahead = () => a as any; F.rains = () => rainDays(a as any, 1);
+    await F.show({ kind: 'ahead' }); expect(F.at(1, 1)!.years).toBe(0); /* more often than every 2 years */ expect(THREE.DataUtils.fromHalfFloat(masks.at(-1)[0].image.data[0])).toBeGreaterThanOrEqual(3); expect(masks.at(-1)[1]).toBe(7);
   });
   it('shows a storm that is over: its rain day by day, its reports, and nothing of the study', async () => {
     const { F, masks } = await make(), city = (F as any).en.city, get = city.decode, one = { t: 0, lat: CENTER.lat, lon: CENTER.lon, mud: 0, say: 'Water on the road.' }, S = { days: 3, gauge: 'Here', least: 2.5, since: '', reports: '', claims: '', grid: F.meta!.grid, v: '1', storms: [{ id: 'a', t: 0, to: 3 * 864e5, gauge: 80, top: [90, 0, 0], floods: 1, mud: 0, claims: 0, paid: 0, sum: 0, zips: [] }, { id: 'b', t: 9 * 864e5, to: 12 * 864e5, gauge: 20, top: [20, 0, 0], floods: 0, mud: 0, claims: 0, paid: 0, sum: 0, zips: [] }] };

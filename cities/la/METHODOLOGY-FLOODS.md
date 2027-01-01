@@ -43,9 +43,10 @@ The National Weather Service's [Excessive Rainfall Outlook](https://mapservices.
 ## The rain
 
 - **Forecast:** the National Weather Service's own (its National Digital Forecast Database, which its forecasters edit by hand), for the next three days in steps of six hours. That is as far ahead as it gives amounts of rain. We ask every hour for 650 places on this map, 5 km (3 miles) apart, and fill in between them.
-  - *The colors* go by the wettest 24 hours at each place, out of the three days. Each step's rain is spread evenly over its six hours, so a wettest 24 hours that does not start with a step can be a little off.
-  - *One day:* when a day is picked, the colors show how much rain is forecast that day, not how rare it is. In most storms one day's rain is common, and a map of how rare it is would stay empty with rain on the way. The colors are those of past storms, with smaller steps, because a day brings less than three. A day is the service's own, from 12:00 to 12:00 UTC like its flood risk map: 4 AM to 4 AM here, 5 AM in summer. So it is always whole steps of the forecast. The first runs from now on, and the last ends with the forecast.
-  - *Two storms:* each place shows the wetter one. They are not added together, even though ground that is already wet floods sooner.
+  - *The colors* show how much rain is forecast, over all the days together or on the one that is picked. They do not show how rare it is: until January 1, 2027, those for all the days did, and with an inch or two still to come in a heavy storm the map stayed empty, because its first color began at rain that falls once in 2 years. The colors are those of past storms, with smaller steps.
+  - *How unusual it is* stands below in words, by the wettest 24 hours at each place out of the three days. Each step's rain is spread evenly over its six hours, so a wettest 24 hours that does not start with a step can be a little off.
+  - *One day:* a day is the service's own, from 12:00 to 12:00 UTC like its flood risk map: 4 AM to 4 AM here, 5 AM in summer. So it is always whole steps of the forecast. The first runs from now on, and the last ends with the forecast.
+  - *Two storms:* the colors add them up. How unusual the rain is goes by the wetter one, even though ground that is already wet floods sooner.
   - *Rain already fallen* is not counted. In the middle of a storm the map shows only what is still to come.
   - *No rain:* under 0.1 inch everywhere, the page says so and colors nothing.
 - **What if:** the same amount everywhere. In a real storm the mountains get several times as much as the coast.

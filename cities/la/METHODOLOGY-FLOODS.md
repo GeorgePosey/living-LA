@@ -117,7 +117,7 @@ We found no published count of damaged buildings from a flood here to hold these
 
 ## FEMA's flood zones
 
-The white outline is FEMA's Special Flood Hazard Area, a 1% chance or more in any year, from its National Flood Hazard Layer: about 710 square kilometers on this map. Zones that touch are drawn as one, and the line is smoothed by up to 5 meters. FEMA's maps leave out rain that cannot drain away, and show most areas behind levees as having a lower risk. The study counts both.
+The white areas are FEMA's Special Flood Hazard Area, a 1% chance or more in any year, from its National Flood Hazard Layer: about 710 square kilometers on this map. Zones that touch are drawn as one, and the line is smoothed by up to 5 meters. FEMA's maps leave out rain that cannot drain away, and show most areas behind levees as having a lower risk. The study counts both.
 
 ## What is ours
 

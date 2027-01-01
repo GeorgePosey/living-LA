@@ -28,6 +28,7 @@ export class CameraRig {
   private fly: { a: Pose; b: Pose; t: number; T: number; hop: number } | null = null;
   private ptr = new Map<number, { x: number; y: number }>(); private mode: 'pan' | 'rot' | null = null; private grab: THREE.Vector3 | null = null; private pinch = 0; private pinchAng = 0; private vel = { x: 0, z: 0 }; private moved = 0;
   private keys = new Set<string>(); drift = 0; private followBlend = 0;
+  /** what an open panel covers at the right and at the bottom of the window, px: the map goes that much farther, so that nothing of it stays behind */ readonly cover = { right: 0, bottom: 0 }; /** look again at what they cover: one that just opened */ measure = () => {}; private size = { w: 1, h: 1 };
   /** a press has become a drag */ private dragging = false; /** the map is being dragged, or still glides from it: see rest() */ private held = false;
   constructor(private el: HTMLElement, private groundAt: (r: THREE.Ray, o?: THREE.Vector3) => THREE.Vector3 | null, private h: (x: number, z: number) => number) {
     el.addEventListener('pointerdown', (e) => {
@@ -72,10 +73,16 @@ export class CameraRig {
     const across = half(WHOLE.w * c, WHOLE.h * s) / (v * this.cam.aspect), deep = (half(WHOLE.h * c, WHOLE.w * s) * Math.sin((p.tilt * Math.PI) / 180)) / v;
     return Math.min(FARTHEST, this.fit(p).dist, Math.max(60000, 1.04 * (across > deep ? Math.min(across, 1.3 * deep) : Math.sqrt(across * deep))));
   }
+  /** How much ground a panel hides, looking from here: across the view and along it, m. */
+  private hidden(g: Pose): [number, number] { const m = 2 * g.dist * Math.tan((this.cam.fov * Math.PI) / 360); return [(this.cover.right / this.size.w) * m * this.cam.aspect, ((this.cover.bottom / this.size.h) * m) / Math.max(0.3, Math.sin((g.tilt * Math.PI) / 180))]; }
+  /** The same view with what it looks at in the middle of the part that no panel covers. */
+  beside(g: Pose): Pose { this.measure(); const [x, y] = this.hidden(g), a = (g.az * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { ...g, x: g.x + (x * c - y * s) / 2, z: g.z + (x * s + y * c) / 2 }; }
   /** Keep a pose on the map: over its own edges a little from close by, and nearer to its middle the more of it is in view. */
   private fence(g: Pose) {
     if (!WHOLE) { g.x = clamp(g.x, EDGE.w, EDGE.e); g.z = clamp(g.z, EDGE.n, EDGE.s); return; }
-    const f = this.fit(g); g.dist = Math.min(g.dist, this.far(g)); const k = 1 - Math.max(0, Math.min(1, (g.dist / f.dist - 0.3) / 0.7)); g.x = clamp(g.x, f.x + (EDGE.w - f.x) * k, f.x + (EDGE.e - f.x) * k); g.z = clamp(g.z, f.z + (EDGE.n - f.z) * k, f.z + (EDGE.s - f.z) * k);
+    const f = this.fit(g); g.dist = Math.min(g.dist, this.far(g)); const k = 1 - Math.max(0, Math.min(1, (g.dist / f.dist - 0.3) / 0.7));
+    const [x, y] = this.hidden(g), a = (g.az * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), { min, max } = Math; // what lies behind a panel can be brought out from under it
+    g.x = clamp(g.x, f.x + (EDGE.w - f.x) * k + min(0, x * c) + min(0, -y * s), f.x + (EDGE.e - f.x) * k + max(0, x * c) + max(0, -y * s)); g.z = clamp(g.z, f.z + (EDGE.n - f.z) * k + min(0, x * s) + min(0, y * c), f.z + (EDGE.s - f.z) * k + max(0, x * s) + max(0, y * c));
   }
   /**
    * From where, looking north, these places lie within one part of the window (left, top, right, bottom, px): no nearer than told, and
@@ -149,5 +156,5 @@ export class CameraRig {
     }
     if (this.held) this.rest(dt); else { const fy = this.follow?.()?.y ?? Math.max(0, this.h(p.x, p.z)); this.focusY += (fy - this.focusY) * (1 - Math.exp(-dt * 4)); } this.place();
   }
-  resize(w: number, h: number) { this.cam.aspect = w / h; this.place(); }
+  resize(w: number, h: number) { this.size = { w, h }; this.cam.aspect = w / h; this.place(); }
 }

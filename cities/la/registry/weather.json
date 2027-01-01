@@ -73,26 +73,26 @@
  },
  {
   "id": "rain-ahead",
-  "name": "Rain expected in the next 7 days at about 200 places across the map",
-  "provider": "Open-Meteo",
+  "name": "Rain forecast for the next 3 days at about 700 places across the map",
+  "provider": "National Weather Service, National Digital Forecast Database",
   "category": "weather",
-  "docs": "https://open-meteo.com/en/docs",
-  "endpoint": "https://api.open-meteo.com/v1/forecast",
-  "dataType": "JSON, model",
-  "coverage": "The whole map, a point about every 9 km",
+  "docs": "https://digital.weather.gov/xml/",
+  "endpoint": "https://digital.weather.gov/xml/sample_products/browser_interface/ndfdXMLclient.php",
+  "dataType": "XML, forecast in steps of 6 hours",
+  "coverage": "The whole map, a point about every 5 km",
   "auth": "none",
   "pricing": "free",
-  "rateLimit": "10,000 calls a day, each place counting as one; asked every 3 hours, about 1,700",
+  "rateLimit": "the service asks not to be asked more than once an hour; seven requests an hour",
   "updateFrequency": "hourly",
-  "observedLatency": "0.3 s",
-  "license": "CC BY 4.0, non-commercial free tier",
+  "observedLatency": "3 to 5 s a request",
+  "license": "US public domain",
   "class": "near-real-time",
   "status": "integrated",
   "tested": {
    "at": "2026-12-31",
-   "result": "HTTP 200, 210 places in one request, no gaps"
+   "result": "HTTP 200, 676 places in seven requests, 13 steps of 6 hours, no gaps"
   },
-  "limitations": "A weather model's forecast, good to a few days and rough past that. Says nothing of how fast the rain falls within the hour.",
+  "limitations": "Rain amounts go three days ahead. Says nothing of how the rain falls within the six hours.",
   "adapter": "server/src/adapters/env/_weathermap.ts"
  },
  {

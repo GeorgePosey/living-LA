@@ -1,5 +1,5 @@
 import { floodWarningsUS } from '../../../../server/src/adapters/env/_warnings.ts';
-import { radarUS, rainAhead, weatherGrid, weatherStations } from '../../../../server/src/adapters/env/_weathermap.ts';
+import { radarUS, rainAheadUS, weatherGrid, weatherStations } from '../../../../server/src/adapters/env/_weathermap.ts';
 
 /** The Weather Service's forecast areas that lie on this map, by code: all of those whose outline (api.weather.gov/zones/forecast/<code>) reaches into its box, however little. And its counties, for what is sent for a whole county. A warning for many of them is told by the first two here. */
 const AREAS: Record<string, string> = {
@@ -45,4 +45,4 @@ const AREAS: Record<string, string> = {
   CAC065: 'Riverside County',
 };
 /** The county runs from the beach to 3,000 m and into the desert: its weather is asked for all over the map, not only downtown. */
-export default [weatherGrid(), weatherStations(), radarUS(), rainAhead(), floodWarningsUS('CA', AREAS)];
+export default [weatherGrid(), weatherStations(), radarUS(), rainAheadUS(), floodWarningsUS('CA', AREAS)];

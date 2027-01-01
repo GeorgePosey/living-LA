@@ -4,20 +4,24 @@ Best effort, not a forecast of flooding and not an official map. For safety, go 
 
 ## In short
 
-1. **How much rain.** A forecast for the next seven days, or an amount you choose.
+1. **How much rain.** The National Weather Service's forecast for the next three days, or an amount you choose.
 2. **How rare that is at each place.** NOAA's tables.
-3. **Which flood goes with it.** A study by the University of California, Irvine, worked out two floods for the Los Angeles basin: one with a 5% chance in any year (1-in-20) and one with a 1% chance (1-in-100). Where the rain is as rare as the first, we show the first. Where it is as rare as the second or rarer, we show the second.
+3. **Which flood goes with it.** A study by the University of California, Irvine, worked out two floods for the Los Angeles basin: a smaller one with a 5% chance in any year (1-in-20) and a bigger one with a 1% chance (1-in-100). Where the rain is as rare as the smaller flood, we show that one. Where it is as rare as the bigger one or rarer, we show the bigger one.
 4. **What it does to buildings.** FEMA's damage curves, from Hazus 7.0.
 
 **Step 3 is partly our own link,** and the weakest part of the chain. The study's flood from rain is driven by the same NOAA tables, so there it holds. Its floods from rivers and from the sea are not driven by rain, see "What is ours".
 
 ## The rain
 
-- **Forecast:** Open-Meteo, which combines weather models of the US and other weather services. About 200 places on this map, 9 km (6 miles) apart, every three hours, filled in between. The colors go by the wettest 24 hours of the next seven days, starting now, so rain that has already fallen is not in them.
+- **Forecast:** the National Weather Service's own (its National Digital Forecast Database, which its forecasters edit by hand), for the next three days in steps of six hours. That is as far ahead as it gives amounts of rain. We ask every hour for 676 places on this map, 5 km (3 miles) apart, and fill in between them.
+  - *The colors* go by the wettest 24 hours at each place, out of the three days. Each step's rain is spread evenly over its six hours, so a wettest 24 hours that does not start with a step can be a little off.
+  - *Two storms:* each place shows the wetter one. They are not added together, even though ground that is already wet floods sooner.
+  - *Rain already fallen* is not counted. In the middle of a storm the map shows only what is still to come.
+  - *No rain:* under 0.1 inch everywhere, the page says so and colors nothing.
 - **What if:** the same amount everywhere. In a real storm the mountains get several times as much as the coast.
 - **How rare:** NOAA Atlas 14, volume 6, rain of 24 hours, for once in 2, 5, 10, 25, 50, 100, 200, 500 and 1,000 years, in cells of about 0.8 km (half a mile). Between two of those we go by the logarithm of the years. These tables are averages: a 5% chance in any year is once in 19.5 years on average, and a 1% chance once in 99.5.
 - **What it takes here:** over the buildings of the study, a 1-in-20 day is 5.3 inches in the middle case (4.2 to 8.4 for most) and a 1-in-100 day 7.2 inches (5.7 to 12).
-- **How old it may be:** the page says when the forecast is from, and shows none that is more than six hours old. Forecasts of the same storm half an hour apart have differed by 4.5 inches at single points.
+- **How old it may be:** the page says when the forecast is from, and shows none that is more than six hours old. It can change a good deal from one hour to the next.
 - **Warnings:** the National Weather Service's, every two minutes, as it words them, for all 34 of its forecast areas and the six counties that reach into this map. After 30 minutes without an answer the page says it has none.
 
 ## The water

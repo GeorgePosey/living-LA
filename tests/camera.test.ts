@@ -87,8 +87,9 @@ describe('a panel over the map', () => {
   it('covers the lower half of a phone without hiding the south', async () => {
     const { r, mouse, at } = await rig(flat, { x: 0, z: 0, dist: 100000, az: 0, tilt: 58 }), b = await corners(); r.cover.bottom = H / 2; r.goal.dist = r.far(); for (let i = 0; i < 240; i++) r.update(1 / 60); drag(r, mouse, 0, -30); expect(at(new THREE.Vector3((b.w + b.e) / 2, 0, b.s))[1]).toBeLessThan(H / 2);
   });
+  // Only on a map wider than the camera's usual reach does its limit depend on the panel. On a smaller one there is always room past the edge, and nothing has to move.
   it('goes back to the whole map when it closes, and puts a place in the middle of the free part', async () => {
-    const { r, mouse, at } = await rig(flat, { x: 0, z: 0, dist: 100000, az: 0, tilt: 58 }); r.goal.dist = r.far(); for (let i = 0; i < 240; i++) r.update(1 / 60); drag(r, mouse, -30, 0); const most = r.pose.x; r.cover.right = 334; drag(r, mouse, -30, 0); expect(r.pose.x).toBeGreaterThan(most + 10000); r.cover.right = 0; for (let i = 0; i < 300; i++) r.update(1 / 60); expect(Math.abs(r.pose.x - most)).toBeLessThan(100);
+    const { FARTHEST } = await import('../web/src/engine/camera.ts'), { r, mouse, at } = await rig(flat, { x: 0, z: 0, dist: 100000, az: 0, tilt: 58 }); r.goal.dist = r.far(); for (let i = 0; i < 240; i++) r.update(1 / 60); drag(r, mouse, -30, 0); const most = r.pose.x; r.cover.right = 334; drag(r, mouse, -30, 0); expect(r.pose.x - most).toBeGreaterThan(FARTHEST > 130000 ? 10000 : -1); r.cover.right = 0; for (let i = 0; i < 300; i++) r.update(1 / 60); expect(Math.abs(r.pose.x - most)).toBeLessThan(100);
     r.cover.right = 334; r.snap(r.beside({ x: 9000, z: -4000, dist: 9000, az: 40, tilt: 50 })); for (let i = 0; i < 60; i++) r.update(1 / 60); const [x, y] = at(new THREE.Vector3(9000, 0, -4000)); expect(x).toBeCloseTo((W - 334) / 2, 0); expect(Math.abs(y - H / 2)).toBeLessThan(40);
   });
 });

@@ -23,7 +23,7 @@ export const REGISTRY_DIRS = [join(CITY_DIR, 'registry'), join(ROOT, 'registry')
  * local source for, say, the weather keeps it.
  */
 export async function loadAdapters(only?: RegExp): Promise<Adapter[]> {
-  const out: Adapter[] = [], seen = new Map<string, string>();
+  const out: Adapter[] = [], seen = new Map<string, string>(), off = replaced();
   for (const dir of ADAPTER_DIRS) {
     if (!existsSync(dir)) continue;
     for (const f of (readdirSync(dir, { recursive: true }) as string[]).sort()) {
@@ -31,7 +31,7 @@ export async function loadAdapters(only?: RegExp): Promise<Adapter[]> {
       try {
         const m = await import(pathToFileURL(join(dir, f)).href);
         for (const a of [m.default].flat().filter(Boolean) as Adapter[]) {
-          if (only && !only.test(a.id)) continue;
+          if ((only && !only.test(a.id)) || off.has(a.id)) continue;
           const first = seen.get(a.id);
           if (first === dir) { console.error(`duplicate adapter id ${a.id} in ${f}`); continue; }
           if (first) continue;
@@ -43,8 +43,12 @@ export async function loadAdapters(only?: RegExp): Promise<Adapter[]> {
   return out;
 }
 
+/** Feeds another source stands in for, such as live ships where simulated ones sail: the two together could not be told apart. */
+const replaced = () => new Set(records().flatMap((r) => r.replaces ?? []));
+
 /** Source records, the city's first; its record for a name replaces the engine's. */
-export function loadRegistry(): SourceRecord[] {
+export function loadRegistry(): SourceRecord[] { const off = replaced(); return records().filter((r) => !off.has(r.id)); }
+function records(): SourceRecord[] {
   const out: SourceRecord[] = [], seen = new Set<string>();
   for (const dir of REGISTRY_DIRS) {
     if (!existsSync(dir)) continue;

@@ -9,7 +9,7 @@ export const SEA: readonly [number, number, number, number] = CITY.sea ?? [CITY.
 export interface Static { name?: string; type?: number; length?: number; beam?: number; dest?: string; call?: string; imo?: number; draught?: number; t?: number }
 export interface Fix { mmsi: string; lat: number; lon: number; sog?: number; cog?: number; hdg?: number; nav?: number; t: number }
 
-const NAV: Record<number, string> = {
+export const NAV: Record<number, string> = {
   0: 'Under way', 1: 'At anchor', 2: 'Not under command', 3: 'Restricted maneuverability', 4: 'Constrained by draft', 5: 'Moored',
   6: 'Aground', 7: 'Fishing', 8: 'Under sail', 11: 'Towing astern', 12: 'Pushing ahead or towing alongside', 14: 'Distress beacon active',
 };
@@ -82,7 +82,7 @@ export class Fleet {
 }
 /** AIS text is upper case, @-padded and free-form. */
 export const clean = (s: unknown) => String(s ?? '').replace(/@+.*$/, '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim() || undefined;
-const nice = (s: string) => s.toLowerCase().replace(/(^|[\s.(/>-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Msc|Cma|Cgm|Usns|Uscgc|Rv|Ii|Iii|Iv|Us)\b/g, (x) => x.toUpperCase());
+export const nice = (s: string) => s.toLowerCase().replace(/(^|[\s.(/>-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Msc|Cma|Cgm|Usns|Uscgc|Rv|Ii|Iii|Iv|Us)\b/g, (x) => x.toUpperCase());
 
 /** The ports most often named on this ocean and the next, by the code crews type for them (UN/LOCODE). */
 const PORTS: Record<string, string> = { USLAX: 'Los Angeles', USLGB: 'Long Beach', USOAK: 'Oakland', USSFO: 'San Francisco', USRCH: 'Richmond, California', USSAN: 'San Diego', USNTD: 'Port Hueneme', USPDX: 'Portland, Oregon', USSEA: 'Seattle', USTIW: 'Tacoma', USHNL: 'Honolulu', USBOS: 'Boston', USNYC: 'New York', USSAV: 'Savannah', USHOU: 'Houston', CAVAN: 'Vancouver', CAPRR: 'Prince Rupert', MXESE: 'Ensenada', MXZLO: 'Manzanillo', MXLZC: 'Lázaro Cárdenas', PABLB: 'Balboa', CNSHA: 'Shanghai', CNNGB: 'Ningbo', CNYTN: 'Yantian', CNSHK: 'Shekou', CNTAO: 'Qingdao', CNXMN: 'Xiamen', HKHKG: 'Hong Kong', TWKHH: 'Kaohsiung', TWTPE: 'Taipei', KRPUS: 'Busan', JPTYO: 'Tokyo', JPYOK: 'Yokohama', VNCMT: 'Cai Mep', VNSGN: 'Ho Chi Minh City', SGSIN: 'Singapore', NLRTM: 'Rotterdam', ECESM: 'Esmeraldas' };

@@ -1,0 +1,31 @@
+[
+ {
+  "id": "ships-simulated",
+  "name": "NOAA Marine Cadastre ship records",
+  "provider": "NOAA Office for Coastal Management, from the US Coast Guard's receivers",
+  "category": "vessels",
+  "docs": "https://hub.marinecadastre.gov/pages/vesseltraffic",
+  "endpoint": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2026/index.html",
+  "dataType": "Daily CSV files, a position a minute per ship",
+  "coverage": "The water around the ports of Los Angeles and Long Beach",
+  "auth": "none",
+  "pricing": "free",
+  "rateLimit": "none; the plan is a file of our own (cities/la/ships.json), nothing is asked while the site runs",
+  "updateFrequency": "NOAA adds about three months at a time",
+  "observedLatency": null,
+  "license": "CC0 1.0, public domain. Credit asked for: NOAA Office for Coastal Management, Marine Cadastre",
+  "class": "simulated",
+  "status": "integrated",
+  "tested": {
+   "at": "2027-01-01",
+   "result": "Seven daily files, September 24 to 30, 2026 (UTC)"
+  },
+  "limitations": "Simulated, not live. Each large ship follows a trip that it really made in the recorded week, September 23 to 30, 2026: its own route at its own speed. Its start is moved and its stay at the dock is cut short, so that more ships move at once than in the real harbor, and no two touch. Smaller boats move as they did on one day of that week, some a little earlier or later for room. A position is that of the ship's GPS antenna and is taken for its middle. Small private boats are drawn without a name. Made with tools/bake/ships.ts and tools/bake/ships_plan.py.",
+  "adapter": "server/src/adapters/sea/simulated.ts",
+  "replaces": [
+   "openwaters",
+   "aishub",
+   "aisstream"
+  ]
+ }
+]

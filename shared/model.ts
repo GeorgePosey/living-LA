@@ -134,6 +134,8 @@ export interface SourceRecord {
   limitations: string;
   adapter?: string;
   activation?: string;
+  /** ids of the feeds this one stands in for: they are not asked, and not listed */
+  replaces?: string[];
 }
 
 export interface SourceHealth {

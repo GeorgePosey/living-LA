@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, RISK, rainOf, rareAt, riskAt, riskGrid, yearsOf } from '../shared/flood.ts';
+import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, RISK, rainOf, rareAt, riskAt, riskGrid, yearsOf, SOAK, soakAt } from '../shared/flood.ts';
 import { floodWarnings, riskDay } from '../server/src/adapters/env/_warnings.ts';
 import { rainSteps, rainToCome, wettest } from '../server/src/adapters/env/_weathermap.ts';
 import { CENTER } from '../shared/model.ts';
@@ -116,6 +116,14 @@ describe('floods over the map', () => {
     const { F } = await make(), at = (from: number, level: number) => ({ from, to: from + 1, issued: 1, areas: level ? [{ level, rings: [[[-180, -90], [180, -90], [180, 90], [-180, 90]] as [number, number][]] }] : [] }); let days = [at(1, 3), at(2, 4), at(3, 4)]; F.risk = () => ({ t: 0, days });
     expect(F.day!.from).toBe(2); F.setDay(days[0]); expect(F.day!.from).toBe(1); expect(F.riskOf(F.day!, 0, 0)).toBe(3); days = days.slice(1); expect(F.day!.from).toBe(2);
   });
+  it('shows a storm that is over: its rain day by day, its reports, and nothing of the study', async () => {
+    const { F, masks } = await make(), city = (F as any).en.city, get = city.decode, one = { t: 0, lat: CENTER.lat, lon: CENTER.lon, mud: 0, say: 'Water on the road.' }, S = { days: 3, gauge: 'Here', least: 2.5, since: '', reports: '', claims: '', grid: F.meta!.grid, v: '1', storms: [{ id: 'a', t: 0, to: 3 * 864e5, gauge: 80, top: [90, 0, 0], floods: 1, mud: 0, claims: 0, paid: 0, sum: 0, zips: [] }, { id: 'b', t: 9 * 864e5, to: 12 * 864e5, gauge: 20, top: [20, 0, 0], floods: 0, mud: 0, claims: 0, paid: 0, sum: 0, zips: [] }] };
+    F.storms = S as any; let fault = false; city.decode = async (f: string) => { if (!f.includes('/storms/')) return get(f); if (fault) throw 'TypeError: Failed to fetch'; return f.includes('/a.') ? { head: { r: [one] }, s: { d: Int16Array.from(Array(4).fill([100, 200, 500]).flat()) } } : { head: {}, s: { d: new Int16Array(12) } }; };
+    await F.show({ kind: 'past', id: 'a' }); expect([F.view, masks.at(-1)[1]]).toEqual(['storm', 7]); expect(F.past!.id).toBe('a'); expect(F.reports).toEqual([one]); expect(F.sum).toBeNull(); expect(F.each3(1, 1).map(Math.round)).toEqual([10, 20, 50]); expect(F.at(1, 1)!.mm).toBeCloseTo(80); expect(Math.floor(F.at(1, 1)!.rare)).toBe(SOAK.findIndex((q) => q.from > 80));
+    fault = true; await F.show({ kind: 'past', id: 'b' }); expect(F.lost).toBe(true); expect(F.past!.id).toBe('a'); expect(F.reports).toHaveLength(1); fault = false; await F.show({ kind: 'past', id: 'b' }); expect(F.lost).toBe(false); expect(F.reports).toEqual([]); expect(F.at(1, 1)!.rare).toBe(0);
+    void F.show({ kind: 'past', id: 'a' }); await F.show({ kind: 'past', id: 'b' }); expect(F.past!.id).toBe('b'); await F.show({ kind: 'rain', mm: 100 }); expect(F.view).toBe('water'); expect(F.past).toBeNull(); expect(F.reports).toEqual([]); expect(F.sum).toBeTruthy();
+  });
+  it('puts the rain of a storm in its color', () => { for (const [i, q] of SOAK.entries()) { expect(Math.floor(soakAt(q.from))).toBe(i + 1); expect(Math.floor(soakAt(q.from - 0.01))).toBe(i); } expect(soakAt(0)).toBe(0); expect(soakAt(5000)).toBeLessThan(SOAK.length + 1); });
   it('leaves nothing behind when it is put away', async () => {
     const { F, masks } = await make(); await F.show({ kind: 'rain', mm: 100 }); expect(masks.at(-1)[0]).toBeTruthy(); await F.show(null); expect(masks.at(-1)[0]).toBeNull(); expect(F.sum).toBeNull(); expect(F.on).toBe(false); expect(F.at(0, 0)).toBeNull();
   });

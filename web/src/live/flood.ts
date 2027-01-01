@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
-import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, riskAt, riskGrid, yearsOf } from '../../../shared/flood.ts';
+import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, riskAt, riskGrid, soakAt, yearsOf } from '../../../shared/flood.ts';
 import type { FloodRisk, RainAhead, RiskDay } from '../../../shared/weather.ts';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
@@ -13,16 +13,22 @@ import type { Grid, Quakes } from './quakes.ts';
  * at each place follows from NOAA's tables; where it is as rare as one of the floods a study has worked out, that flood is shown, with how deep the water
  * stands on each lot and what it would do to the buildings. Where no study was made nothing is shown, and the map says so.
  * The study has no flood for the rain of most storms, so what is forecast is shown as the rain, or as the Weather Service's own map of the risk of flash floods.
+ * A storm that is over (tools/bake/storms.py) is shown as the rain that was measured and the floods that were reported.
  */
 interface Meta { grid: Grid; years: number[]; floods: { name: string; chance: number; years: number }[]; bands: number[]; far: { x: number; z: number; w: number; h: number; m: number }; names: string[]; buildings: number; people: number; lots: number; v: string }
 export type Town = { n: string; x: number; z: number };
-/** What is shown: the same rain everywhere (mm), the forecast, or one of the study's floods everywhere. */
-export type Scene = { kind: 'rain'; mm: number } | { kind: 'ahead' } | { kind: 'study'; flood: number };
+/** A storm of the past: its first and last moment, ms; what fell at the gauge and in the wettest place, mm; reports of floods and of mud; insurance claims, how many were paid and how much, and the ZIP codes with most; and whether the reports or the claims do not reach it yet. */
+export interface Storm { id: string; t: number; to: number; name?: string; gauge: number; top: [number, number, number]; floods: number; mud: number; claims: number; paid: number; sum: number; zips: [string, string, number][]; noreports?: 1; noclaims?: 1 }
+export interface Report { t: number; lat: number; lon: number; mud: 0 | 1; say: string }
+interface Storms { since: string; days: number; least: number; gauge: string; /** where that gauge stands */ stands?: string; /** the day the reports and the claims go up to */ reports: string; claims: string; grid: Grid; storms: Storm[]; v: string }
+/** What is shown: the same rain everywhere (mm), the forecast, one of the study's floods everywhere, or a storm that is over. */
+export type Scene = { kind: 'rain'; mm: number } | { kind: 'ahead' } | { kind: 'study'; flood: number } | { kind: 'past'; id: string };
 /** Buildings and people on lots of the study by the band of depth (0 dry), buildings by the band of damage (0 none), how much of the study gets no flood and each of its floods, by its buildings, and the same by town. */
 export interface Sum { deep: number[]; people: number[]; hurt: number[]; reach: number[]; towns: { t: Town; n: number; wet: number; bad: number }[] }
 export interface Place { mm: number; years: number; rare: number }
-/** The forecast goes with 'risk' and 'rain', the rest with 'rain', 'water' and 'damage'. */
-export type View = 'rain' | 'water' | 'damage' | 'risk';
+/** The forecast goes with 'risk' and 'rain', a storm that is over with 'storm', the rest with 'rain', 'water' and 'damage'. */
+export type View = 'rain' | 'water' | 'damage' | 'risk' | 'storm';
+const kin = (s: Scene | null) => (!s ? '' : s.kind === 'ahead' || s.kind === 'past' ? s.kind : 'if');
 /** The grid of the rain is drawn this many times finer, so that the edge of what the study covers is where it is. */
 const FINE = 4;
 interface Tables { r: Int16Array; c: Int32Array; b: Int32Array; d: Int32Array; p: Int32Array }
@@ -33,21 +39,30 @@ export class Flood {
   meta: Meta | null = null; /** files the page cannot do without did not come */ lost = false; scene: Scene | null = null; view: View = 'risk'; private kept: { ahead: View; if: View } = { ahead: 'risk', if: 'water' }; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; risk: () => FloodRisk | undefined = () => undefined; towns: () => Town[] = () => [];
   private data: Tables | null = null; private asked = 0; private tex: THREE.DataTexture | null = null; private box = new THREE.Vector4(); private covers: Float32Array | null = null; private fresh = false; private study: Uint8Array | null = null; /** at each cell of the grid: the rain, and how rare it is */ private rain = new Float32Array(0); private rare = new Float32Array(0); private town: Int16Array | null = null; private wait: Promise<Tables> | null = null;
   constructor(private en: Engine, private quakes: Quakes) { en.onFrame.push(() => this.follow()); }
-  async load() { try { const r = await fetch('/city/flood/meta.json', { cache: 'no-cache' }); if (r.ok) this.meta = (await r.json()) as Meta; } catch { /* a city without */ } return !!this.meta; }
+  async load() { try { const r = await fetch('/city/flood/meta.json', { cache: 'no-cache' }); if (r.ok) { this.meta = (await r.json()) as Meta; const q = await fetch('/city/storms/meta.json', { cache: 'no-cache' }); if (q.ok) this.storms = (await q.json()) as Storms; } } catch { /* a city without */ } return !!this.meta; }
+  // ---- storms that are over
+  storms: Storms | null = null; /** the one shown: the rain of each of its days in every cell, tenths of a millimetre, and its reports */ private was: { id: string; d: Int16Array; r: Report[] } | null = null; private files = new Map<string, Promise<{ id: string; d: Int16Array; r: Report[] }>>();
+  private storm(id: string) { let p = this.files.get(id); if (!p) this.files.set(id, (p = this.en.city.decode(`/city/storms/${id}.bin?v=${this.storms!.v}`).then((f) => ({ id, d: f.s.d as Int16Array, r: (f.head.r ?? []) as Report[] }), (e) => { this.files.delete(id); throw e; }))); return p; }
+  get past(): Storm | null { const s = this.scene; return s?.kind === 'past' ? this.storms!.storms.find((q) => q.id === s.id) ?? null : null; }
+  get reports(): Report[] { return this.past && this.was?.id === this.past.id ? this.was.r : []; }
+  /** What fell at a place on each day of the storm shown, mm. */
+  each3(x: number, z: number): number[] { const w = this.was, G = this.meta!.grid, n = this.storms?.days ?? 0; if (!w || !this.past) return []; const u = (toLon(x) - G.w) / G.d, v = (G.n - toLat(z)) / G.d; return Array.from({ length: n }, (_, k) => this.mix((i) => w.d[i * n + k] / 10, u, v)); }
   private get(f: string) { return this.en.city.decode(`/city/flood/${f}.bin?v=${this.meta!.v}`).then((d) => d.s as any); }
   private ready() { return (this.wait ??= Promise.all([this.get('rain'), this.get('base')]).then(([a, b]) => (this.data = { r: a.r, ...b } as Tables), (e) => { this.wait = null; throw e; })); }
   get on() { return !!this.scene; }
   /** Show one, or with null nothing. */
   async show(s: Scene | null) {
     const n = ++this.asked; if (!s) { if (this.scene) { this.scene = null; this.sum = null; this.quakes.mask(null); this.en.city.paint(null); this.drop(); } for (const f of this.onShow) f(); return; }
-    try { await this.ready(); } catch { if (n === this.asked) { this.lost = true; for (const f of this.onShow) f(); } return; } if (n !== this.asked) return; this.lost = false; if (!this.scene) void this.quakes.show(null);
-    if ((s.kind === 'ahead') !== (this.scene?.kind === 'ahead') || !this.scene) { this.view = s.kind === 'ahead' ? this.kept.ahead : this.kept.if; this.drop(); }
-    this.scene = s; this.work(); this.lay(); if (this.view === 'water' || this.view === 'damage') this.wear(); this.paint(); for (const f of this.onShow) f();
+    let w: typeof this.was = null; try { if (s.kind === 'past') w = await this.storm(s.id); else await this.ready(); } catch { if (n === this.asked) { this.lost = true; for (const f of this.onShow) f(); } return; } if (n !== this.asked) return; this.lost = false; if (!this.scene) void this.quakes.show(null);
+    if (kin(s) !== kin(this.scene)) { this.view = s.kind === 'ahead' ? this.kept.ahead : s.kind === 'past' ? 'storm' : this.kept.if; this.drop(); }
+    this.was = w; this.scene = s; this.work(); this.lay(); if (this.view === 'water' || this.view === 'damage') this.wear(); this.paint(); for (const f of this.onShow) f();
   }
   setView(v: View) { this.view = v; this.kept[v === 'risk' || (v === 'rain' && this.scene?.kind === 'ahead') ? 'ahead' : 'if'] = v; if (this.scene) { this.lay(); if (v === 'rain' || v === 'risk') this.drop(); else this.wear(); this.paint(); } for (const f of this.onShow) f(); }
   /** The rain and how rare it is in every cell, and what the study says for that. */
   private work() {
-    const G = this.meta!.grid, Y = this.meta!.years, F = this.meta!.floods, { r, c, b, d, p } = this.data!, N = G.nx * G.ny, k = Y.length, s = this.scene!, a = s.kind === 'ahead' ? this.ahead() : null; if (this.rain.length !== N) { this.rain = new Float32Array(N); this.rare = new Float32Array(N); }
+    const G = this.meta!.grid, N = G.nx * G.ny, s = this.scene!; if (this.rain.length !== N) { this.rain = new Float32Array(N); this.rare = new Float32Array(N); }
+    if (s.kind === 'past') { const d = this.was!.d, n = this.storms!.days; for (let i = 0; i < N; i++) { let t = 0; for (let k = 0; k < n; k++) t += d[i * n + k]; this.rain[i] = t / 10; this.rare[i] = soakAt(t / 10); } this.sum = null; return; }
+    const Y = this.meta!.years, F = this.meta!.floods, { r, c, b, d, p } = this.data!, k = Y.length, a = s.kind === 'ahead' ? this.ahead() : null;
     for (let j = 0, i = 0; j < G.ny; j++) for (let q = 0; q < G.nx; q++, i++) { const mm = s.kind === 'rain' ? s.mm : s.kind === 'study' ? rainOf(F[s.flood].years, r, Y, i * k) / 10 + 0.05 : a ? aheadAt(a, G.w + q * G.d, G.n - j * G.d) : 0; this.rain[i] = mm; this.rare[i] = s.kind === 'study' ? bandOf(F[s.flood].years, RARE) + 0.02 : rareAt(mm * 10, r, Y, i * k); }
     const B = DEEP.length + 1, H = HURT.length + 1, S: Sum = { deep: Array(B).fill(0), people: Array(B).fill(0), hurt: Array(H).fill(0), reach: Array(F.length + 1).fill(0), towns: [] }, T = this.towns(), near = this.nearest(T), by = new Map<number, [number, number, number]>();
     for (let i = 0; i < c.length; i++) {
@@ -59,8 +74,8 @@ export class Flood {
   /** Which town each cell of the tables is nearest to, worked out once. */
   private nearest(T: Town[]) { const G = this.meta!.grid; if (!this.town && T.length) this.town = Int16Array.from(this.data!.c, (k) => { const x = toX(G.w + (k % G.nx) * G.d), z = toZ(G.n - Math.floor(k / G.nx) * G.d); let b = -1, bd = 1e12; T.forEach((t, i) => { const e = (t.x - x) ** 2 + (t.z - z) ** 2; if (e < bd) { bd = e; b = i; } }); return b; }); return this.town; }
   /** Between the cells, as the map shows it: what a place gets. */
-  private mix(A: Float32Array, u: number, v: number) { const G = this.meta!.grid, x = Math.min(G.nx - 1.001, Math.max(0, u)), y = Math.min(G.ny - 1.001, Math.max(0, v)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, k = j * G.nx + i; return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + G.nx] * (1 - a) + A[k + G.nx + 1] * a) * b; }
-  at(x: number, z: number): Place | null { if (!this.scene || !this.data) return null; const G = this.meta!.grid, u = (toLon(x) - G.w) / G.d, v = (G.n - toLat(z)) / G.d, mm = this.mix(this.rain, u, v), i = Math.min(G.ny - 1, Math.max(0, Math.round(v))) * G.nx + Math.min(G.nx - 1, Math.max(0, Math.round(u))), s = this.scene; return { mm, rare: this.mix(this.rare, u, v), years: s.kind === 'study' ? this.meta!.floods[s.flood].years : yearsOf(mm * 10, this.data.r, this.meta!.years, i * this.meta!.years.length) }; }
+  private mix(A: Float32Array | ((i: number) => number), u: number, v: number) { const G = this.meta!.grid, x = Math.min(G.nx - 1.001, Math.max(0, u)), y = Math.min(G.ny - 1.001, Math.max(0, v)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, k = j * G.nx + i, g = typeof A === 'function' ? A : (q: number) => A[q]; return (g(k) * (1 - a) + g(k + 1) * a) * (1 - b) + (g(k + G.nx) * (1 - a) + g(k + G.nx + 1) * a) * b; }
+  at(x: number, z: number): Place | null { if (!this.scene || (!this.data && !this.past)) return null; const G = this.meta!.grid, u = (toLon(x) - G.w) / G.d, v = (G.n - toLat(z)) / G.d, mm = this.mix(this.rain, u, v), i = Math.min(G.ny - 1, Math.max(0, Math.round(v))) * G.nx + Math.min(G.nx - 1, Math.max(0, Math.round(u))), s = this.scene; return { mm, rare: this.mix(this.rare, u, v), years: s.kind === 'past' ? 0 : s.kind === 'study' ? this.meta!.floods[s.flood].years : yearsOf(mm * 10, this.data!.r, this.meta!.years, i * this.meta!.years.length) }; }
   // ---- the Weather Service's map of the risk, a day at a time
   /** The day looked at, by when it begins; 0 until one is chosen: then it is the one with the most risk over the map, the first of them if two are alike. */
   private chosen = 0; private grids = new Map<RiskDay, Uint8Array>();
@@ -73,7 +88,7 @@ export class Flood {
     const G = this.meta!.grid, nx = G.nx * FINE, ny = G.ny * FINE, at = (i: number) => (i + 0.5) / FINE - 0.5, half = THREE.DataUtils.toHalfFloat; this.covers ?? (this.fresh = true); this.covers ??= this.coverage(nx, ny); const first = this.fresh; this.fresh = false;
     const o = (this.tex?.image.data as unknown as Uint16Array) ?? new Uint16Array(nx * ny * 2); const day = this.view === 'risk' ? this.day : undefined, g = day && this.risks(day, nx, ny); for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { o[k * 2] = half(this.view === 'risk' ? g?.[k] ?? 0 : this.mix(this.rare, at(i), at(j))); if (first) o[k * 2 + 1] = half(this.covers[k]); }
     if (!this.tex) { this.tex = new THREE.DataTexture(o, nx, ny, THREE.RGFormat, THREE.HalfFloatType); this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; const x0 = toX(G.w - G.d / 2), z0 = toZ(G.n + G.d / 2); this.box.set(x0, z0, toX(G.w + (G.nx - 0.5) * G.d) - x0, toZ(G.n - (G.ny - 0.5) * G.d) - z0); }
-    this.tex.needsUpdate = true; this.quakes.mask(this.tex, 3 + ['rain', 'water', 'damage', 'risk'].indexOf(this.view), this.box);
+    this.tex.needsUpdate = true; this.quakes.mask(this.tex, 3 + ['rain', 'water', 'damage', 'risk', 'storm'].indexOf(this.view), this.box);
   }
   private coverage(nx: number, ny: number) { const out = new Float32Array(nx * ny); if (!this.study) return out.fill(1); /* not known yet: no stripes */ const G = this.meta!.grid, F = this.meta!.far, w = F.w / 4, h = F.h / 4, m = F.m * 4, s = this.study; for (let j = 0, k = 0; j < ny; j++) { const y = Math.floor((toZ(G.n - ((j + 0.5) / FINE - 0.5) * G.d) - F.z) / m); for (let i = 0; i < nx; i++, k++) { const x = Math.floor((toX(G.w + ((i + 0.5) / FINE - 0.5) * G.d) - F.x) / m); if (x >= 0 && y >= 0 && x < w && y < h) out[k] = s[y * w + x] / 255; } } return out; }
   /** Whether the study covers a place. */

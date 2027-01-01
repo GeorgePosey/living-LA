@@ -248,8 +248,8 @@ Then add your city to [Living World](https://world.pja.fyi): send a pull request
 
 ## 9. Layers beside the tiles (optional)
 
-Six small layers can sit beside a city's tiles. The engine shows whichever exist, and none is required. Boston makes all
-six in the last steps of its bake; copy and adapt its scripts.
+Small layers can sit beside a city's tiles. The engine shows whichever exist, and none is required. Boston makes
+six of them in the last steps of its bake; copy and adapt its scripts.
 
 | Layer | Files | What the engine does | Boston's script |
 |---|---|---|---|
@@ -260,6 +260,7 @@ six in the last steps of its bake; copy and adapt its scripts.
 | Before, after and now | `change/meta.json`, `change/<tx>_<ty>.bin.gz` | Shows what has been rebuilt since a disaster, and adds the Analysis button at the lower right, whose list has this as its first module (named by `text.change` in `city.json`): the place before it, after it, and now | `cities/la/bake/change.py` |
 | Earthquakes | `quakes/meta.json`, `quakes/<id>.bin.gz` | Adds a module to Analysis (named by `text.quakes` in `city.json`): a slider of the recent earthquakes and how hard each shook every place, from the shaking maps of the USGS. What to list is in `cities/<id>/quakes.json` | `tools/bake/quakes.py`, which works for any place the USGS makes such maps for |
 | What if | `whatif/meta.json`, `whatif/*.bin.gz`, `whatif/k/<x>_<y>.bin.gz` | The other half of that module: pick a place on one of the main faults and a magnitude, or a scenario of the USGS, and see the shaking and the odds of damage, by area and building by building. Needs `quakes/` and what each building is made of and how old it is | `tools/bake/whatif.py`, from `types.npz`, which your city's records have to give (Los Angeles: `parcels.py`, `stock.py`, `nsi.py` and `kinds.py` in `cities/la/bake/`, and `tools/bake/design.py`, what the building codes asked for at each place). `kinds.py` sorts buildings by FEMA's rules for California; another state has its own in FEMA's inventory manual. The odds are FEMA's Hazus (`hazus.py`, its tables in `hazus.json`), not moved to match anything. Try yours on a real earthquake whose damage was counted before showing it |
+| Past storms | `storms/meta.json`, `storms/<first day>.bin.gz` | Adds Looking back to the floods module of Analysis: a slider of the storms of the last years, the rain that was measured, the floods that were reported and the insurance claims. Needs `flood/`, whose grid it takes. What to list is in `cities/<id>/storms.json` | `tools/bake/storms.py`, which works for any place in the United States |
 | Tours | `tours/tours.json` | Lists them in the places panel; flies stop to stop with text, picture and narration | `cities/boston/bake/tours.py` (needs a free key) |
 | Years | `years/meta.json`, `years/<kind>/<tx>_<ty>.bin.gz` | A slider in the time panel shows the city as it stood in a year | `cities/boston/bake/years.ts` (needs the records) |
 

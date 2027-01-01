@@ -1,3 +1,4 @@
+import { METRIC } from './units.ts';
 import type { RainAhead, RiskDay } from './weather.ts';
 
 /**
@@ -21,6 +22,10 @@ export const RISK: { name: string; least: number; css: string; means: string }[]
   { name: 'Marginal', least: 5, css: '#38a800', means: 'Isolated, possible' }, { name: 'Slight', least: 15, css: '#fffe00', means: 'Scattered, possible' },
   { name: 'Moderate', least: 40, css: '#f50000', means: 'Numerous, likely' }, { name: 'High', least: 70, css: '#ff69c5', means: 'Widespread, expected' },
 ];
+/** The rain of a whole storm that is over, mm from which each color begins: 1, 2, 3, 4, 6, 8 and 10 inches, or as many times 25 mm. */
+export const SOAK: { from: number; css: string }[] = ([[1, '#cdeef0'], [2, '#86d3d6'], [3, '#3fa9cf'], [4, '#2f6fc0'], [6, '#4038ac'], [8, '#7a25a8'], [10, '#c0148a']] as const).map(([n, css]) => ({ from: n * (METRIC ? 25 : 25.4), css }));
+/** The same as a place on a scale, whole numbers where a color begins. */
+export function soakAt(mm: number) { const k = bandOf(mm, SOAK); if (!k) return Math.max(0, mm / SOAK[0].from); const a = SOAK[k - 1].from, b = SOAK[k]?.from ?? a * 2; return k + Math.min(0.999, (mm - a) / (b - a)); }
 /** How high the risk is at a place on one of its days: 0 under the first step, else its number from 1. */
 export function riskAt(d: RiskDay, lon: number, lat: number) { let top = 0; for (const a of d.areas) { if (a.level <= top) continue; let on = false; for (const r of a.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > lat !== r[j][1] > lat && lon < ((r[j][0] - r[i][0]) * (lat - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; if (on) top = a.level; } return top; }
 /** The same for a whole grid at once, row by row from the north: a place for every `d` degrees from `w` and `n`. */

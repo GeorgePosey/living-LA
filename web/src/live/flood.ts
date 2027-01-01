@@ -36,7 +36,7 @@ interface Tables { r: Int16Array; c: Int32Array; b: Int32Array; d: Int32Array; p
 /** What the loader says of a file that is not there: a tile without lots, which is no fault. */
 const NONE = /\b404\b/;
 export class Flood {
-  meta: Meta | null = null; /** files the page cannot do without did not come */ lost = false; scene: Scene | null = null; view: View = 'risk'; private kept: { ahead: View; if: View } = { ahead: 'risk', if: 'water' }; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; risk: () => FloodRisk | undefined = () => undefined; towns: () => Town[] = () => [];
+  meta: Meta | null = null; /** files the page cannot do without did not come */ lost = false; scene: Scene | null = null; view: View = 'rain'; /** what each was left at; the forecast has none until one is picked */ private kept: { ahead: View | null; if: View } = { ahead: null, if: 'water' }; /** what the forecast opens with */ opens: () => View = () => 'rain'; sum: Sum | null = null; mm = 177.8; onShow: (() => void)[] = []; ahead: () => RainAhead | undefined = () => undefined; risk: () => FloodRisk | undefined = () => undefined; towns: () => Town[] = () => [];
   private data: Tables | null = null; private asked = 0; private tex: THREE.DataTexture | null = null; private box = new THREE.Vector4(); private covers: Float32Array | null = null; private fresh = false; private study: Uint8Array | null = null; /** at each cell of the grid: the rain, and how rare it is */ private rain = new Float32Array(0); private rare = new Float32Array(0); private town: Int16Array | null = null; private wait: Promise<Tables> | null = null;
   constructor(private en: Engine, private quakes: Quakes) { en.onFrame.push(() => this.follow()); }
   async load() { try { const r = await fetch('/city/flood/meta.json', { cache: 'no-cache' }); if (r.ok) { this.meta = (await r.json()) as Meta; const q = await fetch('/city/storms/meta.json', { cache: 'no-cache' }); if (q.ok) this.storms = (await q.json()) as Storms; } } catch { /* a city without */ } return !!this.meta; }
@@ -54,7 +54,7 @@ export class Flood {
   async show(s: Scene | null) {
     const n = ++this.asked; if (!s) { if (this.scene) { this.scene = null; this.sum = null; this.quakes.mask(null); this.en.city.paint(null); this.drop(); } for (const f of this.onShow) f(); return; }
     let w: typeof this.was = null; try { if (s.kind === 'past') w = await this.storm(s.id); else await this.ready(); } catch { if (n === this.asked) { this.lost = true; for (const f of this.onShow) f(); } return; } if (n !== this.asked) return; this.lost = false; if (!this.scene) void this.quakes.show(null);
-    if (kin(s) !== kin(this.scene)) { this.view = s.kind === 'ahead' ? this.kept.ahead : s.kind === 'past' ? 'storm' : this.kept.if; this.drop(); }
+    const other = kin(s) !== kin(this.scene); if (s.kind === 'ahead') this.view = this.kept.ahead ?? this.opens(); else if (other) this.view = s.kind === 'past' ? 'storm' : this.kept.if; if (other) this.drop();
     this.was = w; this.scene = s; this.work(); this.lay(); if (this.view === 'water' || this.view === 'damage') this.wear(); this.paint(); for (const f of this.onShow) f();
   }
   setView(v: View) { this.view = v; this.kept[v === 'risk' || (v === 'rain' && this.scene?.kind === 'ahead') ? 'ahead' : 'if'] = v; if (this.scene) { this.lay(); if (v === 'rain' || v === 'risk') this.drop(); else this.wear(); this.paint(); } for (const f of this.onShow) f(); }

@@ -17,10 +17,10 @@ export const DEEP: { from: number; css: string }[] = [{ from: 0.03, css: '#a9dcf
 export const HURT: { from: number; name: string; css: string }[] = [
   { from: 1, name: '1–10%', css: '#ffc6d6' }, { from: 10.5, name: '11–20%', css: '#ff78b0' }, { from: 20.5, name: '21–30%', css: '#d0087a' }, { from: 30.5, name: '31–50%', css: '#8a2bc4' }, { from: 50, name: 'Over 50%', css: '#33085c' },
 ];
-/** The steps of the National Weather Service's flood risk map (Excessive Rainfall Outlook), with its names and colors, and what it says of each: the chance, in percent and at least, of rain heavy enough for flash floods within 40 km (25 miles) of a place, and how many flash floods to expect. */
+/** The steps of the National Weather Service's flood risk map (Excessive Rainfall Outlook), with its names and what it says of each: the chance, in percent and at least, of rain heavy enough for flash floods within 40 km (25 miles) of a place, and how many flash floods to expect. The colors are its own but for Moderate, which it shows in red: here that is orange, so that red never stands for the second step. */
 export const RISK: { name: string; least: number; css: string; means: string }[] = [
   { name: 'Marginal', least: 5, css: '#38a800', means: 'Isolated, possible' }, { name: 'Slight', least: 15, css: '#fffe00', means: 'Scattered, possible' },
-  { name: 'Moderate', least: 40, css: '#f50000', means: 'Numerous, likely' }, { name: 'High', least: 70, css: '#ff69c5', means: 'Widespread, expected' },
+  { name: 'Moderate', least: 40, css: '#ff9f1c', means: 'Numerous, likely' }, { name: 'High', least: 70, css: '#ff69c5', means: 'Widespread, expected' },
 ];
 /** The rain of a whole storm that is over, mm from which each color begins: 1, 2, 3, 4, 6, 8 and 10 inches, or as many times 25 mm. */
 export const SOAK: { from: number; css: string }[] = ([[1, '#cdeef0'], [2, '#86d3d6'], [3, '#3fa9cf'], [4, '#2f6fc0'], [6, '#4038ac'], [8, '#7a25a8'], [10, '#c0148a']] as const).map(([n, css]) => ({ from: n * (METRIC ? 25 : 25.4), css }));

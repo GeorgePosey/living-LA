@@ -108,7 +108,7 @@ describe('floods over the map', () => {
     const { F: G } = await make(); (G as any).en.city.decode = async () => { throw fault; }; let told = 0; G.onShow.push(() => { told++; }); await G.show({ kind: 'rain', mm: 100 }); expect(G.lost).toBe(true); expect(told).toBe(1); expect(G.on).toBe(false);
   });
   it('shows the forecast as risk or rain and a chosen rain as water, and comes back to what each was left at', async () => {
-    const { F, masks } = await make(), how = () => masks.at(-1)[1]; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['risk', 6]); F.setView('rain'); expect(how()).toBe(3);
+    const { F, masks } = await make(), how = () => masks.at(-1)[1]; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['rain', 3]); F.opens = () => 'risk'; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['risk', 6]); F.setView('rain'); expect(how()).toBe(3); await F.show({ kind: 'ahead' }); expect(F.view).toBe('rain');
     await F.show(null); await F.show({ kind: 'rain', mm: 100 }); expect([F.view, how()]).toEqual(['water', 4]); F.setView('damage'); await F.show({ kind: 'rain', mm: 120 }); expect(F.view).toBe('damage');
     await F.show({ kind: 'ahead' }); expect(F.view).toBe('rain'); await F.show({ kind: 'rain', mm: 120 }); expect(F.view).toBe('damage');
   });

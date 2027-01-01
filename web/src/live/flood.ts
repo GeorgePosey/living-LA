@@ -18,7 +18,7 @@ import type { Grid, Quakes } from './quakes.ts';
 interface Meta { grid: Grid; years: number[]; floods: { name: string; chance: number; years: number }[]; bands: number[]; far: { x: number; z: number; w: number; h: number; m: number }; names: string[]; buildings: number; people: number; lots: number; v: string }
 export type Town = { n: string; x: number; z: number };
 /** A storm of the past: its first and last moment, ms; what fell at the gauge and in the wettest place, mm; reports of floods and of mud; insurance claims, how many were paid and how much, and the ZIP codes with most; and whether the reports or the claims do not reach it yet. */
-export interface Storm { id: string; t: number; to: number; name?: string; gauge: number; top: [number, number, number]; floods: number; mud: number; claims: number; paid: number; sum: number; zips: [string, string, number][]; /** More ZIP codes than these had three claims. */ more?: 1; noreports?: 1; noclaims?: 1 }
+export interface Storm { id: string; t: number; to: number; name?: string; gauge: number; top: [number, number, number]; floods: number; mud: number; claims: number; paid: number; sum: number; zips: [string, string, number][]; noreports?: 1; noclaims?: 1 }
 export interface Report { t: number; lat: number; lon: number; mud: 0 | 1; say: string }
 interface Storms { since: string; days: number; least: number; gauge: string; /** where that gauge stands */ stands?: string; /** the day the reports and the claims go up to */ reports: string; claims: string; grid: Grid; storms: Storm[]; v: string }
 /** What is shown: the same rain everywhere (mm), the forecast, one of the study's floods everywhere, or a storm that is over. */

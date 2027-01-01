@@ -96,7 +96,7 @@ export interface City {
     /** What Analysis calls the earthquakes (tools/bake/quakes.py), a line on what they show, and their "Methodology", as above. */
     quakes?: { name?: string; about?: string; how?: [string, string][]; /** the same for the earthquakes one can try out (tools/bake/whatif.py) */ whatif?: { /** what the numbers go by and how far off they may be, next to them */ note?: string; /** heading and text; an empty line begins a new paragraph */ how?: [string, string][] } };
     /** What Analysis calls the floods (tools/bake/flood.py), a line on what they show, what the depths and the damage go by and how far off they may be, and their "Methodology", as above. */
-    floods?: { name?: string; about?: string; water?: string; damage?: string; how?: [string, string][] };
+    floods?: { name?: string; about?: string; /** who made the study */ by?: string; /** the towns whose rain is listed by day, as the map names them */ towns?: string[]; water?: string; damage?: string; how?: [string, string][] };
   };
   /** where the code is, for the About panel */
   repo?: string;

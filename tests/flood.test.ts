@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, yearsOf } from '../shared/flood.ts';
 import { floodWarnings } from '../server/src/adapters/env/_warnings.ts';
-import { wettest } from '../server/src/adapters/env/_weathermap.ts';
+import { rainSteps, rainToCome, wettest } from '../server/src/adapters/env/_weathermap.ts';
 import { CENTER } from '../shared/model.ts';
 
 const Y = [2, 5, 10, 25, 50, 100, 200, 500, 1000], R = [600, 850, 1050, 1330, 1550, 1780, 2020, 2350, 2620], FL = [{ years: 19.5 }, { years: 99.5 }];
@@ -28,6 +28,17 @@ describe('how rare a day of rain is', () => {
 describe('the rain ahead', () => {
   it('finds the wettest 24 hours, across midnight and over gaps', () => {
     const h = Array<number | null>(72).fill(0); h.fill(2, 20, 40); h[30] = null; expect(wettest(h)).toEqual({ mm: 38, at: 16 }); expect(wettest(Array(10).fill(1))).toEqual({ mm: 10, at: 0 }); expect(wettest([])).toEqual({ mm: 0, at: 0 });
+  });
+  // two places, six steps of six hours from 10 AM on 31 December in Los Angeles, in centimeters as the Weather Service sends them
+  const xml = (one: string[], two: string[]) => { const at = (i: number) => new Date(Date.UTC(2026, 11, 31, 18 + 6 * i)).toISOString(), P = (k: number, v: string[]) => `<parameters applicable-location="point${k}"><precipitation type="liquid" units="centimeters" time-layout="k-p6h-n6-1"><name>Liquid Precipitation Amount</name>${v.map((q) => (q ? `<value>${q}</value>` : '<value xsi:nil="true"/>')).join('\n')}</precipitation></parameters>`; return `<data><time-layout time-coordinate="local" summarization="none"><layout-key>k-p6h-n6-1</layout-key>${one.map((_, i) => `<start-valid-time>${at(i)}</start-valid-time><end-valid-time>${at(i + 1)}</end-valid-time>`).join('')}</time-layout>${P(1, one)}${P(2, two)}</data>`; };
+  const ONE = ['6.00', '1.20', '2.40', '0.00', '0.60', '3.00'], TWO = ['0.00', '0.00', '', '0.00', '0.00', '0.60'];
+  it('reads the steps of the Weather Service, and says so when places or times are missing', () => {
+    const r = rainSteps(xml(ONE, TWO), 2); expect(r.at.length).toBe(6); expect(r.at[0]).toEqual([Date.UTC(2026, 11, 31, 18), Date.UTC(2027, 0, 1, 0)]); expect(r.mm[0].map((v) => +v!.toFixed(3))).toEqual([60, 12, 24, 0, 6, 30]); expect(r.mm[1]).toEqual([0, 0, null, 0, 0, 6]);
+    expect(() => rainSteps(xml(ONE, TWO), 3)).toThrow(/3 places, got 2/); expect(() => rainSteps('<html>busy</html>', 2)).toThrow(); expect(() => rainSteps(xml(ONE, ['1']), 2)).toThrow();
+  });
+  it('counts what is still to come, by day here, and the wettest 24 hours', () => {
+    const now = Date.UTC(2026, 11, 31, 21, 20), f = rainToCome(rainSteps(xml(ONE, TWO), 2), now, 'America/Los_Angeles'); // 1:20 PM, in the first step: the three hours from 1 PM are left of it
+    expect(f.to).toBe(Date.UTC(2027, 0, 2, 6)); expect(f.days).toEqual([Date.UTC(2026, 11, 31, 21), Date.UTC(2027, 0, 1, 8)]); expect(f.mm.map((d) => d[0])).toEqual([30 + 12 + 24 / 3, 16 + 0 + 6 + 30]); expect(f.peak[0]).toBe(30 + 12 + 24 + 3); expect(f.when[0]).toBe(Date.UTC(2026, 11, 31, 21)); expect(f.peak[1]).toBe(6); expect(f.steps[0]).toEqual([Date.UTC(2026, 11, 31, 21), Date.UTC(2027, 0, 1, 0), 15]); expect(f.steps.at(-1)).toEqual([Date.UTC(2027, 0, 2, 0), Date.UTC(2027, 0, 2, 6), 18]);
   });
   it('lies between the points of the forecast, and holds at the edge of the map', () => {
     const f = { w: -119, e: -118, s: 34, n: 35, nx: 2, ny: 2, peak: [0, 10, 20, 30] } as any; expect(aheadAt(f, -118.5, 34.5)).toBeCloseTo(15); expect(aheadAt(f, -118, 34)).toBeCloseTo(10); expect(aheadAt(f, -119, 35)).toBeCloseTo(20); expect(aheadAt(f, -100, 80)).toBeCloseTo(30);

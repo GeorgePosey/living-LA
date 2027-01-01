@@ -44,19 +44,30 @@ export const weatherGrid = (box: Box = CITY.bounds, minutes = 30) => defineAdapt
 
 /** The most that falls in any 24 hours of an hourly list, and when those begin (an index). */
 export function wettest(mm: (number | null)[], n = 24) { let sum = 0, best = 0, at = 0; for (let i = 0; i < mm.length; i++) { sum += mm[i] ?? 0; if (i >= n) sum -= mm[i - n] ?? 0; if (sum > best + 1e-6) { best = sum; at = Math.max(0, i - n + 1); } } return { mm: best, at }; }
-/** How much rain the weather model expects over the next days at points across the map: by day of the calendar here, and the most in any 24 hours. */
-export const rainAhead = (box: Box = CITY.bounds, /** how far apart the points are: a mountain and the dry valley behind it must not run together */ km = 9, days = 7, minutes = 180) => defineAdapter({
+/** One answer of the National Weather Service's forecast database (NDFD): when each step begins and ends, and the rain in it at each of the n places asked for, mm. */
+export function rainSteps(xml: string, n: number): { at: [number, number][]; mm: (number | null)[][] } {
+  const all = (re: RegExp, t: string) => [...t.matchAll(re)], lay = new Map(all(/<time-layout[^>]*>([\s\S]*?)<\/time-layout>/g, xml).map(([, t]) => { const one = (k: string) => all(new RegExp(`<${k}-valid-time[^>]*>([^<]+)<`, 'g'), t).map((m) => Date.parse(m[1])), a = one('start'), b = one('end'); return [/<layout-key>([^<]+)</.exec(t)?.[1], a.map((v, i): [number, number] => [v, b[i]])] as const; }));
+  let at: [number, number][] | undefined; const mm: (number | null)[][] = [];
+  for (const [, k, t] of all(/<parameters applicable-location="point(\d+)">([\s\S]*?)<\/parameters>/g, xml)) { const q = /<precipitation type="liquid" units="centimeters" time-layout="([^"]+)">([\s\S]*?)<\/precipitation>/.exec(t); if (!q) continue; at ??= lay.get(q[1]); mm[+k - 1] = all(/<value(?:\s[^>]*)?(?:\/>|>([^<]*)<\/value>)/g, q[2]).map((m) => { const v = parseFloat(m[1]); return Number.isFinite(v) && v >= 0 ? v * 10 : null; }); }
+  if (!at?.length || at.some(([a, b]) => !(b > a))) throw new Error('the forecast names no times'); if (mm.length !== n || !Array.from(mm).every((v) => v?.length === at!.length)) throw new Error(`asked for the rain at ${n} places, got ${mm.filter(Boolean).length}`); return { at, mm };
+}
+/** What of it is still to come, by day of the calendar here, and the most in any 24 hours. The rain of a step is spread evenly over its hours. */
+export function rainToCome({ at, mm }: ReturnType<typeof rainSteps>, now: number, tz: string): Pick<RainAhead, 'to' | 'days' | 'mm' | 'peak' | 'when' | 'steps'> {
+  const H = 3600e3, from = Math.floor(now / H) * H, to = at.at(-1)![1], n = Math.max(0, Math.round((to - from) / H)), day = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: tz }), hour = Array.from({ length: n }, (_, i) => day(from + i * H)), names = [...new Set(hour)];
+  const by = mm.map((v) => { const h: (number | null)[] = Array(n).fill(null); at.forEach(([a, b], k) => { if (v[k] !== null) for (let t = a; t < b; t += H) { const i = Math.round((t - from) / H); if (i >= 0 && i < n) h[i] = (v[k]! * H) / (b - a); } }); return h; }), top = by.map((h) => wettest(h)), mean = (a: number, b: number) => { let s = 0; for (const h of by) for (let i = a; i < b; i++) s += h[i] ?? 0; return s / by.length; };
+  return { to, days: names.map((d) => from + hour.indexOf(d) * H), mm: names.map((d) => by.map((h) => rd(h.reduce((s: number, v, i) => s + (hour[i] === d ? v ?? 0 : 0), 0))!)), peak: top.map((v) => rd(v.mm)!), when: top.map((v) => from + v.at * H), steps: at.filter(([, b]) => b > from).map(([a, b]) => { const i = Math.max(0, Math.round((a - from) / H)); return [from + i * H, b, rd(mean(i, Math.round((b - from) / H)), 2)!]; }) };
+}
+/** How much rain the National Weather Service forecasts at points across the map, in the United States: three days in steps of six hours, from its forecast database. */
+export const rainAheadUS = (box: Box = CITY.bounds, /** how far apart the points are: a mountain and the dry valley behind it must not run together */ km = 5, /** the service asks not to be asked more often than once an hour */ minutes = 60) => defineAdapter({
   id: 'rain-ahead',
   intervalMs: minutes * 60e3,
-  staleAfterMs: 12 * 3600e3,
+  staleAfterMs: 6 * 3600e3,
   async poll(ctx) {
-    const { nx, ny, at } = gridOf(box, km, 230), kept = ctx.cacheGet<RainAhead>('rain'); if (kept && Date.now() - kept.t < minutes * 60e3 * 0.8 && kept.w === box.west && kept.n === box.north && kept.nx === nx && kept.ny === ny) { ctx.env('rain-ahead', kept, kept.t, 'estimated'); return; }
-    const list = (k: 0 | 1) => at.map((p) => p[k].toFixed(3)).join(',');
-    const d = await ctx.json<any>(`https://api.open-meteo.com/v1/forecast?latitude=${list(0)}&longitude=${list(1)}&timeformat=unixtime&timezone=${encodeURIComponent(CITY.tz)}&forecast_days=${days}&hourly=precipitation&daily=precipitation_sum`, { timeoutMs: 40000 });
-    if (!Array.isArray(d) || d.length !== at.length || d.some((p) => !Array.isArray(p?.hourly?.precipitation) || !Array.isArray(p?.daily?.precipitation_sum))) throw new Error(`asked for the rain at ${at.length} places, got ${Array.isArray(d) ? d.length : 'none'}`);
-    const now = Date.now(), T: number[] = d[0].hourly.time.map((v: number) => v * 1000), from = Math.max(0, T.findIndex((v) => v > now - 3600e3)), top = d.map((p) => wettest(p.hourly.precipitation.slice(from).map((v: unknown) => num(v) ?? null)));
-    const out: RainAhead = { t: now, w: box.west, s: box.south, e: box.east, n: box.north, nx, ny, days: d[0].daily.time.map((v: number) => v * 1000), mm: d[0].daily.time.map((_: unknown, i: number) => d.map((p) => rd(p.daily.precipitation_sum[i]) ?? 0)), peak: top.map((v) => rd(v.mm)!), when: top.map((v) => T[from + v.at] ?? now) };
-    ctx.cacheSet('rain', out, 6 * 3600e3); ctx.env('rain-ahead', out, now, 'estimated');
+    const { nx, ny, at } = gridOf(box, km, 800), kept = ctx.cacheGet<RainAhead>('nws'); if (kept && Date.now() - kept.t < minutes * 60e3 * 0.8 && kept.w === box.west && kept.n === box.north && kept.nx === nx && kept.ny === ny) { ctx.env('rain-ahead', kept, kept.t, 'estimated'); return; }
+    // a hundred places are the most it answers for at once
+    const all: ReturnType<typeof rainSteps> = { at: [], mm: [] }; for (let i = 0; i < at.length; i += 100) { const P = at.slice(i, i + 100), r = rainSteps(await ctx.text(`https://digital.weather.gov/xml/sample_products/browser_interface/ndfdXMLclient.php?whichClient=NDFDgenMultiZipCode&listLatLon=${P.map(([a, o]) => `${a.toFixed(3)},${o.toFixed(3)}`).join('%20')}&product=time-series&Unit=m&qpf=qpf`, { timeoutMs: 40000 }), P.length); if (i && r.at[0][0] !== all.at[0][0]) throw new Error('the forecast changed while it was read'); all.at = r.at; all.mm.push(...r.mm); }
+    if (all.mm.some((v) => v.every((x) => x === null))) throw new Error('no forecast for some of the places');
+    const now = Date.now(), out: RainAhead = { t: now, w: box.west, s: box.south, e: box.east, n: box.north, nx, ny, ...rainToCome(all, now, CITY.tz) }; ctx.cacheSet('nws', out, 6 * 3600e3); ctx.env('rain-ahead', out, now, 'estimated');
   },
 });
 

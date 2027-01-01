@@ -86,7 +86,8 @@ vec3 flooded(vec3 c, vec3 wp, vec3 cam){
     int i=int(clamp(r,0.,${(QR.length-.01).toFixed(2)})); float f=fract(r), s=smoothstep(1.-e,1.,f); vec3 t=mix(QR[i],QR[min(i+1,${QR.length-1})],s); float k=.8*smoothstep(1.-e,1.+e,r);
     c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.02,1.,.97),uQkOn*land*.85); // the ground in grays: green hills are not a step of the scale
     c=mix(c,t*(l*1.2+.12+.03*uNight),uQkOn*land*k*mix(.9,1.08,smoothstep(1.,14.,px))); return mix(c,t*(l*.5),uQkOn*land*.45*smoothstep(1.6,.6,min(f,1.-f)/max(fwidth(r),1e-5))*smoothstep(10.,40.,px)*step(.9,r)); }
-  float big=smoothstep(${bandOf(99.5, RARE)}.-e,${bandOf(99.5, RARE)}.+e*.2,r), on=uQkOn*land*smoothstep(${bandOf(19.5, RARE)}.-e,${bandOf(19.5, RARE)}.+e*.2,r), no=uQkOn*land*smoothstep(.6,.4,q.g); bool harm=uQkHarm>4.5;
+  float big=smoothstep(${bandOf(99.5, RARE)}.-e,${bandOf(99.5, RARE)}.+e*.2,r), on=uQkOn*land*smoothstep(${bandOf(19.5, RARE)}.-e,${bandOf(19.5, RARE)}.+e*.2,r), no=uQkOn*land*smoothstep(.6,.4,q.g), afar=smoothstep(12.,50.,px); bool harm=uQkHarm>4.5;
+  c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(.9,.93,.96),uQkOn*land*mix(.4,.94,smoothstep(2.,20.,px))); // the ground in grays, so that the lightest colors stand out
   // no study here: stripes as wide on the screen at every height
   if(no>.004){ float g=log2(max(px,.02)*9.), w=pow(2.,ceil(g)), a=abs(fract((wp.x+wp.z)/w)-.5), b=abs(fract((wp.x+wp.z)/w*2.)-.5), m=smoothstep(0.,1.,fract(g)), n=mix(smoothstep(.2,.3,b),smoothstep(.2,.3,a),m); c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*mix(.82,1.12,n),no*.75); }
   if(harm&&own!=0.) return own<1.5?c:mix(c,QU[int(min(own-.5,${(QU.length-.01).toFixed(2)}))]*(l*1.15+.18+.06*uNight)*mix(1.2,1.35+uNight,smoothstep(3.5,5.5,own)),uQkOn*.9);
@@ -94,7 +95,7 @@ vec3 flooded(vec3 c, vec3 wp, vec3 cam){
   vec2 u=(wp.xz-uFlNBox.xy)/uFlNBox.zw; float near=harm?0.:uFlAt.z*(1.-smoothstep(1.4,2.4,px/uFlAt.y))*smoothstep(0.,.04,min(min(u.x,u.y),min(1.-u.x,1.-u.y)));
   if(near>.003){ vec2 o=.5/vec2(textureSize(uFlN,0)); vec4 n=.25*(textureLod(uFlN,u+o,0.)+textureLod(uFlN,u-o,0.)+textureLod(uFlN,u+vec2(o.x,-o.y),0.)+textureLod(uFlN,u+vec2(-o.x,o.y),0.)); near*=smoothstep(.12,.02,n.g-n.r); v=mix(v,n,near); } // not there yet: more depth than water
   vec2 w=mix(v.rg,v.ba,big); if(w.x<.004) return c;
-  float m=clamp(w.y/w.x*(harm?5.:4.),1.,harm?5.:4.), a=harm?smoothstep(.004,.35,w.x)*.92*smoothstep(uFull*.6,uFull+700.,D):mix(min(1.,w.x*1.7),smoothstep(.36,.64,w.x),near)*mix(.86,.96,smoothstep(3.,4.,m)); int i=int(m); float f=fract(m); f=mix(f,smoothstep(.4,.6,f),near); vec3 t=harm?mix(QU[i],QU[min(i+1,5)],f):mix(QD[i],QD[min(i+1,4)],f);
+  float m=clamp(w.y/w.x*(harm?5.:4.),1.,harm?5.:4.), a=harm?smoothstep(.004,mix(.35,.16,afar),w.x)*.92*smoothstep(uFull*.6,uFull+700.,D):mix(mix(min(1.,w.x*1.7),smoothstep(.002,.2,w.x),afar),smoothstep(.36,.64,w.x),near)*mix(.86,.96,smoothstep(3.,4.,m)); int i=int(m); float f=fract(m); f=mix(f,smoothstep(.4,.6,f),near); vec3 t=harm?mix(QU[i],QU[min(i+1,5)],f):mix(QD[i],QD[min(i+1,4)],f);
   return mix(c,t*(l*1.15+.17+uNight*(.05+.12*smoothstep(harm?4.:3.,harm?5.:4.,m))),a*on); // at night the darkest color gets more light, or it is lost against the ground
 }
 // what an earthquake did to a place: the color of its shaking, a line where one level ends and the next begins, and the front of the waves

@@ -73,7 +73,7 @@
  },
  {
   "id": "rain-ahead",
-  "name": "Rain forecast for the next 3 days at about 700 places across the map",
+  "name": "Rain forecast for the next 3 days at about 650 places across the map",
   "provider": "National Weather Service, National Digital Forecast Database",
   "category": "weather",
   "docs": "https://digital.weather.gov/xml/",
@@ -90,7 +90,7 @@
   "status": "integrated",
   "tested": {
    "at": "2026-12-31",
-   "result": "HTTP 200, 676 places in seven requests, 13 steps of 6 hours, no gaps"
+   "result": "HTTP 200, 650 places in seven requests, 13 steps of 6 hours, no gaps"
   },
   "limitations": "Rain amounts go three days ahead. Says nothing of how the rain falls within the six hours.",
   "adapter": "server/src/adapters/env/_weathermap.ts"

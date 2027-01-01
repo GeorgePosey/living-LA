@@ -37,12 +37,12 @@ The National Weather Service's [Excessive Rainfall Outlook](https://mapservices.
 - **What it says:** the chance that rain will exceed flash flood guidance within 40 km (25 miles) of a place. Guidance is the rain in 1, 3 or 6 hours that is estimated to fill rivers and streams to their banks.
 - **Levels:** Marginal 5% or more (isolated flash floods possible), Slight 15% (scattered, possible), Moderate 40% (numerous, likely), High 70% (widespread, expected). The names and percentages are the service's, and so are the colors, except that Moderate is orange here and red on the service's own map. On the map the colors are mixed with the ground so that the place stays readable.
 - **Days:** the first three of its five, like the rain forecast. Each ends at 12:00 UTC, which is 4 AM here, 5 AM in summer. Forecast opens on the rain; the flood risk is one click away and opens on the day with the most risk over this map. If no rain can be shown and there is a risk, Forecast opens on the risk.
-- **How old it may be:** we ask every 20 minutes. The service redraws the first day at least three times a day and the next two twice. A day that is over is not shown, and after six hours without an answer the page says the map could not be loaded.
+- **How old it may be:** we ask every 20 minutes. The service redraws the first day at least three times a day and the next two twice. If a day that had risk areas suddenly comes back empty, we keep the earlier map until the next answer says the same. A day that is over is not shown, and after six hours without an answer the page says the map could not be loaded.
 - **What it is not:** a map of streets or buildings. Its outlines are drawn for wide areas.
 
 ## The rain
 
-- **Forecast:** the National Weather Service's own (its National Digital Forecast Database, which its forecasters edit by hand), for the next three days in steps of six hours. That is as far ahead as it gives amounts of rain. We ask every hour for 676 places on this map, 5 km (3 miles) apart, and fill in between them.
+- **Forecast:** the National Weather Service's own (its National Digital Forecast Database, which its forecasters edit by hand), for the next three days in steps of six hours. That is as far ahead as it gives amounts of rain. We ask every hour for 650 places on this map, 5 km (3 miles) apart, and fill in between them.
   - *The colors* go by the wettest 24 hours at each place, out of the three days. Each step's rain is spread evenly over its six hours, so a wettest 24 hours that does not start with a step can be a little off.
   - *One day:* when a day is picked, the colors show how much rain is forecast that day, not how rare it is. In most storms one day's rain is common, and a map of how rare it is would stay empty with rain on the way. The colors are those of past storms, with smaller steps, because a day brings less than three. A day is the service's own, from 12:00 to 12:00 UTC like its flood risk map: 4 AM to 4 AM here, 5 AM in summer. So it is always whole steps of the forecast. The first runs from now on, and the last ends with the forecast.
   - *Two storms:* each place shows the wetter one. They are not added together, even though ground that is already wet floods sooner.
@@ -52,7 +52,7 @@ The National Weather Service's [Excessive Rainfall Outlook](https://mapservices.
 - **How rare:** NOAA Atlas 14, volume 6, rain of 24 hours, for once in 2, 5, 10, 25, 50, 100, 200, 500 and 1,000 years, in cells of about 0.8 km (half a mile). Between two of those we go by the logarithm of the years. These tables are averages: a 5% chance in any year is once in 19.5 years on average, and a 1% chance once in 99.5.
 - **What it takes here:** over the buildings of the study, a 1-in-20 day is 5.3 inches in the middle case (4.2 to 8.4 for most) and a 1-in-100 day 7.2 inches (5.7 to 12).
 - **How old it may be:** the page says when the forecast is from, and shows none that is more than six hours old. It can change a good deal from one hour to the next.
-- **Warnings:** the National Weather Service's, every two minutes, as it words them, for all 34 of its forecast areas and the six counties that reach into this map. After 30 minutes without an answer the page says it has none.
+- **Warnings:** the National Weather Service's, every two minutes, as it words them, for all 34 of its forecast areas and the six counties that reach into this map. One that it has cancelled or replaced is left out, and so is one that reaches less than about a mile over the edge of this map. After 30 minutes without an answer the page says it has none.
 
 ## The water
 

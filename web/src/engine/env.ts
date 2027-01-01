@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HARM, LEVELS } from '../../../shared/shaking.ts';
-import { bandOf, DEEP, HURT, RARE } from '../../../shared/flood.ts';
+import { bandOf, DEEP, HURT, RARE, RISK } from '../../../shared/flood.ts';
 
 /** Uniforms shared by reference across every material in the city. */
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
@@ -27,7 +27,7 @@ export const U = {
 
 /** the colors of the scale, as light */
 const glsl = (L: string[]) => L.map((s) => new THREE.Color().setStyle(s, THREE.SRGBColorSpace)).map((c) => `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(',')})`), QK = glsl(LEVELS.map((l) => l.css)), QH = glsl([0, 0, 0, 1, 2, 3, 4, 4].map((i) => HARM[i].css)); // by harmAt(): the colors begin at 2
-const QR = glsl([RARE[0].css, ...RARE.map((r) => r.css)]), QD = glsl([DEEP[0], ...DEEP].map((r) => r.css)), QU = glsl([HURT[0], ...HURT].map((r) => r.css)); // of a flood: how rare the rain, how deep the water and how bad the damage, each from 1
+const QE = glsl([RISK[0].css, ...RISK.map((r) => r.css)]), QR = glsl([RARE[0].css, ...RARE.map((r) => r.css)]), QD = glsl([DEEP[0], ...DEEP].map((r) => r.css)), QU = glsl([HURT[0], ...HURT].map((r) => r.css)); // of a flood: how rare the rain, how deep the water and how bad the damage, each from 1
 
 export const COMMON_FRAG = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler2DShadow;
@@ -78,14 +78,14 @@ uniform highp sampler2D uQk; uniform vec4 uQkBox,uQkAt; uniform float uQkOn,uQkH
  const vec3 QH[${QH.length}]=vec3[${QH.length}](${QH.join(',')}); const vec3 QK[${QK.length}]=vec3[${QK.length}](${QK.join(',')});
 // the maps of an earthquake between their cells, in full: a graphics card's own way has steps too coarse for an even line
 vec2 qk(vec3 wp){ ivec2 z=textureSize(uQk,0); vec2 p=(wp.xz-uQkBox.xy)/uQkBox.zw*vec2(z)-.5, f=fract(p); ivec2 a=ivec2(floor(p)), o=ivec2(0), e=z-1; return mix(mix(texelFetch(uQk,clamp(a,o,e),0).rg,texelFetch(uQk,clamp(a+ivec2(1,0),o,e),0).rg,f.x),mix(texelFetch(uQk,clamp(a+ivec2(0,1),o,e),0).rg,texelFetch(uQk,clamp(a+1,o,e),0).rg,f.x),f.y); }
-uniform sampler2D uFl,uFlN; uniform vec4 uFlBox,uFlNBox; uniform vec3 uFlAt; const vec3 QR[${QR.length}]=vec3[${QR.length}](${QR.join(',')}); const vec3 QD[${QD.length}]=vec3[${QD.length}](${QD.join(',')}); const vec3 QU[${QU.length}]=vec3[${QU.length}](${QU.join(',')});
+uniform sampler2D uFl,uFlN; uniform vec4 uFlBox,uFlNBox; uniform vec3 uFlAt; const vec3 QR[${QR.length}]=vec3[${QR.length}](${QR.join(',')}); const vec3 QE[${QE.length}]=vec3[${QE.length}](${QE.join(',')}); const vec3 QD[${QD.length}]=vec3[${QD.length}](${QD.join(',')}); const vec3 QU[${QU.length}]=vec3[${QU.length}](${QU.join(',')});
 // a flood: the color of the rain, of the water on the lots or of the damage, and stripes where the study has nothing to say
 vec3 flooded(vec3 c, vec3 wp, vec3 cam){
   vec2 q=qk(wp); float D=distance(wp,cam), px=uPx*D, l=dot(c,vec3(.25,.6,.15)), land=1.-wet, r=q.r, e=clamp(fwidth(r),.02,.4);
-  if(uQkHarm<3.5){ // steps of the scale from 1; more common rain has no color
-    int i=int(clamp(r,0.,${(QR.length-.01).toFixed(2)})); float f=fract(r), s=smoothstep(1.-e,1.,f); vec3 t=mix(QR[i],QR[min(i+1,${QR.length-1})],s); float k=.8*smoothstep(1.-e,1.+e,r);
+  bool risk=uQkHarm>5.5; if(uQkHarm<3.5||risk){ // steps of the scale from 1; more common rain, or no risk worth a level, has no color
+    if(risk) r+=.5; int i=int(clamp(r,0.,risk?${(QE.length-.01).toFixed(2)}:${(QR.length-.01).toFixed(2)})); float f=fract(r), s=smoothstep(1.-e,1.,f); vec3 t=risk?mix(QE[i],QE[min(i+1,${QE.length-1})],s):mix(QR[i],QR[min(i+1,${QR.length-1})],s); float k=.8*smoothstep(1.-e,1.+e,r);
     c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.02,1.,.97),uQkOn*land*.85); // the ground in grays: green hills are not a step of the scale
-    c=mix(c,t*(l*1.2+.12+.03*uNight),uQkOn*land*k*mix(.9,1.08,smoothstep(1.,14.,px))); return mix(c,t*(l*.5),uQkOn*land*.45*smoothstep(1.6,.6,min(f,1.-f)/max(fwidth(r),1e-5))*smoothstep(10.,40.,px)*step(.9,r)); }
+    c=mix(c,t*(l*1.2+(risk?mix(.12,.065,uNight):.12+.03*uNight)),uQkOn*land*k*(risk?mix(.4,.85,smoothstep(1.,30.,px)):mix(.9,1.08,smoothstep(1.,14.,px)))); return mix(c,t*(l*.5),uQkOn*land*.45*smoothstep(1.6,.6,min(f,1.-f)/max(fwidth(r),1e-5))*smoothstep(10.,40.,px)*step(.9,r)); }
   float big=smoothstep(${bandOf(99.5, RARE)}.-e,${bandOf(99.5, RARE)}.+e*.2,r), on=uQkOn*land*smoothstep(${bandOf(19.5, RARE)}.-e,${bandOf(19.5, RARE)}.+e*.2,r), no=uQkOn*land*smoothstep(.6,.4,q.g), afar=smoothstep(12.,50.,px); bool harm=uQkHarm>4.5;
   c=mix(c,(dot(c,vec3(.3,.5,.2))+.034*uNight)*vec3(1.13,1.,.77),(uQkOn*land-no)*mix(.3,.88,smoothstep(2.,20.,px))); // studied ground is beige all over, green hills too, as the legend has it, and by night it keeps some light
   // no study here: stripes as wide on the screen at every height

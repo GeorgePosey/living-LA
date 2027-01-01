@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, rainOf, rareAt, yearsOf } from '../shared/flood.ts';
-import { floodWarnings } from '../server/src/adapters/env/_warnings.ts';
+import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, RISK, rainOf, rareAt, riskAt, riskGrid, yearsOf } from '../shared/flood.ts';
+import { floodWarnings, riskDay } from '../server/src/adapters/env/_warnings.ts';
 import { rainSteps, rainToCome, wettest } from '../server/src/adapters/env/_weathermap.ts';
 import { CENTER } from '../shared/model.ts';
 
@@ -70,6 +70,20 @@ describe('warnings of the National Weather Service', () => {
   });
 });
 
+describe('the flood risk map of the National Weather Service', () => {
+  const box = { west: -119, east: -117.6, south: 33.7, north: 34.8 }, sq = (x: number, y: number, r: number) => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]], t = { issue_time: '2026-12-31 19:21:00', start_time: '2027-01-01 12:00:00', end_time: '2027-01-02 12:00:00' };
+  const f = (dn: number, ...coordinates: number[][][]) => ({ properties: { dn, ...t }, geometry: { type: 'Polygon', coordinates } }), day = riskDay({ features: [f(3, sq(-118.3, 34.2, 0.9), sq(-118.3, 34.2, 0.2)), f(4, sq(-118.3, 34.2, 0.2)), f(1, sq(-90, 40, 1))] }, box)!;
+  it('reads when a day begins and ends, and leaves out what does not reach the map', () => {
+    expect([day.from, day.to, day.issued]).toEqual([Date.UTC(2027, 0, 1, 12), Date.UTC(2027, 0, 2, 12), Date.UTC(2026, 11, 31, 19, 21)]); expect(day.areas.map((a) => a.level)).toEqual([3, 4]);
+    expect(riskDay({ features: [f(2, sq(-90, 40, 1))] }, box)!.areas).toEqual([]); expect(riskDay({ features: [] }, box)).toBeUndefined();
+  });
+  it('fails on an answer it does not understand, rather than show no risk', () => { for (const d of [null, { error: { code: 500 } }, { features: [f(7, sq(-118, 34, 1))] }, { features: [{ properties: { dn: 1 }, geometry: null }] }]) expect(() => riskDay(d, box)).toThrow(); });
+  it('says the level of a place, in the hole of a lower one too, and the same over a whole grid', () => {
+    expect([riskAt(day, -118.3, 34.2), riskAt(day, -118.8, 34.2), riskAt(day, -116, 34.2)].map((v) => RISK[v - 1]?.name)).toEqual(['High', 'Moderate', undefined]);
+    const nx = 41, ny = 37, w = -119.33, n = 35.21, d = 0.05, g = riskGrid(day, w, n, d, nx, ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) expect(g[j * nx + i], `${i} ${j}`).toBe(riskAt(day, w + i * d, n - j * d)); expect(new Set(g)).toEqual(new Set([0, 3, 4]));
+  });
+});
+
 describe('floods over the map', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   /** Two cells of rain side by side, the first with half as much rain needed; each with buildings in every band. */
@@ -77,7 +91,7 @@ describe('floods over the map', () => {
     const G = { w: CENTER.lon, n: CENTER.lat, d: 0.01, nx: 2, ny: 2 }, r = Int16Array.from([...R.map((v) => v / 2), ...R, ...R.map((v) => v / 2), ...R]), rep = (one: number[], two: number[]) => Int32Array.from([...one, ...two, ...one, ...two]);
     const base = { c: Int32Array.of(0, 1), b: rep([90, 4, 3, 2, 1], [80, 8, 6, 4, 2]), p: rep([900, 40, 30, 20, 10], [800, 80, 60, 40, 20]), d: rep([95, 2, 1, 1, 1, 0], [85, 5, 4, 3, 2, 1]) };
     vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ grid: G, years: Y, floods: [{ name: 'a', chance: 0.05, years: 19.5 }, { name: 'b', chance: 0.01, years: 99.5 }], far: { x: 0, z: 0, w: 8, h: 8, m: 30 }, names: ['', 'House'], v: '1' }) })); vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    const { Flood } = await import('../web/src/live/flood.ts'), masks: any[] = [], en = { onFrame: [], city: { decode: async (f: string) => ({ s: f.includes('rain') ? { r } : base }), paint() {} } }, q = { mask: (...m: any[]) => masks.push(m), show: async () => {} }, F = new Flood(en as any, q as any); await F.load(); return { F, masks };
+    const { Flood } = await import('../web/src/live/flood.ts'), masks: any[] = [], en = { onFrame: [], city: { decode: async (f: string) => ({ s: f.includes('rain') ? { r } : /water|harm/.test(f) ? { s: new Uint8Array(4), w0: new Uint8Array(64), v0: new Uint8Array(64), w1: new Uint8Array(64), v1: new Uint8Array(64) } : base }), paint() {} } }, q = { mask: (...m: any[]) => masks.push(m), show: async () => {} }, F = new Flood(en as any, q as any); await F.load(); return { F, masks };
   }
   it('counts each place by its own rain: more floods where less is needed, and everyone is counted once', async () => {
     const { F } = await make(), mid = (rainOf(99.5, R, Y) / 10) * 0.6; // rarer than 1 in 100 in the first cell, more common than 1 in 20 in the second
@@ -92,6 +106,15 @@ describe('floods over the map', () => {
     const { F } = await make(), city = (F as any).en.city, get = city.decode; let fault = 'Error: 404'; city.decode = async (f: string) => { if (f.includes('/k/')) throw fault; return get(f); };
     await F.show({ kind: 'study', flood: 1 }); expect(await F.building('b:0_0:0', 0, 0)).toMatchObject({ d: null }); fault = 'TypeError: Failed to fetch'; expect(await F.building('b:1_0:0', 0, 0)).toBe('lost');
     const { F: G } = await make(); (G as any).en.city.decode = async () => { throw fault; }; let told = 0; G.onShow.push(() => { told++; }); await G.show({ kind: 'rain', mm: 100 }); expect(G.lost).toBe(true); expect(told).toBe(1); expect(G.on).toBe(false);
+  });
+  it('shows the forecast as risk or rain and a chosen rain as water, and comes back to what each was left at', async () => {
+    const { F, masks } = await make(), how = () => masks.at(-1)[1]; await F.show({ kind: 'ahead' }); expect([F.view, how()]).toEqual(['risk', 6]); F.setView('rain'); expect(how()).toBe(3);
+    await F.show(null); await F.show({ kind: 'rain', mm: 100 }); expect([F.view, how()]).toEqual(['water', 4]); F.setView('damage'); await F.show({ kind: 'rain', mm: 120 }); expect(F.view).toBe('damage');
+    await F.show({ kind: 'ahead' }); expect(F.view).toBe('rain'); await F.show({ kind: 'rain', mm: 120 }); expect(F.view).toBe('damage');
+  });
+  it('opens on the day with the most risk, and keeps to the one that is chosen', async () => {
+    const { F } = await make(), at = (from: number, level: number) => ({ from, to: from + 1, issued: 1, areas: level ? [{ level, rings: [[[-180, -90], [180, -90], [180, 90], [-180, 90]] as [number, number][]] }] : [] }); let days = [at(1, 3), at(2, 4), at(3, 4)]; F.risk = () => ({ t: 0, days });
+    expect(F.day!.from).toBe(2); F.setDay(days[0]); expect(F.day!.from).toBe(1); expect(F.riskOf(F.day!, 0, 0)).toBe(3); days = days.slice(1); expect(F.day!.from).toBe(2);
   });
   it('leaves nothing behind when it is put away', async () => {
     const { F, masks } = await make(); await F.show({ kind: 'rain', mm: 100 }); expect(masks.at(-1)[0]).toBeTruthy(); await F.show(null); expect(masks.at(-1)[0]).toBeNull(); expect(F.sum).toBeNull(); expect(F.on).toBe(false); expect(F.at(0, 0)).toBeNull();

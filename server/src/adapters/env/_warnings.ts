@@ -1,6 +1,6 @@
 import { defineAdapter, plain, ts } from '../../core/adapter.ts';
 import { CITY } from '../../../../shared/city.ts';
-import type { FloodWarning } from '../../../../shared/weather.ts';
+import type { FloodRisk, FloodWarning, RiskDay } from '../../../../shared/weather.ts';
 
 /**
  * What the National Weather Service warns of at this moment that has to do with floods, in the United States. A city takes it by exporting it
@@ -38,4 +38,26 @@ export const floodWarningsUS = (state: string, areas: Record<string, string>, bo
   intervalMs: 2 * 60e3,
   staleAfterMs: 15 * 60e3,
   async poll(ctx) { const d = await ctx.json<any>(`https://api.weather.gov/alerts/active?area=${state}`, { headers: { accept: 'application/geo+json' } }); if (!Array.isArray(d?.features)) throw new Error('no list of warnings'); ctx.env('flood-warnings', { t: Date.now(), list: floodWarnings(d, areas, box) }, Date.now()); },
+});
+
+/** One day of the Excessive Rainfall Outlook, as NOAA's map service sends it, without the areas that do not reach the map. Undefined where it has nothing for the whole country, and so names no times either. */
+export function riskDay(d: any, box: Box): RiskDay | undefined {
+  if (!Array.isArray(d?.features)) throw new Error('no flood risk map'); const utc = (v: unknown) => ts(typeof v === 'string' ? `${v.replace(' ', 'T')}Z` : undefined), F = d.features.map((f: any) => ({ p: f?.properties ?? {}, g: f?.geometry })), one = F[0]?.p; if (!one) return undefined;
+  const from = utc(one.start_time), to = utc(one.end_time), issued = utc(one.issue_time); if (!from || !to || !issued || to <= from) throw new Error('a flood risk map without times');
+  return { from, to, issued, areas: F.flatMap(({ p, g }: any) => {
+    const level = Number(p.dn); if (![1, 2, 3, 4].includes(level)) throw new Error(`a flood risk of "${p.dn}"`);
+    return ((g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : []) as [number, number][][][]).filter((q) => reaches(q[0], box)).map((rings) => ({ level, rings: rings.map((r) => r.map(([x, y]): [number, number] => [Math.round(x * 1e3) / 1e3, Math.round(y * 1e3) / 1e3])) }));
+  }) };
+}
+/** The National Weather Service's map of how likely rain is that is heavy enough for flash floods, day by day, in the contiguous United States: its Excessive Rainfall Outlook, redrawn a few times a day. */
+export const floodRiskUS = (days = 3, box: Box = CITY.bounds) => defineAdapter({
+  id: 'flood-risk',
+  intervalMs: 20 * 60e3,
+  staleAfterMs: 2 * 3600e3,
+  async poll(ctx) {
+    const all = await Promise.all(Array.from({ length: days }, async (_, i) => riskDay(await ctx.json<any>(`https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/${i}/query?where=1%3D1&outSR=4326&outFields=dn,issue_time,start_time,end_time&returnGeometry=true&geometryPrecision=3&f=geojson`), box)));
+    // a day without any risk in the whole country comes without its times: it follows on the one before, or goes before the next. Each ends at 12:00 UTC
+    const now = Date.now(), D = 864e5; for (let i = 0; i < days; i++) { const next = all.findIndex((d, k) => k > i && d), from = all[i - 1]?.to ?? (next > 0 ? all[next]!.from - (next - i) * D : Math.floor((now - D / 2) / D) * D + D / 2 + i * D); all[i] ??= { from, to: from + D, issued: 0, areas: [] }; }
+    ctx.env('flood-risk', { t: now, days: (all as RiskDay[]).filter((d) => d.to > now) } satisfies FloodRisk, now, 'estimated');
+  },
 });

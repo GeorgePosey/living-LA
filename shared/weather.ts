@@ -125,5 +125,11 @@ export class Field {
 
 /** The rain that is forecast at points across the map, rows from the south, columns from the west, from `t`, when it was asked for, to `to`: mm on each day of the calendar here (`days`, when each begins), the most in any 24 hours and when those begin, and for each step of the forecast when it begins and ends and the average over the map. */
 export interface RainAhead { t: number; to: number; w: number; s: number; e: number; n: number; nx: number; ny: number; days: number[]; mm: number[][]; peak: number[]; when: number[]; steps: [number, number, number][] }
+/**
+ * The National Weather Service's flood risk map, its Excessive Rainfall Outlook: for each of the coming days from when to when it holds, when it was drawn (0: not said), and where
+ * the risk is how high. level: 1 marginal to 4 high (RISK in shared/flood.ts). rings: outlines as [longitude, latitude], holes among them, so that a place lies in an area if it is inside an odd number of them.
+ */
+export interface FloodRisk { t: number; days: RiskDay[] }
+export interface RiskDay { from: number; to: number; issued: number; areas: { level: number; rings: [number, number][][] }[] }
 /** One of the National Weather Service's that has to do with floods. rank: 4 an emergency, 3 a warning, 2 a watch, 1 an advisory or statement. */
 export interface FloodWarning { event: string; where: string; /** every area by name, where `where` only counts them */ all?: string[]; rank: number; start?: number; end?: number }

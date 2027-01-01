@@ -1,4 +1,4 @@
-import type { RainAhead } from './weather.ts';
+import type { RainAhead, RiskDay } from './weather.ts';
 
 /**
  * Floods for any daily rain (web/src/live/flood.ts), from two things a city bakes (tools/bake/flood.py): how much rain falls in 24 hours once in
@@ -16,6 +16,20 @@ export const DEEP: { from: number; css: string }[] = [{ from: 0.03, css: '#a9dcf
 export const HURT: { from: number; name: string; css: string }[] = [
   { from: 1, name: '1–10%', css: '#ffc6d6' }, { from: 10.5, name: '11–20%', css: '#ff78b0' }, { from: 20.5, name: '21–30%', css: '#d0087a' }, { from: 30.5, name: '31–50%', css: '#8a2bc4' }, { from: 50, name: 'Over 50%', css: '#33085c' },
 ];
+/** The steps of the National Weather Service's flood risk map (Excessive Rainfall Outlook), with its names and colors, and what it says of each: the chance, in percent and at least, of rain heavy enough for flash floods within 40 km (25 miles) of a place, and how many flash floods to expect. */
+export const RISK: { name: string; least: number; css: string; means: string }[] = [
+  { name: 'Marginal', least: 5, css: '#38a800', means: 'Isolated, possible' }, { name: 'Slight', least: 15, css: '#fffe00', means: 'Scattered, possible' },
+  { name: 'Moderate', least: 40, css: '#f50000', means: 'Numerous, likely' }, { name: 'High', least: 70, css: '#ff69c5', means: 'Widespread, expected' },
+];
+/** How high the risk is at a place on one of its days: 0 under the first step, else its number from 1. */
+export function riskAt(d: RiskDay, lon: number, lat: number) { let top = 0; for (const a of d.areas) { if (a.level <= top) continue; let on = false; for (const r of a.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > lat !== r[j][1] > lat && lon < ((r[j][0] - r[i][0]) * (lat - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; if (on) top = a.level; } return top; }
+/** The same for a whole grid at once, row by row from the north: a place for every `d` degrees from `w` and `n`. */
+export function riskGrid(D: RiskDay, w: number, n: number, d: number, nx: number, ny: number) {
+  const out = new Uint8Array(nx * ny); for (const a of D.areas) for (let j = 0; j < ny; j++) {
+    const lat = n - j * d, X: number[] = []; for (const r of a.rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (r[i][1] > lat !== r[k][1] > lat) X.push(((r[k][0] - r[i][0]) * (lat - r[i][1])) / (r[k][1] - r[i][1]) + r[i][0]);
+    X.sort((p, q) => p - q); for (let q = 0; q + 1 < X.length; q += 2) for (let i = Math.max(0, Math.ceil((X[q] - w) / d)); i < nx && w + i * d < X[q + 1]; i++) out[j * nx + i] = Math.max(out[j * nx + i], a.level);
+  } return out;
+}
 /** Which band a value falls in: 0 for none, then from 1. */
 export const bandOf = (v: number, B: { from: number }[]) => { let k = B.length; while (k && v < B[k - 1].from) k--; return k; };
 

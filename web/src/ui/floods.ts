@@ -1,8 +1,8 @@
 import { CITY } from '../../../shared/city.ts';
-import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE } from '../../../shared/flood.ts';
+import { aheadAt, bandOf, DEEP, floodAt, HURT, RARE, RISK } from '../../../shared/flood.ts';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
 import { LOCALE, METRIC } from '../../../shared/units.ts';
-import type { FloodWarning, RainAhead } from '../../../shared/weather.ts';
+import type { FloodRisk, FloodWarning, RainAhead, RiskDay } from '../../../shared/weather.ts';
 import type { Engine } from '../engine/engine.ts';
 import type { Flood, Scene, Town, View } from '../live/flood.ts';
 import { h } from './dom.ts';
@@ -36,17 +36,20 @@ const table = (heads: string[], rows: (string | Node)[][], css?: (string | null)
 /** The floods of the Analysis panel: the rain that is forecast, or as much as one likes, and what it could do. */
 export class FloodPanel {
   readonly name = WORDS?.name ?? 'Floods'; readonly about = WORDS?.about ?? 'How rare the coming rain is, and what heavy rain could flood'; private tab: 'ahead' | 'whatif' = 'ahead'; private top = h('div', {}); private out = h('div', { class: 'qe' }); private slide: HTMLInputElement; private size = h('b', {}); private busy = 0; private last: Scene;
-  constructor(private en: Engine, private f: Flood, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, /** the forecast and the warnings, and how old each is, ms */ private feeds: { ahead: () => RainAhead | undefined; warnings: () => { t: number; list: FloodWarning[] } | undefined; now: () => number }) {
-    this.feeds = { ...feeds, ahead: () => { const a = feeds.ahead(); return a && feeds.now() - a.t < OLD ? a : undefined; } }; f.ahead = this.feeds.ahead; this.last = { kind: 'rain', mm: f.mm }; f.onShow.push(() => { this.draw(); this.changed(); });
+  constructor(private en: Engine, private f: Flood, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, /** the forecast and the warnings, and how old each is, ms */ private feeds: { ahead: () => RainAhead | undefined; risk: () => FloodRisk | undefined; warnings: () => { t: number; list: FloodWarning[] } | undefined; now: () => number }) {
+    this.feeds = { ...feeds, ahead: () => { const a = feeds.ahead(); return a && feeds.now() - a.t < OLD ? a : undefined; }, risk: () => { const r = feeds.risk(), now = feeds.now(); if (!r || now - r.t > OLD) return undefined; if (this.left?.of !== r || this.left.days.some((d) => d.to <= now)) this.left = { of: r, t: r.t, days: r.days.filter((d) => d.to > now) }; return this.left; } }; f.ahead = this.feeds.ahead; f.risk = this.feeds.risk; this.last = { kind: 'rain', mm: f.mm }; f.onShow.push(() => { this.draw(); this.changed(); });
     this.slide = h('input', { type: 'range', min: String(METRIC ? 30 : 25.4), max: String(METRIC ? 410 : 406.4), step: String(STEP), 'aria-label': 'Rain in one day', oninput: () => { f.mm = +this.slide.value; this.last = { kind: 'rain', mm: f.mm }; cancelAnimationFrame(this.busy); this.busy = requestAnimationFrame(() => void f.show(this.last)); } }) as HTMLInputElement;
   }
+  /** what is left of the risk map: a day that is over is not shown */
+  private left: (FloodRisk & { of: FloodRisk }) | null = null;
   /** "bigger flood", or its odds where the study has many */
   private flood(i: number) { const F = this.f.meta!.floods; return `${sizes(F.length)[i] ?? F[i].name} flood`; }
-  private title(): string { const s = this.f.scene; return !s ? '' : s.kind === 'rain' ? `What if: ${rainSays(s.mm)} of rain in a day` : s.kind === 'ahead' ? 'The rain forecast' : `What if: the ${this.flood(s.flood)}`; }
+  private title(): string { const s = this.f.scene; return !s ? '' : s.kind === 'rain' ? `What if: ${rainSays(s.mm)} of rain in a day` : s.kind === 'ahead' ? (this.f.view === 'risk' ? 'The flash flood risk' : 'The rain forecast') : `What if: the ${this.flood(s.flood)}`; }
   // ------------------------------------------------------------ the card of a building
-  says(x: number, z: number): [string, string] | null { const s = this.f.scene, a = s && this.f.at(x, z); if (!s || !a) return null; return [s.kind === 'ahead' ? 'Rain expected' : 'What if', s.kind === 'study' ? `The study’s ${this.flood(s.flood)}, which happens about once in ${Math.round(1 / this.f.meta!.floods[s.flood].chance)} years` : `${rainSays(a.mm)} of rain in ${s.kind === 'ahead' ? 'the wettest 24 hours' : 'a day'}. Here that falls ${often(a.years)}`]; }
-  /** The rest of it: the water on its lot, and what that does to a building of its kind. Fetched, so it comes a moment later. */
+  says(x: number, z: number): [string, string] | null { const s = this.f.scene, a = s && this.f.at(x, z); if (!s || !a || (s.kind === 'ahead' && !this.coming())) return null; return [s.kind === 'ahead' ? 'Rain expected' : 'What if', s.kind === 'study' ? `The study’s ${this.flood(s.flood)}, which happens about once in ${Math.round(1 / this.f.meta!.floods[s.flood].chance)} years` : `${rainSays(a.mm)} of rain in ${s.kind === 'ahead' ? 'the wettest 24 hours' : 'a day'}. Here that falls ${often(a.years)}`]; }
+  /** The rest of it: the risk in the area on each day of the forecast; else the water on its lot, and what that does to a building of its kind. Fetched, so it comes a moment later. */
   async like(id: string, x: number, z: number): Promise<[string, string][] | null> {
+    if (this.f.scene?.kind === 'ahead') return (this.feeds.risk()?.days ?? []).map((d): [string, string] => { const q = RISK[this.f.riskOf(d, x, z) - 1]; return [`Flash flood risk in this area, ${this.span(d)}`, q ? `${q.name}, at least ${q.least}%` : `Under ${RISK[0].least}%`]; });
     const b = this.f.on ? await this.f.building(id, x, z) : null; if (!b) return null; if (b === 'lost') return [['Water on its lot', 'Could not be loaded']]; if (b.d === null) return [['Water on its lot', 'Not in the study']]; if (b.flood < 0) return [['Water on its lot', 'None shown: the rain here is not rare enough to match a flood in the study']];
     const k = bandOf(b.d, DEEP), d = bandOf(b.p, HURT), R: [string, string][] = [['Water on its lot', k ? `${DEPTH[k - 1]}, the average over the lot` : LEAST]]; if (!k) return R; if (!b.name) return [...R, ['Damage', 'No record says what stands here']];
     return [...R, ['Building type', b.name], ['Damage', d ? `${HURT[d - 1].name} of the cost to replace it, estimated for this type` : 'Under 1%, estimated for this type']];
@@ -56,34 +59,36 @@ export class FloodPanel {
     const s = this.f.scene; if (s) this.tab = s.kind === 'ahead' ? 'ahead' : 'whatif'; const M = this.f.meta!, tab = (k: 'ahead' | 'whatif', t: string) => h('button', { role: 'tab', class: this.tab === k ? 'on' : '', 'aria-selected': String(this.tab === k), onclick: () => { if (this.tab === k) return; this.tab = k; void this.f.show(null).then(() => { this.render(); this.note(); }); } }, t);
     this.top.replaceChildren(...(this.tab === 'ahead' ? this.warned() : [h('label', { class: 'qm' }, h('span', {}, 'Rain in one day'), this.slide, this.size), h('p', { class: 'quiet' }, 'The same amount everywhere on the map. In a real storm the mountains get far more than the coast.'), h('h3', {}, 'Or show one flood everywhere'), h('div', { class: 'chips' }, ...M.floods.map((q, i) => h('button', { 'data-f': String(i), onclick: () => { this.last = { kind: 'study', flood: i }; if (this.f.view === 'rain') this.f.setView('water'); void this.f.show(this.last); } }, cap(this.flood(i))))), h('p', { class: 'quiet' }, `These are example floods from ${this.made()}: ${this.kinds()}. No single storm floods everywhere like this.`)]));
     this.drawer.replaceChildren(...this.head(this.name), h('div', { class: 'seg', role: 'tablist' }, tab('ahead', 'Forecast'), tab('whatif', 'What if')), h('div', { class: 'qw' }, this.top, this.out), ...(WORDS?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...WORDS.how.flatMap(([t, p]) => [h('h3', {}, t), ...p.split('\n\n').map((q) => h('p', {}, q))]))] : []));
-    if (s) { this.draw(); return; } stepBack(this.en); if (this.tab === 'ahead' && !this.coming()) { this.draw(); return; } void this.f.show(this.tab === 'ahead' ? { kind: 'ahead' } : this.last);
+    if (s) { this.draw(); return; } stepBack(this.en); if (this.tab === 'ahead' && !this.worth()) { this.draw(); return; } void this.f.show(this.tab === 'ahead' ? { kind: 'ahead' } : this.last);
   }
   /** The floods of the study, in words: "a smaller one that happens about once in 20 years, and ...". */
   private kinds() { const F = this.f.meta!.floods, n = sizes(F.length); return F.map((q, i) => `a ${n[i] ? `${n[i]} one` : 'flood'} that happens about once in ${Math.round(1 / q.chance)} years`).join(', and '); }
   private made() { return WORDS?.by ? `${WORDS.by}’s flood study` : 'a flood study'; }
   /** The forecast, if it brings rain worth a map. */
   private coming() { const a = this.feeds.ahead(); return a && Math.max(...a.peak) >= DAMP ? a : undefined; }
+  /** Whether the forecast has anything to put on the map: rain, or a risk. */
+  private worth() { return !!this.coming() || !!this.feeds.risk()?.days.some((d) => d.areas.length); }
   /** A new forecast, or new warnings, while the page is open. */
   fresh(k: string) {
-    if (k === 'rain-ahead' && (this.f.scene?.kind === 'ahead' || (!this.f.scene && this.open() && this.tab === 'ahead'))) void this.f.show(this.coming() ? { kind: 'ahead' } : null);
+    if ((k === 'rain-ahead' || k === 'flood-risk') && (this.f.scene?.kind === 'ahead' || (!this.f.scene && this.open() && this.tab === 'ahead'))) void this.f.show(this.worth() ? { kind: 'ahead' } : null);
     if (k === 'flood-warnings' && this.open() && this.tab === 'ahead') this.rewarn();
   }
-  private was = ''; private age() { const w = this.feeds.warnings(), now = this.feeds.now(); return `${!!this.feeds.ahead()}|${!w || now - w.t > STALE}|${w?.list.filter((q) => !q.end || q.end > now).length}`; }
+  private was = ''; private age() { const w = this.feeds.warnings(), now = this.feeds.now(); return `${!!this.feeds.ahead()}|${this.feeds.risk()?.days.map((d) => d.from <= now)}|${!w || now - w.t > STALE}|${w?.list.filter((q) => !q.end || q.end > now).length}`; }
   private rewarn() { const D = () => [...this.top.querySelectorAll('details')], open = D().map((d) => d.open); this.top.replaceChildren(...this.warned()); D().forEach((d, i) => { d.open = !!open[i]; }); }
   /** Now and then: what was new when the page was opened may have grown old since, with nothing newer to take its place. */
   tick() {
-    if (!this.open() || this.tab !== 'ahead' || this.age() === this.was) return; const a = this.feeds.ahead(); this.rewarn(); if (!a && this.f.scene?.kind === 'ahead') void this.f.show(null); else if (this.coming() && !this.f.scene) void this.f.show({ kind: 'ahead' });
+    if (!this.open() || this.tab !== 'ahead' || this.age() === this.was) return; this.rewarn(); void this.f.show(this.worth() ? { kind: 'ahead' } : null);
   }
   /** What the Weather Service warns of comes before anything worked out here. */
   private warned(): Node[] {
     this.was = this.age(); const w = this.feeds.warnings(), now = this.feeds.now(), link = h('a', { href: 'https://www.weather.gov/', target: '_blank', rel: 'noopener noreferrer' }, 'weather.gov'), stale = !w || now - w.t > STALE, L = stale ? [] : w.list.filter((q) => !q.end || q.end > now), few = L.slice(0, 3);
     const one = (q: FloodWarning) => h('li', { class: q.rank > 2 ? 'bad' : '' }, h('b', {}, q.event), ` for ${q.where}${q.end ? `, until ${when(q.end, now)}` : ''}`, ...(q.all ? [h('details', {}, h('summary', {}, `All ${q.all.length} areas`), h('p', {}, q.all.map(cap).join(', ')))] : []));
-    return [h('div', { class: 'warned' }, h('h3', {}, 'From the National Weather Service'), stale ? h('p', {}, 'The warnings in force could not be loaded. See ', link, '.') : L.length ? h('ul', {}, ...few.map(one)) : h('p', {}, 'No flood warning, watch or advisory is in force on this map right now.'), ...(L.length > few.length ? [h('details', {}, h('summary', {}, `${L.length - few.length} more`), h('ul', {}, ...L.slice(3).map(one)))] : []), h('p', { class: 'quiet' }, 'For your safety go by these and by ', link.cloneNode(true) as Node, ', not by the map below.'))];
+    return [h('div', { class: 'warned' }, h('h3', {}, 'From the National Weather Service'), stale ? h('p', {}, 'The warnings in force could not be loaded. See ', link, '.') : L.length ? h('ul', {}, ...few.map(one)) : h('p', {}, 'No flood warning, watch or advisory is in force on this map right now.'), ...(L.length > few.length ? [h('details', {}, h('summary', {}, `${L.length - few.length} more`), h('ul', {}, ...L.slice(3).map(one)))] : []), h('p', { class: 'quiet' }, 'For your safety go by these and by ', link.cloneNode(true) as Node, '.'))];
   }
   /** The forecast in words: whose it is, how far it goes and when it rains. */
   private told(): Node[] {
     const a = this.feeds.ahead(), now = this.feeds.now(); if (!a) return [h('p', {}, 'The rain forecast could not be loaded. Try again in a few minutes.')];
-    const to = when(a.to, now), days = Math.max(1, Math.round((a.to - a.t) / 864e5)), whose = `The National Weather Service’s forecast for the next ${days} days, to ${to}.`; if (!this.coming()) return [h('p', {}, Math.max(0, ...a.peak) < 0.25 ? `No rain is forecast on this map from now to ${to}.` : `Almost no rain is forecast on this map from now to ${to}: under ${rainSays(DAMP)} everywhere.`), h('p', { class: 'quiet' }, `This is from the National Weather Service’s forecast for the next ${days} days. See What if for what heavy rain could do.`)];
+    const to = when(a.to, now), days = Math.max(1, Math.round((a.to - a.t) / 864e5)), whose = `The National Weather Service’s forecast for the next ${days} days, to ${to}.`; if (!this.coming()) return [h('p', {}, Math.max(0, ...a.peak) < 0.25 ? `No rain is forecast on this map from now to ${to}.` : `Almost no rain is forecast on this map from now to ${to}: under ${rainSays(DAMP)} everywhere.`), h('p', { class: 'quiet' }, `This is from the National Weather Service’s forecast for the next ${days} days. What if shows what heavy rain could flood.`)];
     // spells of rain, with half a dry day or more between them
     const wet = a.steps.filter((q) => q[2] >= DRY), S: [number, number][] = []; for (const [t, u] of wet) { const l = S.at(-1); if (l && t - l[1] < 12 * 3600e3) l[1] = u; else S.push([t, u]); } const top = a.steps.reduce((x, y) => (y[2] / (y[1] - y[0]) > x[2] / (x[1] - x[0]) ? y : x));
     return [h('p', {}, `${whose} `, S.length > 1 ? `Rain comes in ${S.length === 2 ? 'two' : S.length} spells: ${S.map(([t, u]) => `${t <= a.t ? 'now' : when(t, now)} to ${when(u, now)}`).join(', then ')}. ` : S.length ? `Rain is expected from ${S[0][0] <= a.t ? 'now' : when(S[0][0], now)} to ${when(S[0][1], now)}. ` : '', wet.length ? `The heaviest is from ${top[0] <= a.t ? 'now' : when(top[0], now)} to ${when(top[1], now)}.` : 'It brings only a little rain, or rain in a few places.')];
@@ -98,14 +103,13 @@ export class FloodPanel {
   draw() {
     if (!this.open()) return; const f = this.f, s = f.scene, S = f.sum, M = f.meta!; this.slide.value = String(f.mm); this.size.textContent = rainSays(f.mm); this.slide.setAttribute('aria-valuetext', this.size.textContent); this.slide.parentElement?.classList.toggle('off', s?.kind === 'study'); this.top.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', s?.kind === 'study' && (b as HTMLElement).dataset.f === String(s.flood)));
     if (!s || !S) { this.out.replaceChildren(...(f.lost ? [h('p', {}, 'The flood data could not be loaded. Try again in a few minutes.')] : []), ...(this.tab === 'ahead' ? this.told() : [])); return; }
-    const view = (v: View, t: string) => h('button', { class: f.view === v ? 'on' : '', 'aria-pressed': String(f.view === v), onclick: () => f.setView(v) }, t), all = S.reach.reduce((a, b) => a + b, 0), none = all === S.reach[0], water = f.view === 'water', go = (t: Town) => h('button', { class: 'qgo', title: `Go to ${t.n}`, onclick: () => { const r = this.en.rig; r.flyTo(r.beside({ ...r.goal, x: t.x, z: t.z, dist: 9000 })); } }, t.n);
+    const view = (v: View, t: string) => h('button', { class: f.view === v ? 'on' : '', 'aria-pressed': String(f.view === v), onclick: () => f.setView(v) }, t), all = S.reach.reduce((a, b) => a + b, 0), none = all === S.reach[0], water = f.view === 'water', ahead = s.kind === 'ahead', go = (t: Town) => h('button', { class: 'qgo', title: `Go to ${t.n}`, onclick: () => { const r = this.en.rig; r.flyTo(r.beside({ ...r.goal, x: t.x, z: t.z, dist: 9000 })); } }, t.n);
     const worst = (k: 'wet' | 'bad') => S.towns.filter((t) => t.n >= 1500 && t[k] / t.n >= 0.01).sort((a, b) => b[k] / b.n - a[k] / a.n).slice(0, 5).map((t) => [go(t.t), cap(part(t[k], t.n))]);
     this.out.replaceChildren(...([
-      ...(s.kind === 'ahead' ? this.told() : []),
-      h('div', { class: 'seg', role: 'group', 'aria-label': 'Color the map by' }, view('rain', 'Rain'), view('water', 'Water'), view('damage', 'Damage')),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Color the map by' }, ...(ahead ? [view('risk', 'Flood risk'), view('rain', 'Rain')] : [view('rain', 'Rain'), view('water', 'Water'), view('damage', 'Damage')])),
       f.lost ? h('p', {}, 'Some of the flood data could not be loaded, so the map may lack its colors. Try again in a few minutes.') : null,
-      ...(f.view === 'rain' ? this.rainy(s, go) : [
-        none ? h('p', {}, `No ${water ? 'flood' : 'flood damage'} is shown for ${s.kind === 'ahead' ? 'this forecast' : 'this much rain'}. ${WORDS?.by ?? 'The study'} mapped floods that happen about once in ${Math.round(1 / M.floods[0].chance)} years or less often. In the area ${WORDS?.by ? 'they' : 'it'} studied, this much rain falls more often than that. Streets and low spots can still flood${s.kind === 'ahead' ? ', so go by the warnings above' : ''}.`)
+      ...(f.view === 'risk' ? this.risky(go) : f.view === 'rain' ? [...(ahead ? this.told() : []), ...(ahead && !this.coming() ? [] : this.rainy(s, go))] : [
+        none ? h('p', {}, `No ${water ? 'flood' : 'flood damage'} is shown for this much rain. ${WORDS?.by ?? 'The study'} mapped floods that happen about once in ${Math.round(1 / M.floods[0].chance)} years or less often. In the area ${WORDS?.by ? 'they' : 'it'} studied, this much rain falls more often than that. Streets and low spots can still flood.`)
           : water ? table(['Water on the lot', GUESS, 'People (estimated)'], [...DEPTH.map((d, i) => [d, count(S.deep[i + 1]), count(S.people[i + 1])]).reverse()], [...DEEP.map((d) => d.css)].reverse()) : table(['Damage, as a share of the cost to replace', GUESS], [...HURT.map((d, i) => [i === HURT.length - 1 ? `${d.name} (substantial)` : d.name, count(S.hurt[i + 1])])].reverse(), [...HURT.map((d) => d.css)].reverse()),
         h('p', { class: 'key' }, h('i', { class: 'plain' }), `Beige: studied, no ${water ? (none ? 'flood' : `water over ${METRIC ? '3 cm' : '1 inch'}`) : `damage${none ? '' : ' over 1%'}`} shown`),
         h('p', { class: 'key' }, h('i', { class: 'hatch' }), 'Gray stripes: not studied'),
@@ -119,12 +123,27 @@ export class FloodPanel {
   }
   /** From an amount of rain to a flood on the map: what was looked up, and what came of it, with a town as an example. */
   private which(R: number[], all: number): Node[] {
-    const F = this.f.meta!.floods, ahead = this.tab === 'ahead', y = F.map((q) => Math.round(1 / q.chance)), name = (i: number) => (i < 0 ? 'None' : cap(sizes(F.length)[i] ?? F[i].name)), rows = F.map((_, i) => [i === F.length - 1 ? `${y[i]} years or more` : `${y[i]} to ${y[i + 1]} years`, name(i), cap(part(R[i + 1], all))]).reverse();
+    const F = this.f.meta!.floods, y = F.map((q) => Math.round(1 / q.chance)), name = (i: number) => (i < 0 ? 'None' : cap(sizes(F.length)[i] ?? F[i].name)), rows = F.map((_, i) => [i === F.length - 1 ? `${y[i]} years or more` : `${y[i]} to ${y[i + 1]} years`, name(i), cap(part(R[i + 1], all))]).reverse();
     const E = this.known().filter((t) => this.f.covered(t.x, t.z)).flatMap((t) => { const a = this.f.at(t.x, t.z); return a ? [{ t, a, f: floodAt(a.rare, F) }] : []; }), e = E.find((q) => q.f >= 0) ?? E[0];
-    return [h('h3', {}, 'How the rain leads to this map'), h('p', {}, `${ahead ? 'The forecast says how much rain to expect, not where it will flood.' : 'An amount of rain does not say where it will flood.'} For that we use maps from ${this.made()}${ahead ? ', made before this storm' : ''}. They show example floods: ${this.kinds()}.`), h('p', {}, `For each place we look up how rare ${ahead ? 'the forecast rain' : 'this much rain'} is there, and show the flood that goes with it:`),
+    return [h('h3', {}, 'How the rain leads to this map'), h('p', {}, `An amount of rain does not say where it will flood. For that we use maps from ${this.made()}. They show example floods: ${this.kinds()}.`), h('p', {}, 'For each place we look up how rare this much rain is there, and show the flood that goes with it:'),
       table(['This rain falls there about once in', 'Flood shown', 'Share of buildings'], [...rows, [`Under ${y[0]} years`, 'None', cap(part(R[0], all))]], undefined, 'why'),
-      ...(e ? [h('p', {}, `For example, ${ahead ? `${e.t.n} is forecast to get ${rainOut(e.a.mm)} of rain in its wettest 24 hours` : `take ${rainOut(e.a.mm)} of rain in ${e.t.n}`}. That much falls there ${often(e.a.years)}, so ${e.f < 0 ? 'no flood is shown there' : `the map shows the ${this.flood(e.f)} there`}.`)] : []),
-      h('p', { class: 'quiet' }, `The study did not model ${ahead ? 'this storm' : 'any one storm'}, so a real flood will look different. Streets and low spots can flood in much less rain. Where the rain is rarer than the flood shown, the real flood could be worse.`)];
+      ...(e ? [h('p', {}, `For example, take ${rainOut(e.a.mm)} of rain in ${e.t.n}. That much falls there ${often(e.a.years)}, so ${e.f < 0 ? 'no flood is shown there' : `the map shows the ${this.flood(e.f)} there`}.`)] : []),
+      h('p', { class: 'quiet' }, 'The study did not model any one storm, so a real flood will look different. Streets and low spots can flood in much less rain. Where the rain is rarer than the flood shown, the real flood could be worse.')];
+  }
+  // ------------------------------------------------------------ the Weather Service's map of the risk
+  /** A day of it, which begins and ends in the small hours: "from now to 4 AM Friday". */
+  private span(d: RiskDay) { const now = this.feeds.now(); return `${d.from <= now ? 'from now' : when(d.from, now)} to ${when(d.to, now)}`; }
+  /** The same in a word or two, for a button or the head of a column. */
+  private short(d: RiskDay, style: 'long' | 'short') { const day = (t: number, s: 'long' | 'short') => new Date(t).toLocaleDateString(LOCALE, { timeZone: CITY.tz, weekday: s }); return d.from <= this.feeds.now() ? `To ${new Date(d.to).toLocaleTimeString(LOCALE, { timeZone: CITY.tz, hour: 'numeric' })} ${day(d.to, 'short')}` : day(d.from, style); }
+  private risky(go: (t: Town) => Node): Node[] {
+    const D = this.feeds.risk()?.days ?? [], d = this.f.day; if (!D.length || !d) return [h('p', {}, 'The National Weather Service’s flood risk map could not be loaded. Try again in a few minutes.')];
+    const some = d.areas.length > 0, km = METRIC ? '40 km' : '25 miles';
+    return [...(D.length > 1 ? [h('div', { class: 'seg', role: 'group', 'aria-label': 'Day' }, ...D.map((q) => h('button', { class: q === d ? 'on' : '', 'aria-pressed': String(q === d), onclick: () => this.f.setDay(q) }, this.short(q, 'long'))))] : []),
+      h('h3', {}, `Flash flood risk, ${this.span(d)}`), some ? table(['Risk', 'Chance', 'Flash floods'], [...RISK].reverse().map((q) => [q.name, `${q.least}%+`, q.means]), [...RISK].reverse().map((q) => q.css), 'risk') : h('p', {}, `The National Weather Service sees a chance of under ${RISK[0].least}% everywhere on this map.`),
+      h('p', { class: 'quiet' }, `${some ? `No color: under ${RISK[0].least}%. ` : ''}This is the chance of rain heavy enough for flash floods somewhere within ${km} of a place. It is not the chance that one street or building floods.`),
+      h('h3', {}, 'Risk on each day'), table(['', ...D.map((q) => this.short(q, 'short'))], this.known().map((t) => [go(t), ...D.map((q) => RISK[this.f.riskOf(q, t.x, t.z) - 1]?.name ?? `Under ${RISK[0].least}%`)]), undefined, 'dy'),
+      h('p', { class: 'quiet' }, `Each day here runs from ${new Date(D.at(-1)!.from).toLocaleTimeString(LOCALE, { timeZone: CITY.tz, hour: 'numeric' })} to the same time the next day.`),
+      h('p', { class: 'quiet' }, `The map is the National Weather Service’s own${d.issued ? `, issued at ${when(d.issued, this.feeds.now(), '2-digit')}` : ''}. It covers wide areas and does not say which streets will flood. What if shows where two example floods would stand.`)];
   }
   private rainy(s: Scene, go: (t: Town) => Node): Node[] {
     const T = this.f.towns().map((t) => ({ t, a: this.f.at(t.x, t.z)! })).filter((q) => q.a).sort((a, b) => b.a.rare - a.a.rare || b.a.mm - a.a.mm), some = T[0]?.a.years >= 2, ahead = s.kind === 'ahead';

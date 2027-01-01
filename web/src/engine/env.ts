@@ -87,9 +87,9 @@ vec3 flooded(vec3 c, vec3 wp, vec3 cam){
     c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.02,1.,.97),uQkOn*land*.85); // the ground in grays: green hills are not a step of the scale
     c=mix(c,t*(l*1.2+.12+.03*uNight),uQkOn*land*k*mix(.9,1.08,smoothstep(1.,14.,px))); return mix(c,t*(l*.5),uQkOn*land*.45*smoothstep(1.6,.6,min(f,1.-f)/max(fwidth(r),1e-5))*smoothstep(10.,40.,px)*step(.9,r)); }
   float big=smoothstep(${bandOf(99.5, RARE)}.-e,${bandOf(99.5, RARE)}.+e*.2,r), on=uQkOn*land*smoothstep(${bandOf(19.5, RARE)}.-e,${bandOf(19.5, RARE)}.+e*.2,r), no=uQkOn*land*smoothstep(.6,.4,q.g), afar=smoothstep(12.,50.,px); bool harm=uQkHarm>4.5;
-  c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(.9,.93,.96),uQkOn*land*mix(.4,.94,smoothstep(2.,20.,px))); // the ground in grays, so that the lightest colors stand out
+  c=mix(c,(dot(c,vec3(.3,.5,.2))+.034*uNight)*vec3(1.13,1.,.77),(uQkOn*land-no)*mix(.3,.88,smoothstep(2.,20.,px))); // studied ground is beige all over, green hills too, as the legend has it, and by night it keeps some light
   // no study here: stripes as wide on the screen at every height
-  if(no>.004){ float g=log2(max(px,.02)*9.), w=pow(2.,ceil(g)), a=abs(fract((wp.x+wp.z)/w)-.5), b=abs(fract((wp.x+wp.z)/w*2.)-.5), m=smoothstep(0.,1.,fract(g)), n=mix(smoothstep(.2,.3,b),smoothstep(.2,.3,a),m); c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*mix(.82,1.12,n),no*.75); }
+  if(no>.004){ float g=log2(max(px,.02)*9.), w=pow(2.,ceil(g)), a=abs(fract((wp.x+wp.z)/w)-.5), b=abs(fract((wp.x+wp.z)/w*2.)-.5), m=smoothstep(0.,1.,fract(g)), n=mix(smoothstep(.2,.3,b),smoothstep(.2,.3,a),m); c=mix(c,(dot(c,vec3(.3,.5,.2))+.006*uNight)*vec3(.84,.88,.93)*mix(.7,1.02,n),no*.92); } // and gray under them, darker than the beige
   if(harm&&own!=0.) return own<1.5?c:mix(c,QU[int(min(own-.5,${(QU.length-.01).toFixed(2)}))]*(l*1.15+.18+.06*uNight)*mix(1.2,1.35+uNight,smoothstep(3.5,5.5,own)),uQkOn*.9);
   vec4 v=textureLod(uFl,(wp.xz-uFlBox.xy)/uFlBox.zw,max(0.,log2(px/uFlAt.x)));
   vec2 u=(wp.xz-uFlNBox.xy)/uFlNBox.zw; float near=harm?0.:uFlAt.z*(1.-smoothstep(1.4,2.4,px/uFlAt.y))*smoothstep(0.,.04,min(min(u.x,u.y),min(1.-u.x,1.-u.y)));

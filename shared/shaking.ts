@@ -1,6 +1,6 @@
-/** The Modified Mercalli scale as the USGS words it on its ShakeMaps: what people feel and what breaks. One entry for each whole number from 1. The colors go in the order of the USGS, set further apart: on a map, neighbors have to be told apart. */
+/** The Modified Mercalli scale as the USGS words it on its ShakeMaps: what people feel and what breaks. One entry for each whole number from 1. The colors go in the order of the USGS, set further apart: on a map, neighbors have to be told apart. II and III are both called weak, and have one color. */
 export const LEVELS: { mmi: string; name: string; harm: string; css: string }[] = [
-  { mmi: 'I', name: 'Not felt', harm: 'None', css: '#ffffff' }, { mmi: 'II', name: 'Weak', harm: 'None', css: '#bfccff' }, { mmi: 'III', name: 'Weak', harm: 'None', css: '#a0e6ff' }, { mmi: 'IV', name: 'Light', harm: 'None', css: '#80ffff' },
+  { mmi: 'I', name: 'Not felt', harm: 'None', css: '#ffffff' }, { mmi: 'II', name: 'Weak', harm: 'None', css: '#a0e6ff' }, { mmi: 'III', name: 'Weak', harm: 'None', css: '#a0e6ff' }, { mmi: 'IV', name: 'Light', harm: 'None', css: '#80ffff' },
   { mmi: 'V', name: 'Moderate', harm: 'Very light', css: '#74d391' }, { mmi: 'VI', name: 'Strong', harm: 'Light', css: '#ffe64a' }, { mmi: 'VII', name: 'Very strong', harm: 'Moderate', css: '#ffab1c' }, { mmi: 'VIII', name: 'Severe', harm: 'Moderate to heavy', css: '#f0680c' },
   { mmi: 'IX', name: 'Violent', harm: 'Heavy', css: '#bd0a16' }, { mmi: 'X', name: 'Extreme', harm: 'Very heavy', css: '#5c0018' },
 ];

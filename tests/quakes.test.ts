@@ -40,4 +40,5 @@ describe('earthquakes laid over the map', () => {
   it('lets go of one that cannot be loaded', async () => { const { q } = await make(true, async () => { throw new Error('gone'); }); await q.show(q.recent[0]); expect(q.current).toBeNull(); });
 
   it('has a word and a color for each whole number of the scale', () => { expect(LEVELS).toHaveLength(10); for (const l of LEVELS) expect(l.css).toMatch(/^#[0-9a-f]{6}$/); });
+  it('gives levels with one name one color, and others each their own, so that the legend has every color of the map', () => { for (const a of LEVELS) for (const b of LEVELS) expect(a.css === b.css).toBe(a.name === b.name); });
 });

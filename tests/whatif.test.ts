@@ -52,6 +52,10 @@ describe('an earthquake that has not happened', () => {
     q = spot(SLOPE, 5000, -3000); expect([q.s, q.v, q.d, q.x, q.n].map((v) => Math.round(v))).toEqual([5000, 0, 3000, 5000, 0]); q = spot(SLOPE, 30000, 7000); expect(q.d).toBe(0); expect(q.v).toBeCloseTo(0.5, 6); expect(q.x).toBeCloseTo(30000, 3);
     q = spot(WALL, 12000, 800); expect([q.s, q.d, q.x, q.n].map(Math.round)).toEqual([12000, 800, 12000, 0]); expect(q.v).toBeCloseTo(0.6, 6);
   });
+  it('starts as far down on both sides of a fault that is almost upright', () => {
+    const steep: Plane = { top: [[0, 0], [30000, 0]], low: [[0, 470], [30000, 470]], z: [1.5, 15] }; // Newport-Inglewood, 88 degrees
+    for (const n of [-1500, -300, 0, 235, 470, 800, 1900]) { const q = spot(steep, 12000, n); expect(q.v).toBeCloseTo(0.6, 6); expect(Math.round(q.s)).toBe(12000); }
+  });
   it('breaks a piece of the fault around that place, no longer or wider than the fault', () => {
     let r = breaks(SLOPE, 5.5, spot(SLOPE, 10000, 5000)); expect(r.long).toBeCloseTo(breakLength(5.5), 6); expect((r.top[0][0] + r.top[1][0]) / 2).toBeCloseTo(10000, 3); expect((r.top[0][1] + r.low[0][1]) / 2).toBeCloseTo(5000, 3); expect(r.z[0]).toBeGreaterThan(2);
     r = breaks(SLOPE, 6.3, spot(SLOPE, 1000, 0)); expect(r.top[0][0]).toBeCloseTo(0, 6); expect(r.z[0]).toBeCloseTo(2, 6); r = breaks(SLOPE, 7.8, spot(SLOPE, 10000, 5000)); expect(r.top.map((p) => p.map(Math.round))).toEqual(SLOPE.top); expect(r.low.map((p) => p.map(Math.round))).toEqual(SLOPE.low); expect(r.z).toEqual([2, 12]);

@@ -2,9 +2,9 @@ import { CITY } from '../../../shared/city.ts';
 import { toLat, toLon } from '../../../shared/geo.ts';
 import { HARM, harmAt, LEVELS, percent } from '../../../shared/shaking.ts';
 import { LOCALE, METRIC } from '../../../shared/units.ts';
-import { DAMAGE } from '../../../shared/whatif.ts';
+import { DAMAGE, slants } from '../../../shared/whatif.ts';
 import type { Engine } from '../engine/engine.ts';
-import { type Hit, type Shown, slants, type WhatIf } from '../live/whatif.ts';
+import type { Hit, Shown, WhatIf } from '../live/whatif.ts';
 import { h } from './dom.ts';
 
 const WORDS = CITY.text?.quakes?.whatif;
@@ -19,8 +19,8 @@ export const rough = (n: number) => { if (n < 5) return 'Few'; const s = n < 100
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 /** How many buildings, in round numbers. */
 export const about = (n: number) => { const s = n < 1000 ? 10 : 10 ** (Math.floor(Math.log10(n)) - 1), v = Math.round(n / s) * s; return n < 10 ? String(Math.round(n)) : v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v.toLocaleString(LOCALE); };
-/** The colors of the shaking, what the USGS expects at each and how many buildings stand there. by: buildings by whole numbers of the scale from 0. */
-export const shakeTable = (by: number[], count = 'Buildings') => h('table', { class: 'chg qt qtb' }, h('thead', {}, h('tr', {}, ...['Shaking', 'Damage to expect', count].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...LEVELS.map((l, k) => ({ l, n: k === 1 ? 0 : (by[k + 1] ?? 0) + (k === 2 ? by[2] ?? 0 : 0) })).filter((q) => q.n >= 0.5).reverse().map(({ l, n }) => h('tr', {}, h('th', { scope: 'row' }, h('i', { style: `background:${l.css}` }), l.name), h('td', {}, l.harm), h('td', {}, about(n))))));
+/** The colors of the shaking (none where it was not felt, as on the map), what the USGS expects at each and how many buildings stand there. by: buildings by whole numbers of the scale from 0. */
+export const shakeTable = (by: number[], count = 'Buildings') => h('table', { class: 'chg qt qtb' }, h('thead', {}, h('tr', {}, ...['Shaking', 'Damage to expect', count].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...LEVELS.map((l, k) => ({ l, n: k === 1 ? 0 : (by[k + 1] ?? 0) + (k === 2 ? by[2] ?? 0 : 0) })).filter((q) => q.n >= 0.5).reverse().map(({ l, n }) => h('tr', {}, h('th', { scope: 'row' }, h('i', l.mmi === 'I' ? { class: 'no' } : { style: `background:${l.css}` }), l.name), h('td', {}, l.harm), h('td', {}, about(n))))));
 const dist = (km: number) => { const n = Math.max(1, Math.round(METRIC ? km : km / 1.609344)); return `${n} ${METRIC ? 'km' : n === 1 ? 'mile' : 'miles'}`; };
 /** The color of a share; under the first band none. */
 export const harmCss = (share: number) => HARM[Math.floor(harmAt(share)) - 2]?.css ?? 'transparent';

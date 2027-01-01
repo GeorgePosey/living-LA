@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { toLat, toLon, toX, toZ } from '../../../shared/geo.ts';
 import { mercalli, shakes } from '../../../shared/ground.ts';
 import { harmAt, LEVELS } from '../../../shared/shaking.ts';
-import { blend, breaks, type Class, odds, type Odds, place, type Plane, spot, type Spot, unpack } from '../../../shared/whatif.ts';
+import { blend, breaks, type Class, odds, type Odds, place, type Plane, slants, spot, type Spot, unpack } from '../../../shared/whatif.ts';
 import type { Engine } from '../engine/engine.ts';
 import { U } from '../engine/env.ts';
 import { drawn } from './overlays.ts';
@@ -26,8 +26,6 @@ export interface Harm { felt: number[]; by: number[]; kinds: { name: string; n: 
 export interface Shown { q: Quake; scenario?: Scenario; fault: Fault; /** what of the fault breaks, and for one's own how long that is, km */ piece: Plane & { long?: number }; /** where one's own starts */ hit?: Hit; harm: Harm }
 export type Town = { n: string; x: number; z: number };
 const TOP = 7.8, LOW = 5, /** how far around a fault its zone on the map reaches, m */ EDGE = 1600;
-/** Whether a fault slants enough that its lower edge lies elsewhere than its upper one. */
-export const slants = (f: Plane) => Math.hypot(f.low[0][0] - f.top[0][0], f.low[0][1] - f.top[0][1]) > 1000;
 
 export class WhatIf {
   meta: Meta | null = null; shown: Shown | null = null; view: 'shaking' | 'damage' = 'shaking'; /** waiting for a click on one of the zones */ placing = false; m = 6.7; towns: () => Town[] = () => []; readonly low = LOW; readonly top = TOP;

@@ -115,7 +115,7 @@ vec3 shaken(vec3 c, vec3 wp, vec3 cam){
   float e=clamp(fwidth(m),.05,.45), n=uQkHarm>.5?m-.5:max(m,1.); int i=int(min(n,${(QK.length-.01).toFixed(2)})); float s=smoothstep(.5-e,.5+e,fract(n)); vec3 t=uQkHarm<.5?mix(QK[i-1],QK[i],s):own>0.?QH[int(m)]:mix(QH[i],QH[i+1],s); float w=max(900.,px*3.), k=(r-uQkAt.z)/w, on=uQkOn*smoothstep(0.,-1.,k);
   // damage: the worst are the darkest, so they are laid on more plainly; close by, where each building has its own (uFull), the ground steps back
   if(uQkHarm>.5) return mix(c,t*(l*1.15+.16+.05*uNight)*mix(own>0.?1.22:1.,own>0.?1.25+1.1*uNight:2.1-uNight,smoothstep(4.5,6.5,m)),on*(own>0.?.9*step(2.,m):(1.-wet)*has*mix(.12-.1*uNight,mix(.82,.95,smoothstep(6.-e,6.+e,m)),smoothstep(uFull*.6,uFull+700.,distance(wp,cam)))*smoothstep(2.-e,2.+e,m)))+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
-  on*=1.-wet; c=mix(c,t*(l*1.2+.12+.03*uNight)*mix(1.45,.62,smoothstep(5.6,9.2,m)),on*mix(.74,.94,smoothstep(1.,14.,px))*smoothstep(1.5,2.6,m)); c=mix(c,t*(l*.5),on*.5*smoothstep(1.6,.6,min(d,1.-d)/max(fwidth(m),1e-5))*smoothstep(12.,40.,px)*step(1.6,m));
+  on*=1.-wet; c=mix(c,t*(l*1.2+.12+.03*uNight)*mix(1.45,.62,smoothstep(5.6,9.2,m)),on*mix(.74,.94,smoothstep(1.,14.,px))*smoothstep(1.5-e,1.5+e,m)); c=mix(c,t*(l*.5),on*.5*smoothstep(1.6,.6,min(d,1.-d)/max(fwidth(m),1e-5))*smoothstep(12.,40.,px)*step(3.,m)); // no edge between II and III, which are one color
   return c+(t*.5+.2)*exp(-k*k)*uQkOn*uQkAt.w*.45;
 }
 vec3 fog(vec3 c, vec3 wp, vec3 cam){

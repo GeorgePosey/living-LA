@@ -53,7 +53,7 @@ export class Flood {
   /** Show one, or with null nothing. */
   async show(s: Scene | null) {
     const n = ++this.asked; if (!s) { if (this.scene) { this.scene = null; this.sum = null; this.quakes.mask(null); this.en.city.paint(null); this.drop(); } for (const f of this.onShow) f(); return; }
-    let w: typeof this.was = null; try { if (s.kind === 'past') w = await this.storm(s.id); else await this.ready(); } catch { if (n === this.asked) { this.lost = true; for (const f of this.onShow) f(); } return; } if (n !== this.asked) return; this.lost = false; if (!this.scene) void this.quakes.show(null);
+    let w: typeof this.was = null; try { if (s.kind === 'past') w = await this.storm(s.id); else await this.ready(); } catch { if (n === this.asked) { this.miss(() => n === this.asked && void this.show(s)); } return; } if (n !== this.asked) return; this.lost = false; if (!this.scene) void this.quakes.show(null);
     const other = kin(s) !== kin(this.scene); if (s.kind === 'ahead') this.view = this.kept.ahead ?? this.opens(); else if (other) this.view = s.kind === 'past' ? 'storm' : this.kept.if; if (other) this.drop();
     this.was = w; this.scene = s; this.work(); this.lay(); if (this.view === 'water' || this.view === 'damage') this.wear(); this.paint(); for (const f of this.onShow) f();
   }
@@ -106,9 +106,12 @@ export class Flood {
       if (this.getting !== v) return; this.getting = null; if (!this.study) { this.study = on; this.covers = null; if (this.scene) { this.lay(); for (const f of this.onShow) f(); /* what the study covers is now known to the panel too */ } } if (!this.scene || this.view !== v) return;
       const by = isPhone() ? 2 : 1, w = F.w / by, h = F.h / by, o = new Uint8Array(w * h * 4); [s.w0, s.v0, s.w1, s.v1].forEach((a: Uint8Array, c) => { if (by === 1) for (let i = 0; i < a.length; i++) o[i * 4 + c] = a[i]; else for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const q = j * 2 * F.w + i * 2; o[k * 4 + c] = (a[q] + a[q + 1] + a[q + F.w] + a[q + F.w + 1] + 2) >> 2; } });
       const t = new THREE.DataTexture(o, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.onUpdate = () => { (t.image as any).data = null; }; this.far = { v, t }; U.uFl.value = t; U.uFlBox.value.set(F.x, F.z, F.w * F.m, F.h * F.m); U.uFlAt.value.x = F.m * by;
-    }, () => { if (this.getting !== v) return; this.getting = null; this.lost = true; for (const f of this.onShow) f(); });
+      if (this.lost) { this.lost = false; for (const f of this.onShow) f(); }
+    }, () => { if (this.getting !== v) return; this.getting = null; this.miss(() => this.scene && this.view === v && this.wear()); });
   }
-  private drop() { this.getting = null; if (this.far) { this.far.t.dispose(); this.far = null; } U.uFl.value = null; U.uFlAt.value.z = 0; this.near?.t.dispose(); this.near = null; U.uFlN.value = null; }
+  /** A file did not come: say so, and ask for it again in a while. */
+  private miss(again: () => void) { this.lost = true; clearTimeout(this.anew); this.anew = setTimeout(again, 5000); for (const f of this.onShow) f(); } private anew: any;
+  private drop() { this.getting = null; this.lost = false; if (this.far) { this.far.t.dispose(); this.far = null; } U.uFl.value = null; U.uFlAt.value.z = 0; this.near?.t.dispose(); this.near = null; U.uFlN.value = null; }
   // ---- the lots themselves around the view: a window that moves by whole tiles
   private near: { t: THREE.DataTexture; d: Uint8Array; tx: number; ty: number; n: number; got: Set<string>; sent: number; new: boolean } | null = null; /** null: no lots there; a number: it did not come, and when to ask again */ private lots = new Map<string, Uint8Array | null | 'asked' | number>();
   private follow() {

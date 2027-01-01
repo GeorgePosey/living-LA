@@ -32,7 +32,8 @@ const DAMP = 2.5, DRY = 1;
 const sizes = (n: number) => (n === 2 ? ['smaller', 'bigger'] : n === 3 ? ['smallest', 'middle', 'biggest'] : []);
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 /** "4 PM today", or "4 AM Saturday". */
-const when = (t: number, now: number, minute?: '2-digit') => { const d = (v: number) => new Date(v).toLocaleDateString('en-CA', { timeZone: CITY.tz }); return `${new Date(t).toLocaleTimeString(LOCALE, { timeZone: CITY.tz, hour: 'numeric', minute })} ${d(t) === d(now) ? 'today' : new Date(t).toLocaleDateString(LOCALE, { timeZone: CITY.tz, weekday: 'long' })}`; };
+/** A time of day and the day it is on. The minutes are said where there are any: a warning to 12:45 AM does not end at 12. */
+const when = (t: number, now: number, minute: '2-digit' | undefined = t % 36e5 ? '2-digit' : undefined) => { const d = (v: number) => new Date(v).toLocaleDateString('en-CA', { timeZone: CITY.tz }); return `${new Date(t).toLocaleTimeString(LOCALE, { timeZone: CITY.tz, hour: 'numeric', minute })} ${d(t) === d(now) ? 'today' : new Date(t).toLocaleDateString(LOCALE, { timeZone: CITY.tz, weekday: 'long' })}`; };
 const table = (heads: string[], rows: (string | Node)[][], css?: (string | null)[], kind = '') => h('table', { class: `chg qt qtf ${kind}` }, h('thead', {}, h('tr', {}, ...heads.map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows.map((r, i) => h('tr', {}, h('th', { scope: 'row' }, css ? h('i', css[i] === 'hatch' ? { class: 'hatch' } : { style: `background:${css[i] ?? 'transparent'}` }) : null, r[0]), ...r.slice(1).map((v) => h('td', {}, v))))));
 
 /** The colors of one day's rain in words. */

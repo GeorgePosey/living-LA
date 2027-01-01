@@ -15,16 +15,18 @@ export interface Plane { top: P[]; low: P[]; z: readonly [number, number] }
 export interface Spot { s: number; v: number; x: number; n: number; d: number }
 /** Where an earthquake starts on a fault that goes straight down: six tenths of the way, as in the scenarios of the USGS. */
 const START = 0.6;
+/** Whether a fault slants enough that its lower edge lies elsewhere than its upper one. One that hardly does is as good as upright: on the map a place beside it is not a place farther down. */
+export const slants = (f: Plane) => Math.hypot(f.low[0][0] - f.top[0][0], f.low[0][1] - f.top[0][1]) > 1000;
 const mix = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const long = (a: P, b: P) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 /** How far a place is from a line between two points, and how far along that is. */
 const off = (x: number, n: number, a: P, b: P): [number, number] => { const dx = b[0] - a[0], dn = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (n - a[1]) * dn) / (dx * dx + dn * dn || 1e-9))); return [Math.hypot(x - a[0] - t * dx, n - a[1] - t * dn), t]; };
 /** The place on a fault nearest to one on the map. */
 export function spot(f: Plane, x: number, n: number): Spot {
-  let r: Spot = { s: 0, v: START, x, n, d: Infinity }, s = 0;
+  let r: Spot = { s: 0, v: START, x, n, d: Infinity }, s = 0; const upright = !slants(f);
   for (let i = 1; i < f.top.length; i++) {
     const a = f.top[i - 1], b = f.top[i], c = f.low[i], e = f.low[i - 1], L = long(a, b), wx = (e[0] - a[0] + c[0] - b[0]) / 2, wn = (e[1] - a[1] + c[1] - b[1]) / 2, k = (b[0] - a[0]) * wn - (b[1] - a[1]) * wx, put = (t: number, v: number, d: number) => { if (d < r.d) { const q = mix(mix(a, b, t), mix(e, c, t), v); r = { s: s + t * L, v, x: q[0], n: q[1], d }; } };
-    if (Math.hypot(wx, wn) < 300) { const m = mix(a, e, START), [d, t] = off(x, n, m, mix(b, c, START)); put(t, START, d); }
+    if (upright) { const m = mix(a, e, START), [d, t] = off(x, n, m, mix(b, c, START)); put(t, START, d); }
     else {
       const t = ((x - a[0]) * wn - (n - a[1]) * wx) / k, v = ((b[0] - a[0]) * (n - a[1]) - (b[1] - a[1]) * (x - a[0])) / k;
       if (t >= 0 && t <= 1 && v >= 0 && v <= 1) put(t, v, 0); else { let o = off(x, n, a, b); put(o[1], 0, o[0]); o = off(x, n, e, c); put(o[1], 1, o[0]); o = off(x, n, a, e); put(0, o[1], o[0]); o = off(x, n, b, c); put(1, o[1], o[0]); }

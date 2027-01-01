@@ -7,6 +7,7 @@ import type { FloodRisk, FloodWarning, RainAhead, RiskDay } from '../../../share
 import type { Engine } from '../engine/engine.ts';
 import type { Flood, Report, Scene, Storm, Town, View } from '../live/flood.ts';
 import { h, svg } from './dom.ts';
+import { boxOf } from './sheet.ts';
 import { stepBack } from './quakes.ts';
 import { rough } from './whatif.ts';
 
@@ -50,7 +51,7 @@ const money = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)} million` : `$
 /** The floods of the Analysis panel: storms that are over, the rain that is forecast, or as much as one likes, and what it could do. */
 export class FloodPanel {
   readonly name = WORDS?.name ?? 'Floods'; readonly about = WORDS?.about ?? 'How rare the coming rain is, and what heavy rain could flood'; private tab: 'past' | 'ahead' | 'whatif' = 'ahead'; private bar = h('div', { class: 'qbar' }); /** the storm looked at last */ private one = ''; private top = h('div', {}); private out = h('div', { class: 'qe' }); private slide: HTMLInputElement; private size = h('b', {}); private busy = 0; private last: Scene;
-  constructor(private en: Engine, private f: Flood, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, /** the forecast and the warnings, and how old each is, ms */ private feeds: { ahead: () => RainAhead | undefined; risk: () => FloodRisk | undefined; warnings: () => { t: number; list: FloodWarning[] } | undefined; now: () => number }) {
+  constructor(private en: Engine, private f: Flood, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, /** the forecast and the warnings, and how old each is, ms */ private feeds: { ahead: () => RainAhead | undefined; risk: () => FloodRisk | undefined; warnings: () => { t: number; list: FloodWarning[] } | undefined; now: () => number }, /** on a phone: put the panel away */ private tuck: () => void = () => {}) {
     this.feeds = { ...feeds, ahead: () => { const a = feeds.ahead(); return a && feeds.now() - a.t < OLD ? a : undefined; }, risk: () => { const r = feeds.risk(), now = feeds.now(); if (!r || now - r.t > OLD) return undefined; if (this.left?.of !== r || this.left.days.some((d) => d.to <= now)) this.left = { of: r, t: r.t, days: r.days.filter((d) => d.to > now) }; return this.left; } }; f.ahead = this.feeds.ahead; f.risk = this.feeds.risk; f.rains = () => { const a = this.feeds.ahead(); return a ? rainDays(a, this.feeds.now()) : []; }; this.last = { kind: 'rain', mm: f.mm }; f.opens = () => (this.coming() || !this.feeds.risk()?.days.some((d) => d.areas.length) ? 'rain' : 'risk'); /* the rain, unless there is none to show and there is a risk */ f.onShow.push(() => { this.draw(); this.pins(); this.changed(); }); document.querySelector('.labels')?.after(this.dots); en.onFrame.push(() => this.place());
     this.slide = h('input', { type: 'range', min: String(METRIC ? 30 : 25.4), max: String(METRIC ? 410 : 406.4), step: String(STEP), 'aria-label': 'Rain in one day', oninput: () => { f.mm = +this.slide.value; this.last = { kind: 'rain', mm: f.mm }; cancelAnimationFrame(this.busy); this.busy = requestAnimationFrame(() => void f.show(this.last)); } }) as HTMLInputElement;
   }
@@ -116,6 +117,8 @@ export class FloodPanel {
     const wet = a.steps.filter((q) => q[2] >= DRY), S: [number, number][] = []; for (const [t, u] of wet) { const l = S.at(-1); if (l && t - l[1] < 12 * 3600e3) l[1] = u; else S.push([t, u]); } const top = a.steps.reduce((x, y) => (y[2] / (y[1] - y[0]) > x[2] / (x[1] - x[0]) ? y : x));
     return [h('p', {}, `${whose} `, S.length > 1 ? `Rain comes in ${S.length === 2 ? 'two' : S.length} spells: ${S.map(([t, u]) => `${t <= a.t ? 'now' : when(t, now)} to ${when(u, now)}`).join(', then ')}. ` : S.length ? `Rain is expected from ${S[0][0] <= a.t ? 'now' : when(S[0][0], now)} to ${when(S[0][1], now)}. ` : '', wet.length ? `The heaviest is from ${top[0] <= a.t ? 'now' : when(top[0], now)} to ${when(top[1], now)}.` : 'It brings only a little rain, or rain in a few places.')];
   }
+  /** The panel is back after it was put away: as it was, or from the start if what it showed was cleared meanwhile. */
+  again() { if (!this.f.scene && (this.tab !== 'ahead' || this.worth())) { this.render(); return; } if (this.tab === 'ahead') this.rewarn(); this.draw(); }
   /** The names of the towns come last, and may come after the panel was opened. */
   placed() { this.of = null; if (this.f.scene) void this.f.show(this.f.scene); else this.draw(); }
   /** A table of towns, once there are any. */
@@ -219,7 +222,7 @@ export class FloodPanel {
   private dots = h('div', { class: 'dots', hidden: true }); private tags: { el: HTMLElement; x: number; z: number; R: Report[] }[] = []; private bubble = h('div', { class: 'rep', role: 'status', hidden: true }); private held: { el: HTMLElement; x: number; z: number; R: Report[] } | null = null; private of: Report[] | null = null; private v = new THREE.Vector3(); private count = 0; private room = [0, 0, 1, 1];
   private pins() {
     const R = this.f.reports; if (R === this.of || (!R.length && !this.tags.length)) return; this.of = R; this.held = null; this.bubble.hidden = true; this.tags = []; this.dots.hidden = !R.length;
-    for (const r of R) { const x = toX(r.lon), z = toZ(r.lat), t = this.tags.find((q) => Math.hypot(q.x - x, q.z - z) < 400); if (t) { t.R.push(r); continue; } const el = h('button', { class: `dot${r.mud ? ' mud' : ''}`, title: cap(this.near(r)), 'aria-label': `Report ${this.near(r)}`, onclick: () => this.pick(r, true) }); this.tags.push({ el, x, z, R: [r] }); }
+    for (const r of R) { const x = toX(r.lon), z = toZ(r.lat), t = this.tags.find((q) => Math.hypot(q.x - x, q.z - z) < 400); if (t) { t.R.push(r); continue; } const el = h('button', { class: `dot${r.mud ? ' mud' : ''}`, title: cap(this.near(r)), 'aria-label': `Report ${this.near(r)}`, onclick: () => { this.tuck(); this.pick(r, true); } }); this.tags.push({ el, x, z, R: [r] }); }
     this.dots.replaceChildren(...this.tags.map((t) => t.el), this.bubble);
   }
   /** On a phone the list and the map share the screen, so a report picked in the list only marks its dot: its words are in the list. */
@@ -229,14 +232,14 @@ export class FloodPanel {
   }
   private place() {
     if (this.dots.hidden) return; const c = this.en.canvas, W = c.clientWidth, H = c.clientHeight, at = (x: number, z: number): [number, number, boolean] => { const v = this.v.set(x, Math.max(0, this.en.city.height(x, z)), z).project(this.en.rig.cam); return [((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H, v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05]; };
-    if (this.count++ % 20 === 0) { const r = this.drawer.getBoundingClientRect(); this.room = !r.width ? [0, 0, W, H] : r.width > W * 0.7 ? [0, document.querySelector('.rail')?.getBoundingClientRect().bottom ?? 0, W, r.top] : [0, 0, r.left, H]; const n = document.getElementById('floodnote')?.getBoundingClientRect(); if (n?.height && n.top < H / 2) this.room[1] = n.bottom; }
+    if (this.count++ % 20 === 0) { const r = boxOf(this.drawer); this.room = !r.width ? [0, 0, W, H] : r.width > W * 0.7 ? [0, document.querySelector('.rail')?.getBoundingClientRect().bottom ?? 0, W, r.top] : [0, 0, r.left, H]; const n = document.getElementById('floodnote')?.getBoundingClientRect(); if (n?.height && n.top < H / 2) this.room[1] = n.bottom; }
     for (const t of this.tags) { const [X, Y, seen] = at(t.x, t.z); t.el.style.visibility = seen ? 'visible' : 'hidden'; if (seen) t.el.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; }
     if (!this.held) return; const [X, Y, seen] = at(this.held.x, this.held.z), b = this.bubble, [l, top, r, low] = this.room, w = b.offsetWidth, k = b.offsetHeight; b.style.visibility = seen ? 'visible' : 'hidden'; if (!seen) return;
     const x = X + 16 + w < r - 8 ? X + 16 : X - 16 - w > l + 8 ? X - 16 - w : Math.max(l + 8, Math.min(r - w - 8, X - w / 2)), beside = x > X || x + w < X, y = beside ? Y - 24 : Y + 18 + k < low - 8 ? Y + 18 : Y - 18 - k; b.style.transform = `translate(${x.toFixed(1)}px,${Math.max(top + 8, Math.min(low - k - 8, y)).toFixed(1)}px)`;
   }
   /** While the map is colored and the panel is shut, say by what, with a way out. */
   note() {
-    const old = document.getElementById('floodnote'); if (!this.f.scene || this.open()) { old?.remove(); return; } const el = old ?? h('div', { id: 'floodnote', class: 'mapnote', role: 'status' }); if (!old) document.body.append(el);
+    const old = document.getElementById('floodnote'); if (!this.f.scene || (this.open() && !this.drawer.hidden)) { old?.remove(); return; } const el = old ?? h('div', { id: 'floodnote', class: 'mapnote', role: 'status' }); if (!old) document.body.append(el);
     el.replaceChildren(h('span', {}, `${this.name}: `, h('b', {}, this.title())), h('button', { onclick: () => void this.f.show(null) }, 'Clear'));
   }
 }

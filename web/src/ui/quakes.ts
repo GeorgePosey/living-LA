@@ -7,6 +7,7 @@ import { U } from '../engine/env.ts';
 import type { Quake, Quakes } from '../live/quakes.ts';
 import type { Shown, WhatIf } from '../live/whatif.ts';
 import { h, safeUrl, svg } from './dom.ts';
+import { boxOf, onPhone, reveal } from './sheet.ts';
 import { WhatIfPane, risky, shakeTable } from './whatif.ts';
 
 const WORDS = CITY.text?.quakes, STAR = 'M12 2.500l2.800 6.200 6.700.700-5 4.500 1.400 6.600L12 17.100l-5.900 3.400 1.400-6.600-5-4.500 6.700-.700z';
@@ -25,14 +26,21 @@ export function stepBack(en: Engine) { const r = en.rig; r.measure(); const all 
 export class QuakePanel {
   readonly name = WORDS?.name ?? 'Earthquakes'; readonly about = WORDS?.about ?? 'How hard recent earthquakes shook each place'; private el = h('div', { class: 'qe' }); private bar = h('div', { class: 'qbar' }); private big = h('div', { class: 'qp' });
   private mark = h('div', { class: 'epi', 'aria-hidden': 'true', hidden: true }, svg(STAR, 26), h('b', {})); private v = new THREE.Vector3(); private tab: 'past' | 'whatif' = 'past'; private pane: WhatIfPane | null = null;
-  constructor(private en: Engine, private q: Quakes, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, private w?: WhatIf, /** close the panel */ private shut: () => void = () => {}) { q.onShow.push(() => { this.draw(); this.changed(); }); if (w) this.pane = new WhatIfPane(en, w, () => this.note(), (s) => (s ? this.look(s) : this.stepBack())); document.querySelector('.labels')?.after(this.mark, this.edge, this.flts); en.onFrame.push(() => this.place()); if (w) en.canvas.addEventListener('pointermove', (e) => this.over(e)); }
+  constructor(private en: Engine, private q: Quakes, private drawer: HTMLElement, private head: (name: string) => Node[], /** whether this is the panel on screen */ private open: () => boolean, private changed: () => void, private w?: WhatIf, /** close the panel */ private shut: () => void = () => {}) { q.onShow.push(() => { this.draw(); this.changed(); }); if (w) this.pane = new WhatIfPane(en, w, () => this.note(), (s) => { if (!s) { this.stepBack(); return; } this.look(s); if (!s.hit) reveal(this.drawer); }); document.querySelector('.labels')?.after(this.mark, this.edge, this.flts); en.onFrame.push(() => this.place()); if (w) en.canvas.addEventListener('pointermove', (e) => this.over(e)); }
   title = (q: Quake) => (q.sim ? `${q.name} ${q.m.toFixed(1)}` : q.past ? `${q.name} ${year(q.t)}` : `Magnitude ${q.m.toFixed(1)}`);
   /** For the card of a building: how hard it was shaken. */
   says(x: number, z: number): [string, string] | null { const q = this.q.current, m = this.q.felt(x, z); if (!q || m == null) return null; const l = levelOf(m); if (q.sim) return ['What if', `${l.name} shaking here`]; return [q.past ? this.title(q) : `Quake of ${day(q.t, 'short')}`, l.mmi === 'I' ? 'Not felt here' : `${l.name} shaking here`]; }
   /** The rest of that row for a what-if: the odds for a building like this one. Fetched, so it comes a moment later. */
   async like(id: string, x: number, z: number): Promise<[string, string] | null> { const b = this.q.current?.sim ? await this.w!.building(id, x, z) : null; return b ? [b.name, `${b.heavy < HARM[0].from ? 'Fewer than 0.1%' : `About ${percent(b.heavy)}`} of buildings like this would have heavy damage or worse`] : null; }
   /** A click on the map while a place for an earthquake is asked for. */
-  aimed(x: number, z: number) { if (!this.w?.placing) return false; if (!this.pane!.place(x, z)) this.note(`No main fault there. ${this.ask()}`); return true; }
+  aimed(x: number, z: number) { if (!this.w?.placing) return false; if (!this.pane!.place(x, z)) { if (onPhone()) this.wide(); this.note(`No main fault there. ${this.ask()}`); } return true; }
+  /** While a place is asked for, on a phone: the whole map for it, and the panel again. */
+  wide() { if (!this.pane!.full) this.pane!.aim(true, true); }
+  back() { this.pane!.aim(!this.w!.shown); }
+  /** Whether the panel is on screen and not put away. */
+  private seen() { return this.open() && !this.drawer.hidden; }
+  /** The panel is back after it was put away: as it was, or from the start if what it showed was cleared meanwhile. */
+  again() { if (this.q.current) this.draw(); else this.render(); }
   private ask() { return `${matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click'} a light red zone to choose where it starts`; }
   private tabs(): Node[] { return this.w?.meta ? [h('div', { class: 'seg', role: 'tablist' }, ...([['past', 'Looking back'], ['whatif', 'What if']] as const).map(([k, t]) => h('button', { role: 'tab', class: this.tab === k ? 'on' : '', 'aria-selected': String(this.tab === k), onclick: () => { if (this.tab === k) return; this.tab = k; this.w!.aim(false); document.body.classList.remove('aiming', 'aimfull'); void this.q.show(null); this.render(); this.note(); } }, t)))] : []; }
   private stepBack() { stepBack(this.en); }
@@ -50,7 +58,7 @@ export class QuakePanel {
     const inp = h('input', { type: 'range', min: '0', max: String(L.length - 1), step: '1', 'aria-label': 'Earthquake', oninput: (e: Event) => void this.q.show(L[+(e.target as HTMLInputElement).value]) });
     this.bar.replaceChildren(h('div', { class: 'qs' }, ...L.map((q, i) => h('button', { style: `${at(i)};height:${Math.round(10 + (q.m - this.q.meta!.least) * 34)}px;--c:${levelOf(q.top).css}`, tabindex: '-1', title: `Magnitude ${q.m.toFixed(1)}, ${day(q.t)}`, onclick: () => void this.q.show(q) }))), inp,
       h('div', { class: 'ys' }, ...L.map((q, i) => (i && year(L[i - 1].t) === year(q.t) ? null : h('small', { style: at(i) }, `’${year(q.t).slice(2)}`))).filter(Boolean) as Node[]));
-    this.big.replaceChildren(h('h3', {}, 'Bigger ones from before'), h('div', { class: 'chips' }, ...this.q.past.map((p) => h('button', { onclick: () => void this.q.show(p) }, `${p.name} ${year(p.t)}`))));
+    this.big.replaceChildren(h('h3', {}, 'Bigger ones from before'), h('div', { class: 'chips' }, ...this.q.past.map((p) => h('button', { onclick: () => void this.q.show(p).then(() => reveal(this.drawer)) }, `${p.name} ${year(p.t)}`))));
     this.drawer.replaceChildren(...this.head(this.name), ...this.tabs(), ...(L.length ? [this.bar] : []), ...(this.q.past.length ? [this.big] : []), this.el, ...(WORDS?.how?.length ? [h('details', { class: 'how' }, h('summary', {}, 'Methodology'), ...WORDS.how.flatMap(([t, p]) => [h('h3', {}, t), h('p', {}, p)]))] : []));
     if (this.q.current) { this.draw(); return; }
     this.stepBack();
@@ -72,21 +80,21 @@ export class QuakePanel {
   }
   /** While the map is colored and the panel is shut, say by what, with a way out. */
   note(say?: string) {
-    const q = this.q.current, old = document.getElementById('quakenote'), w = this.w; if (w?.placing && !this.open()) { w.aim(false); document.body.classList.remove('aiming', 'aimfull'); } if (!w?.placing && (!q || this.open())) { old?.remove(); return; } const el = old ?? h('div', { id: 'quakenote', class: 'mapnote', role: 'status' }); if (!old) document.body.append(el); if (w?.placing) { el.replaceChildren(h('span', {}, say ?? this.ask()), ...(w.shown || this.pane!.full ? [h('button', { onclick: () => this.pane!.aim(!w.shown) }, w.shown ? 'Cancel' : 'Back')] : [])); return; } if (!q) return;
+    const q = this.q.current, old = document.getElementById('quakenote'), w = this.w; if (w?.placing && !this.open()) { w.aim(false); document.body.classList.remove('aiming', 'aimfull'); } if (!w?.placing && (!q || this.seen())) { old?.remove(); return; } const el = old ?? h('div', { id: 'quakenote', class: 'mapnote', role: 'status' }); if (!old) document.body.append(el); if (w?.placing) { el.replaceChildren(h('span', {}, say ?? this.ask()), ...(w.shown || this.pane!.full ? [h('button', { onclick: () => this.back() }, w.shown ? 'Cancel' : 'Back')] : [])); return; } if (!q) return;
     el.replaceChildren(h('span', {}, `${this.name}: `, h('b', {}, q.sim ? `What if: ${this.title(q)}` : q.past ? this.title(q) : `${this.title(q)}, ${day(q.t, 'short')}`)), h('button', { onclick: () => void this.q.show(null) }, 'Clear'));
   }
   /** A place on the ground as pixels, and whether it is in view. */
   private on(x: number, z: number): [number, number, boolean] { const c = this.en.canvas, v = this.v.set(x, Math.max(0, this.en.city.height(x, z)), z).project(this.en.rig.cam), X = ((v.x + 1) / 2) * c.clientWidth, Y = ((1 - v.y) / 2) * c.clientHeight; return [X, Y, v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1]; }
   /** The part of the screen the panel leaves free: left, top, right, bottom. */
-  private free() { const c = this.en.canvas, w = c.clientWidth, t = c.clientHeight, r = this.drawer.getBoundingClientRect(); if (!r.width) return [0, 0, w, t]; return r.width > w * 0.7 ? [0, 0, w, r.top] : [0, 0, r.left, t]; }
+  private free() { const c = this.en.canvas, w = c.clientWidth, t = c.clientHeight, r = boxOf(this.drawer); if (!r.width) return [0, 0, w, t]; return r.width > w * 0.7 ? [0, 0, w, r.top] : [0, 0, r.left, t]; }
   /** The star over where it began, also where that is a little past the edge of the map; and when it is out of view, an arrow to it. */
   private place() {
-    if (this.count++ % 20 === 0) { this.room = this.free(); this.box = this.drawer.getBoundingClientRect(); } this.names(); const q = this.w?.placing ? null : this.q.current, at = q && this.q.at(q), m = this.mark, e = this.edge; if (!q || !at) { m.hidden = e.hidden = true; return; } 
+    if (this.count++ % 20 === 0) { this.room = this.free(); if (onPhone()) this.room[1] = Math.max(0, ...['.rail', '.mast', '#quakenote'].map((s) => document.querySelector(s)?.getBoundingClientRect().bottom ?? 0)); this.box = this.drawer.getBoundingClientRect(); } this.names(); const q = this.w?.placing ? null : this.q.current, at = q && this.q.at(q), m = this.mark, e = this.edge; if (!q || !at) { m.hidden = e.hidden = true; return; } 
     const [X, Y, seen] = this.on(at.x, at.z), [l, t, r, b] = this.room, near = at.past < 25000, t1 = `M ${q.m.toFixed(1)}`; m.hidden = !near || !seen; if (!m.hidden) { m.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; const n = m.lastElementChild!; if (n.textContent !== t1) n.textContent = t1; }
-    e.hidden = (near && seen && X > l && X < r && Y > t && Y < b) || (!this.open() && !near); if (e.hidden) return;
+    e.hidden = (near && seen && X > l && X < r && Y > t && Y < b) || (!this.seen() && !near); if (e.hidden) return;
     e.disabled = !near; // one far away has no star to go to
     // which way it lies: on screen if it is in front, else by the compass
-    const cx = (l + r) / 2, cy = (t + b) / 2, p = this.en.rig.pose, a = Math.atan2(at.x - p.x, p.z - at.z) - (p.az * Math.PI) / 180, [dx, dy] = seen || this.v.z < 1 ? [X - cx, Y - cy] : [Math.sin(a), -Math.cos(a)], k = Math.min(((r - l) / 2 - 84) / Math.max(1e-6, Math.abs(dx)), dy < 0 ? ((b - t) / 2 - 96) / -dy : ((b - t) / 2 - 78) / Math.max(1e-6, dy));
+    const cx = (l + r) / 2, cy = (t + b) / 2, p = this.en.rig.pose, a = Math.atan2(at.x - p.x, p.z - at.z) - (p.az * Math.PI) / 180, [dx, dy] = seen || this.v.z < 1 ? [X - cx, Y - cy] : [Math.sin(a), -Math.cos(a)], k = Math.min(((r - l) / 2 - 84) / Math.max(1e-6, Math.abs(dx)), dy < 0 ? ((b - t) / 2 - (t ? 30 : 96)) / -dy : ((b - t) / 2 - 78) / Math.max(1e-6, dy));
     e.style.transform = `translate(${(cx + dx * k).toFixed(1)}px,${(cy + dy * k).toFixed(1)}px) translate(-50%,-50%)`; (e.firstElementChild as HTMLElement).style.transform = `rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
     const say = `${t1} ${q.sim ? 'starts' : 'began'} here${at.on ? '' : `, ${whole(at.past / 1000)} past the edge of the map`}`, n = e.lastElementChild!; if (n.textContent !== say) n.textContent = say;
   }

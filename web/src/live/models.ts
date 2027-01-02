@@ -31,8 +31,8 @@ export const MODELS: Record<string, { geo: THREE.BufferGeometry; len: number; ne
   container: [container(), 100], tanker: [tanker(), 100], cruise: [cruise(), 100], tug: [tug(), 28], sail: [sail(), 14], boat: [boat(), 20], fishing: [fishing(), 24],
 } as Record<string, [B, number]>).map(([k, [b, l]]) => [k, { geo: b.build(), len: l }])), AIRCRAFT);
 
-/** the landing gear (light 8) folds up to a height that stands in place of its tint */
-const WHEELS = /* glsl */ `vec3 wheels(){ vec3 p=position; if(glow>7.5){ float top=col.a*10.; p.y=top-(top-p.y)*iState.z; } return p; }\n`;
+/** the landing gear (light 8) folds up to a height that stands in place of its tint; once folded it is drawn in to one point, or its flat wheels would show under the wing */
+const WHEELS = /* glsl */ `vec3 wheels(){ vec3 p=position; if(glow>7.5){ float top=col.a*10.; p=iState.z<.02?vec3(0.,top,0.):vec3(p.x,top-(top-p.y)*iState.z,p.z); } return p; }\n`;
 const VS = COMMON_VERT + /* glsl */ `attribute vec4 col; attribute float glow; attribute vec3 iTint; attribute vec3 iState; varying vec3 vW; varying vec3 vN; varying vec4 vC; varying float vG; varying vec3 vT; varying vec2 vS;
 ${WHEELS}void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(wheels(),1.); vW=w.xyz; vN=normalize(mat3(instanceMatrix)*normal); vC=glow>7.5?vec4(col.rgb,0.):col; vG=glow; vT=iTint; vS=iState.xy; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const FS = COMMON_FRAG + /* glsl */ `varying vec3 vW; varying vec3 vN; varying vec4 vC; varying float vG; varying vec3 vT; varying vec2 vS; uniform float uGhost;
